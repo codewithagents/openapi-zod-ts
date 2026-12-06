@@ -5,8 +5,14 @@
  * schema is z.array(...). Only the repeated form (`?statuses=sold&statuses=pending`) passed.
  *
  * These EXECUTE the generated router through Fastify inject(), per item type, for the single,
- * repeated, absent and defaulted request shapes. Hono and Express already box a single
+ * repeated, absent, empty and defaulted request shapes. Hono and Express already box a single
  * occurrence (`_toQueryArray`, `c.req.queries`), so they are exercised as the parity reference.
+ *
+ * An empty value (`?statuses=`) is boxed like any other single value on all three routers, so the
+ * item check answers instead of a shape error on the parameter. What that answer is depends on the
+ * item type, because the item checks differ per router: Hono and Express coerce an empty value to
+ * `''`, `0` or `false` and never check enum members, while Fastify also rejects it for an enum or a
+ * boolean item (a 400 at the first item).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -27,6 +33,15 @@ const UUID_B = '7a9d1e2f-3b4c-4d5e-8f6a-0b1c2d3e4f5a'
 
 type Result = { status: number; body: unknown }
 type Client = { get: (url: string) => Promise<Result>; close: () => Promise<void> }
+
+type RejectedBody = { issues?: { path: (string | number)[] }[]; message?: string }
+
+/** The failing field of a validation error: Hono and Express list Zod issues, Fastify names it in the message. */
+function rejectedField(body: unknown): string | undefined {
+  const { issues, message } = body as RejectedBody
+  if (issues !== undefined) return issues[0]?.path.join('/')
+  return /^querystring\/(\S+)/.exec(message ?? '')?.[1]
+}
 
 function specWith(parameters: OpenAPIV3_1.ParameterObject[]): OpenAPIV3_1.Document {
   return {
@@ -68,6 +83,7 @@ function arrayParam(
 const echoService = {
   listListings: async (input: { query: Record<string, unknown> }) => ({ query: input.query }),
 }
+const queryEchoService = { listListings: async (query: unknown) => ({ query }) }
 
 async function fastifyClient(spec: OpenAPIV3_1.Document): Promise<Client> {
   const mod = await loadGeneratedModule<{
@@ -85,6 +101,49 @@ async function fastifyClient(spec: OpenAPIV3_1.Document): Promise<Client> {
   }
 }
 
+async function honoClient(spec: OpenAPIV3_1.Document): Promise<Client> {
+  const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => Hono }>({
+    'router.ts': generateRouter(spec).content,
+  })
+  const router = mod.createRouter(queryEchoService)
+  return {
+    get: async (url) => {
+      const res = await router.request(url)
+      return { status: res.status, body: await res.json() }
+    },
+    close: async () => {},
+  }
+}
+
+async function expressClient(spec: OpenAPIV3_1.Document): Promise<Client> {
+  const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => express.Router }>({
+    'router.ts': generateExpressRouter(spec).content,
+  })
+  const app = express()
+  app.use(mod.createRouter(queryEchoService))
+  const server = app.listen(0)
+  await new Promise<void>((r) => server.once('listening', () => r()))
+  const { port } = server.address() as AddressInfo
+  return {
+    get: async (url) => {
+      const res = await fetch(`http://127.0.0.1:${port}${url}`)
+      return { status: res.status, body: await res.json() }
+    },
+    close: () => {
+      server.closeAllConnections()
+      return new Promise<void>((r) => server.close(() => r()))
+    },
+  }
+}
+
+/**
+ * Which routers check an item beyond its type. 'none': a plain string or uuid, nothing to check.
+ * 'all': a number, coerced and checked everywhere. 'fastify': an enum member or a boolean
+ * literal, checked on Fastify only (Hono and Express accept any string, boolean items become
+ * `value === 'true'`).
+ */
+type ItemCheck = 'none' | 'all' | 'fastify'
+
 type ItemCase = {
   label: string
   items: OpenAPIV3_1.SchemaObject
@@ -92,6 +151,8 @@ type ItemCase = {
   second: { wire: string; parsed: unknown }
   defaultValue: unknown[]
   invalidWire?: string
+  itemCheck: ItemCheck
+  emptyItem: unknown
 }
 
 const ITEM_CASES: ItemCase[] = [
@@ -101,6 +162,8 @@ const ITEM_CASES: ItemCase[] = [
     first: { wire: 'alpha', parsed: 'alpha' },
     second: { wire: 'beta', parsed: 'beta' },
     defaultValue: ['gamma'],
+    itemCheck: 'none',
+    emptyItem: '',
   },
   {
     label: 'enum',
@@ -109,6 +172,8 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: 'pending', parsed: 'pending' },
     defaultValue: ['pending'],
     invalidWire: 'bogus',
+    itemCheck: 'fastify',
+    emptyItem: '',
   },
   {
     label: 'integer',
@@ -117,6 +182,8 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: '8', parsed: 8 },
     defaultValue: [1, 2],
     invalidWire: 'abc',
+    itemCheck: 'all',
+    emptyItem: 0,
   },
   {
     label: 'number',
@@ -125,6 +192,8 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: '2.5', parsed: 2.5 },
     defaultValue: [0.5],
     invalidWire: 'abc',
+    itemCheck: 'all',
+    emptyItem: 0,
   },
   {
     label: 'boolean',
@@ -133,6 +202,8 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: 'false', parsed: false },
     defaultValue: [true],
     invalidWire: 'yes',
+    itemCheck: 'fastify',
+    emptyItem: false,
   },
   {
     label: 'uuid',
@@ -140,8 +211,13 @@ const ITEM_CASES: ItemCase[] = [
     first: { wire: UUID_A, parsed: UUID_A },
     second: { wire: UUID_B, parsed: UUID_B },
     defaultValue: [UUID_B],
+    itemCheck: 'none',
+    emptyItem: '',
   },
 ]
+
+const EMPTY_ITEM_ACCEPTED = ITEM_CASES.filter((c) => c.itemCheck !== 'fastify')
+const EMPTY_ITEM_REJECTED_BY_FASTIFY = ITEM_CASES.filter((c) => c.itemCheck === 'fastify')
 
 describe.each(ITEM_CASES)('Fastify router: optional $label array query param', (c) => {
   let client: Client
@@ -167,10 +243,6 @@ describe.each(ITEM_CASES)('Fastify router: optional $label array query param', (
 
   it('leaves an absent parameter undefined', async () => {
     expect(await client.get('/listings')).toEqual({ status: 200, body: { query: {} } })
-  })
-
-  it('still rejects an empty value with 400 as before', async () => {
-    expect((await client.get('/listings?values=')).status).toBe(400)
   })
 })
 
@@ -222,11 +294,65 @@ describe.each(ITEM_CASES)('Fastify router: defaulted $label array query param', 
       body: { query: { values: [c.first.parsed, c.second.parsed] } },
     })
   })
-
-  it('still rejects an empty value with 400 instead of applying the default', async () => {
-    expect((await client.get('/listings?values=')).status).toBe(400)
-  })
 })
+
+describe.each(EMPTY_ITEM_ACCEPTED)(
+  'Fastify router: empty value of a $label array query param',
+  (c) => {
+    let optional: Client
+    let defaulted: Client
+    beforeAll(async () => {
+      optional = await fastifyClient(specWith([arrayParam(c.items)]))
+      defaulted = await fastifyClient(specWith([arrayParam(c.items, { default: c.defaultValue })]))
+    })
+    afterAll(async () => {
+      await optional.close()
+      await defaulted.close()
+    })
+
+    it('is boxed into a one-element array like any single value', async () => {
+      expect(await optional.get('/listings?values=')).toEqual({
+        status: 200,
+        body: { query: { values: [c.emptyItem] } },
+      })
+    })
+
+    it('is boxed instead of applying the default', async () => {
+      expect(await defaulted.get('/listings?values=')).toEqual({
+        status: 200,
+        body: { query: { values: [c.emptyItem] } },
+      })
+    })
+  }
+)
+
+describe.each(EMPTY_ITEM_REJECTED_BY_FASTIFY)(
+  'Fastify router: empty value of a $label array query param with an item check',
+  (c) => {
+    let optional: Client
+    let defaulted: Client
+    beforeAll(async () => {
+      optional = await fastifyClient(specWith([arrayParam(c.items)]))
+      defaulted = await fastifyClient(specWith([arrayParam(c.items, { default: c.defaultValue })]))
+    })
+    afterAll(async () => {
+      await optional.close()
+      await defaulted.close()
+    })
+
+    it('is boxed and rejected with 400 at the first item, not at the parameter', async () => {
+      const res = await optional.get('/listings?values=')
+      expect(res.status).toBe(400)
+      expect(rejectedField(res.body)).toBe('values/0')
+    })
+
+    it('is rejected at the first item instead of applying the default', async () => {
+      const res = await defaulted.get('/listings?values=')
+      expect(res.status).toBe(400)
+      expect(rejectedField(res.body)).toBe('values/0')
+    })
+  }
+)
 
 describe('Fastify router: required array query param', () => {
   let client: Client
@@ -253,6 +379,12 @@ describe('Fastify router: required array query param', () => {
 
   it('rejects an absent parameter with 400', async () => {
     expect((await client.get('/listings')).status).toBe(400)
+  })
+
+  it('rejects an empty value at the first item, not at the parameter', async () => {
+    const res = await client.get('/listings?values=')
+    expect(res.status).toBe(400)
+    expect(rejectedField(res.body)).toBe('values/0')
   })
 })
 
@@ -288,37 +420,90 @@ describe('Fastify router: array query param next to scalar and renamed params', 
   })
 })
 
-describe('Hono and Express routers: single occurrence reference behavior', () => {
-  const spec = specWith([arrayParam({ type: 'string' }, { required: true })])
-  const service = { listListings: async (query: unknown) => ({ query }) }
-
-  it('Hono boxes one occurrence into a one-element array', async () => {
-    const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => Hono }>({
-      'router.ts': generateRouter(spec).content,
+describe.each(ITEM_CASES)(
+  'Hono, Express and Fastify routers: single and empty $label array query value',
+  (c) => {
+    const spec = specWith([arrayParam(c.items)])
+    let hono: Client
+    let expressApp: Client
+    let fastify: Client
+    beforeAll(async () => {
+      hono = await honoClient(spec)
+      expressApp = await expressClient(spec)
+      fastify = await fastifyClient(spec)
     })
-    const res = await mod.createRouter(service).request('/listings?values=a')
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ query: { values: ['a'] } })
-  })
-
-  it('Express boxes one occurrence into a one-element array', async () => {
-    const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => express.Router }>({
-      'router.ts': generateExpressRouter(spec).content,
+    afterAll(async () => {
+      await hono.close()
+      await expressApp.close()
+      await fastify.close()
     })
-    const app = express()
-    app.use(mod.createRouter(service))
-    const server = app.listen(0)
-    await new Promise<void>((r) => server.once('listening', () => r()))
-    try {
-      const { port } = server.address() as AddressInfo
-      const res = await fetch(`http://127.0.0.1:${port}/listings?values=a`)
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ query: { values: ['a'] } })
-    } finally {
-      await new Promise<void>((r) => server.close(() => r()))
-    }
-  })
-})
+
+    it('box one occurrence into a one-element array alike', async () => {
+      const url = `/listings?values=${c.first.wire}`
+      const expected = { status: 200, body: { query: { values: [c.first.parsed] } } }
+      expect(await hono.get(url)).toEqual(expected)
+      expect(await expressApp.get(url)).toEqual(expected)
+      expect(await fastify.get(url)).toEqual(expected)
+    })
+
+    it('Hono and Express box an empty value into a one-element array', async () => {
+      const expected = { status: 200, body: { query: { values: [c.emptyItem] } } }
+      expect(await hono.get('/listings?values=')).toEqual(expected)
+      expect(await expressApp.get('/listings?values=')).toEqual(expected)
+    })
+
+    it.runIf(c.itemCheck !== 'fastify')(
+      'Fastify answers an empty value with the same status and body',
+      async () => {
+        const answer = await fastify.get('/listings?values=')
+        expect(answer).toEqual(await hono.get('/listings?values='))
+        expect(answer).toEqual(await expressApp.get('/listings?values='))
+      }
+    )
+
+    it.runIf(c.itemCheck === 'fastify')(
+      'Fastify rejects the boxed empty item where Hono and Express accept it',
+      async () => {
+        const res = await fastify.get('/listings?values=')
+        expect(res.status).toBe(400)
+        expect(rejectedField(res.body)).toBe('values/0')
+      }
+    )
+  }
+)
+
+describe.each(ITEM_CASES.filter((c) => c.itemCheck === 'all'))(
+  'Hono, Express and Fastify routers: invalid $label array item',
+  (c) => {
+    const spec = specWith([arrayParam(c.items)])
+    let hono: Client
+    let expressApp: Client
+    let fastify: Client
+    beforeAll(async () => {
+      hono = await honoClient(spec)
+      expressApp = await expressClient(spec)
+      fastify = await fastifyClient(spec)
+    })
+    afterAll(async () => {
+      await hono.close()
+      await expressApp.close()
+      await fastify.close()
+    })
+
+    it('is rejected at the same field, with each framework convention for the status', async () => {
+      const url = `/listings?values=${c.invalidWire}`
+      const [honoRes, expressRes, fastifyRes] = [
+        await hono.get(url),
+        await expressApp.get(url),
+        await fastify.get(url),
+      ]
+      expect([honoRes.status, expressRes.status, fastifyRes.status]).toEqual([422, 422, 400])
+      expect(rejectedField(honoRes.body)).toBe('values/0')
+      expect(rejectedField(expressRes.body)).toBe('values/0')
+      expect(rejectedField(fastifyRes.body)).toBe('values/0')
+    })
+  }
+)
 
 describe('Fastify router with array query params typechecks', () => {
   it('compiles with every item type, a default and a renamed key', () => {

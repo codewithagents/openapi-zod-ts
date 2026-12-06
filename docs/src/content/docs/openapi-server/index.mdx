@@ -476,8 +476,11 @@ Invalid requests receive a structured `422` response:
   fits the emitted schema (a finite number, a boolean, a string or enum member, or an array of
   those) is filled in when omitted and is non-optional in the service interface; any other default
   is left out and the param stays optional. An array query param accepts a single occurrence
-  (`?statuses=sold`) as a one-element array, like the repeated form (`?statuses=sold&statuses=pending`);
-  an empty value is still rejected with `400`. A delimited array param (`explode: false`) also
+  (`?statuses=sold`) as a one-element array, like the repeated form (`?statuses=sold&statuses=pending`).
+  An empty value (`?statuses=`) is boxed the same way, like on the Hono and Express routers, and the
+  item check answers: a string, uuid or number item accepts it (`['']`, `['']`, `[0]`), while an enum
+  or boolean item is rejected with `400` at the first item, where Hono and Express only coerce the
+  items and accept it. A delimited array param (`explode: false`) also
   accepts its key repeated: `?days=mon&days=tue` gives the same items as `?days=mon,tue`.
 </Aside>
 

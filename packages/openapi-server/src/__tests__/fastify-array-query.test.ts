@@ -173,7 +173,28 @@ describe('generateFastifyRouter: array query params (#348)', () => {
     expect(content).toContain(
       'function _boxQueryArray(v: string | string[] | undefined): string | string[] | undefined {'
     )
-    expect(content).toContain("return typeof v === 'string' && v !== '' ? [v] : v")
+    expect(content).toContain("return typeof v === 'string' ? [v] : v")
+  })
+
+  it('boxes an empty single value like any other, so the item check answers', () => {
+    const spec = makeSpec({
+      '/items': {
+        get: {
+          operationId: 'getItems',
+          parameters: [
+            {
+              name: 'ids',
+              in: 'query',
+              required: false,
+              schema: { type: 'array', items: { type: 'string' } },
+            },
+          ],
+          responses: { '200': { description: 'ok' } },
+        },
+      },
+    })
+    const { content } = generateFastifyRouter(spec)
+    expect(content).not.toContain("v !== ''")
   })
 
   it('emits the _boxQueryArray helper once for several array params and routes', () => {
