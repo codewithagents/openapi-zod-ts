@@ -569,13 +569,13 @@ function buildParamsSchemaExpr(op: RouteOperation, spec: OpenAPIV3_1.Document): 
  * Source of the `_boxQueryArray` helper, emitted once per router file when any operation declares
  * a plain repeated-key array query param. Fastify's default query parser yields a bare string for
  * one occurrence (?ids=1) and a string[] only for a repeated key, while the querystring schema is
- * z.array(...): one occurrence is boxed into a one-element array before validation. An empty
- * value ('') and an absent param (undefined) pass through untouched, so the default still fills
- * an absent param and an empty one is rejected as before.
+ * z.array(...): one occurrence is boxed into a one-element array before validation, an empty
+ * value (?ids=) included, as the Hono and Express routers do, so the item check answers. An
+ * absent param (undefined) passes through untouched, so the default still fills it.
  */
 const QUERY_ARRAY_HELPER_LINES = [
   'function _boxQueryArray(v: string | string[] | undefined): string | string[] | undefined {',
-  "  return typeof v === 'string' && v !== '' ? [v] : v",
+  "  return typeof v === 'string' ? [v] : v",
   '}',
   '',
 ]
