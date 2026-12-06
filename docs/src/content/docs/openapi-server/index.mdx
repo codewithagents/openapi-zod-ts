@@ -475,7 +475,9 @@ Invalid requests receive a structured `422` response:
   `parameters` validate path params. A query param whose `default`
   fits the emitted schema (a finite number, a boolean, a string or enum member, or an array of
   those) is filled in when omitted and is non-optional in the service interface; any other default
-  is left out and the param stays optional.
+  is left out and the param stays optional. An array query param accepts a single occurrence
+  (`?statuses=sold`) as a one-element array, like the repeated form (`?statuses=sold&statuses=pending`);
+  an empty value is still rejected with `400`.
 </Aside>
 
 The generator runs in two passes: first it writes `router.ts` without any Zod imports, then it rewrites `router.ts` with validation for every route whose body type has a matching schema in `input_schema`. For Hono and Express this means `safeParse` calls; for Fastify it means schemas threaded through `fastify-type-provider-zod`. If the schema file does not exist yet at generation time, the second pass is skipped and validation is added on the next run.
