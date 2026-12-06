@@ -58,6 +58,7 @@ Create `openapi-react-query.config.json` in your project root:
 | `typed_errors` | No | `false` | When `true`, hooks type their error as the client's per-operation error alias (e.g. `GetTaskError`), so `error.status` narrows `error.body` (see [Typed per-status errors](#typed-per-status-errors)) |
 | `queries` | No | `false` | When `true`, generates a `useXxxQueries(paramsList, options?, combine?)` hook per GET operation with parameters, for a dynamic number of parallel queries (see [Dynamic parallel queries](#dynamic-parallel-queries)) |
 | `optimistic_updates` | No | `false` | When `true`, mutation hooks accept an `optimistic: { queryKey, updater }` option that updates the cache before the request and rolls back on error (see [Optimistic updates](#optimistic-updates)) |
+| `mutation_keys` | No | `false` | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so a `QueryClient` default or a mutation observer can target one operation (see [Stable mutation keys](#stable-mutation-keys)) |
 | `overrides` | No | none | Per-resource cache timing (see [Per-resource cache timing](#per-resource-cache-timing)) |
 
 ## Generate
@@ -366,6 +367,29 @@ What the generated hook does:
 - **onSettled**: invalidates the key so the server state wins.
 
 Your own `onMutate` / `onError` / `onSuccess` / `onSettled` still run. `onMutate` runs after the optimistic write, and whatever it returns is passed to your other callbacks as their context, exactly as without the option. With `auto_invalidate: true` the resource invalidation runs on success as well. Without an `optimistic` option the hooks behave exactly like plain mutations. The hooks export `OptimisticUpdate<TVariables, TQueryData>` and `OptimisticContext<TContext>` types.
+
+## Stable mutation keys
+
+When `mutation_keys: true` in config, every mutation hook passes a stable, per-operation `mutationKey` to `useMutation`: a one-element array with the generated client function name, directly before `mutationFn`:
+
+```ts
+// The generated mutation hook (simplified, mutation_keys: true)
+return useMutation({
+  mutationKey: ['updateTask'],
+  mutationFn: ({ id, body }) => updateTask(id, body),
+  ...options,
+})
+```
+
+A `QueryClient` default or an `isMutating` check can then target one operation by its key:
+
+```ts
+queryClient.setMutationDefaults(['updateTask'], { retry: 2 })
+
+const saving = useIsMutating({ mutationKey: ['updateTask'] }) > 0
+```
+
+The name is the client function the hook calls: the `operationId` in camelCase, with a leading `_` for a reserved word and a numeric suffix such as `createItem_2` when two operations share a name, so every operation has its own key. Pass `mutationKey` in `options` to override it for one call site. It works with `auto_invalidate` and `optimistic_updates`. Without the option no `mutationKey` is emitted and the generated output is unchanged.
 
 ## Per-resource cache timing
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Runtime tests for the opt-in hooks in generated-hooks-extended/ (#195):
- * typed_errors, queries (useXxxQueries) and optimistic_updates.
+ * typed_errors, queries (useXxxQueries), optimistic_updates and mutation_keys.
  *
  * Full stack: hook → React Query → generated client → MSW intercept.
  */
@@ -347,5 +347,57 @@ describe('optimistic_updates: useUpdateTask', () => {
     expect(onSettled.mock.calls[0]![3]).toBeUndefined()
     // Untouched by the optimistic machinery (auto_invalidate still marks it stale).
     expect(queryClient.getQueryData<Task>(taskKeys.detail('a'))?.id).toBe('a')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// mutation_keys
+// ---------------------------------------------------------------------------
+
+describe('mutation_keys: stable per-operation mutationKey', () => {
+  const lastMutationKey = (queryClient: QueryClient) =>
+    queryClient.getMutationCache().getAll().at(-1)?.options.mutationKey
+
+  it('registers the mutation under the client function name', async () => {
+    server.use(
+      http.delete(`${BASE}/api/v1/tasks/:id`, () => new HttpResponse(null, { status: 204 })),
+      http.patch(`${BASE}/api/v1/tasks/:id`, () => HttpResponse.json(task('a')))
+    )
+    const { wrapper, queryClient } = makeWrapper()
+
+    const remove = renderHook(() => useDeleteTask(), { wrapper })
+    await act(() => remove.result.current.mutateAsync('a'))
+    expect(lastMutationKey(queryClient)).toEqual(['deleteTask'])
+
+    const update = renderHook(() => useUpdateTask(), { wrapper })
+    await act(() => update.result.current.mutateAsync({ id: 'a', body: {} }))
+    expect(lastMutationKey(queryClient)).toEqual(['updateTask'])
+  })
+
+  it('lets a QueryClient default target one operation by its key', async () => {
+    server.use(
+      http.delete(`${BASE}/api/v1/tasks/:id`, () => new HttpResponse(null, { status: 204 })),
+      http.patch(`${BASE}/api/v1/tasks/:id`, () => HttpResponse.json(task('a')))
+    )
+    const { wrapper, queryClient } = makeWrapper()
+    queryClient.setMutationDefaults(['updateTask'], { meta: { audited: true } })
+
+    const update = renderHook(() => useUpdateTask(), { wrapper })
+    await act(() => update.result.current.mutateAsync({ id: 'a', body: {} }))
+    const remove = renderHook(() => useDeleteTask(), { wrapper })
+    await act(() => remove.result.current.mutateAsync('a'))
+
+    const [updated, removed] = queryClient.getMutationCache().getAll()
+    expect(updated?.meta).toEqual({ audited: true })
+    expect(removed?.meta).toBeUndefined()
+  })
+
+  it('lets the caller override the key through options', async () => {
+    server.use(http.patch(`${BASE}/api/v1/tasks/:id`, () => HttpResponse.json(task('a'))))
+    const { wrapper, queryClient } = makeWrapper()
+
+    const { result } = renderHook(() => useUpdateTask({ mutationKey: ['custom'] }), { wrapper })
+    await act(() => result.current.mutateAsync({ id: 'a', body: {} }))
+    expect(lastMutationKey(queryClient)).toEqual(['custom'])
   })
 })

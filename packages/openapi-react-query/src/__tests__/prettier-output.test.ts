@@ -17,13 +17,13 @@ afterEach(async () => {
   }
 })
 
-async function runGenerator(): Promise<string> {
+async function runGenerator(extraConfig: Record<string, unknown> = {}): Promise<string> {
   tmpDir = await mkdtemp(join(tmpdir(), 'openapi-react-query-prettier-test-'))
   const configPath = join(tmpDir, 'openapi-react-query.config.json')
   const outDir = join(tmpDir, 'generated')
   await writeFile(
     configPath,
-    JSON.stringify({ input_openapi: taskHooksFixture, output: outDir }),
+    JSON.stringify({ input_openapi: taskHooksFixture, output: outDir, ...extraConfig }),
     'utf-8'
   )
   await generate(tmpDir, configPath)
@@ -41,5 +41,23 @@ describe('generated output is Prettier-clean (task-hooks)', () => {
     const outDir = await runGenerator()
     const content = await readFile(join(outDir, 'test-utils.ts'), 'utf-8')
     expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+})
+
+describe('mutation_keys config reaches the generated hooks (task-hooks)', () => {
+  const keyBeforeFn = /mutationKey: \[["']createTask["']\],\n\s+mutationFn: /
+
+  it('mutation_keys: true writes a mutationKey per mutation hook and stays Prettier-clean', async () => {
+    const outDir = await runGenerator({ mutation_keys: true })
+    const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
+    expect(content).toMatch(keyBeforeFn)
+    expect(content.match(/mutationKey:/g)).toHaveLength(3)
+    expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+
+  it('omitting mutation_keys writes no mutationKey', async () => {
+    const outDir = await runGenerator()
+    const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
+    expect(content).not.toContain('mutationKey')
   })
 })

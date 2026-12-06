@@ -689,6 +689,7 @@ export function useCreateTask<TContext = unknown, TQueryData = unknown>(
     Parameters<typeof createTask>[0],
     OptimisticContext<TContext>
   >({
+    mutationKey: ['createTask'],
     mutationFn: (vars) => createTask(vars),
     ...mutationOptions,
     onSuccess: (...args) => {
@@ -717,6 +718,7 @@ export function useUploadTaskAttachment<TContext = unknown, TQueryData = unknown
     Parameters<typeof uploadTaskAttachment>[0],
     OptimisticContext<TContext>
   >({
+    mutationKey: ['uploadTaskAttachment'],
     mutationFn: (vars) => uploadTaskAttachment(vars),
     ...mutationOptions,
     onSuccess: (...args) => {
@@ -750,6 +752,7 @@ export function useUpdateTask<TContext = unknown, TQueryData = unknown>(
     { id: Parameters<typeof updateTask>[0]; body: Parameters<typeof updateTask>[1] },
     OptimisticContext<TContext>
   >({
+    mutationKey: ['updateTask'],
     mutationFn: ({ id, body }) => updateTask(id, body),
     ...mutationOptions,
     onSuccess: (...args) => {
@@ -780,6 +783,7 @@ export function useDeleteTask<TContext = unknown, TQueryData = unknown>(
     Parameters<typeof deleteTask>[0],
     OptimisticContext<TContext>
   >({
+    mutationKey: ['deleteTask'],
     mutationFn: (id) => deleteTask(id),
     ...mutationOptions,
     onSuccess: (...args) => {

@@ -1,7 +1,7 @@
 // fallow-ignore-file unused-file
 // Type-only consumer simulation for the opt-in hooks in generated-hooks-extended/
-// (suspense, auto_invalidate, typed_errors, queries, optimistic_updates). Never called at
-// runtime; tsc --noEmit exercises these patterns on every `pnpm lint` run in CI.
+// (suspense, auto_invalidate, typed_errors, queries, optimistic_updates, mutation_keys). Never
+// called at runtime; tsc --noEmit exercises these patterns on every `pnpm lint` run in CI.
 
 import type {
   InfiniteData,
@@ -145,6 +145,13 @@ function _useUpdateTaskOptimistic() {
 // Pattern O2: existing (non-optimistic) call sites keep compiling unchanged.
 function _useUpdateTaskPlain() {
   return useUpdateTask({ onSuccess: (data) => void data.id })
+}
+
+// ── mutation_keys ────────────────────────────────────────────────────────────
+
+// Pattern K1: the generated key is a plain TanStack MutationKey, and a caller may override it.
+function _useUpdateTaskMutationKey() {
+  return useUpdateTask({ mutationKey: ['custom', 'updateTask'] })
 }
 
 // ── ReturnType of generated functions (TData and TCombinedResult erasure) ────

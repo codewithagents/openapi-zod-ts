@@ -45,6 +45,11 @@ export interface ReactQueryConfig {
    * for optimistic cache updates with rollback on error (default: false).
    */
   optimistic_updates?: boolean
+  /**
+   * When true, every generated mutation hook sets `mutationKey: ["<clientFunctionName>"]`
+   * so a QueryClient default or a mutation observer can target one operation (default: false).
+   */
+  mutation_keys?: boolean
 }
 
 function validateTiming(resource: string, timing: unknown): void {
@@ -91,6 +96,7 @@ function validateReactQueryFields(raw: Record<string, unknown>): void {
   expectBoolean(raw, 'typed_errors', '"typed_errors" must be a boolean')
   expectBoolean(raw, 'queries', '"queries" must be a boolean')
   expectBoolean(raw, 'optimistic_updates', '"optimistic_updates" must be a boolean')
+  expectBoolean(raw, 'mutation_keys', '"mutation_keys" must be a boolean')
   validateInfiniteQuery(raw['infinite_query'])
   if (raw['overrides'] !== undefined) validateOverrides(raw['overrides'])
 }
@@ -112,6 +118,7 @@ function parseReactQueryConfig(
     typed_errors: raw['typed_errors'] as boolean | undefined,
     queries: raw['queries'] as boolean | undefined,
     optimistic_updates: raw['optimistic_updates'] as boolean | undefined,
+    mutation_keys: raw['mutation_keys'] as boolean | undefined,
   }
 }
 

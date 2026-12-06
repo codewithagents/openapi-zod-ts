@@ -47,6 +47,13 @@ export interface HookGenOptions {
    * invalidation on settle, composed with the caller's callbacks. Default: false.
    */
   optimisticUpdates?: boolean
+  /**
+   * When true, every mutation hook sets `mutationKey: ["<clientFunctionName>"]` ahead of
+   * `mutationFn`, so a QueryClient default or a mutation observer can target one
+   * operation. The caller's `options` spread follows it and may override the key.
+   * Default: false.
+   */
+  mutationKeys?: boolean
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1001,11 +1008,21 @@ function buildAutoInvalidateOnSuccess(
   return lines
 }
 
+/**
+ * The `mutationKey` line of a mutation hook (empty when `mutationKeys` is off). It is the
+ * client function name, unique per operation, and precedes the `...options` spread so a
+ * caller may still override it.
+ */
+function buildMutationKeyLines(funcName: string, mutationKeys: boolean): string[] {
+  return mutationKeys ? [`    mutationKey: [${JSON.stringify(funcName)}],`] : []
+}
+
 function buildMutationHook(
   op: OperationMeta,
   autoInvalidate: boolean,
   invalidateInfo: MutationInvalidateInfo | undefined,
-  optimistic = false
+  optimistic = false,
+  mutationKeys = false
 ): string {
   const lines: string[] = []
   const { funcName, hookName, pathParams, hasBody } = op
@@ -1047,6 +1064,7 @@ function buildMutationHook(
   } else {
     lines.push(`  return useMutation<${dataType}, ${op.errorType}, ${variablesType}>({`)
   }
+  lines.push(...buildMutationKeyLines(funcName, mutationKeys))
   lines.push(`    mutationFn: ${mutationFnBody},`)
   // Spread options first so caller can override mutationFn-unrelated options (e.g. retry, meta).
   // onSuccess must come AFTER the spread so the auto-invalidation logic always runs —
@@ -1311,6 +1329,7 @@ export function generateHooks(
     typedErrors = false,
     queries = false,
     optimisticUpdates = false,
+    mutationKeys = false,
   } = options
 
   // Collect all operations (metadata extraction separated from string emission)
@@ -1470,7 +1489,7 @@ export function generateHooks(
       }
     }
     mutationHookBlocks.push(
-      buildMutationHook(op, autoInvalidate, invalidateInfo, optimisticUpdates)
+      buildMutationHook(op, autoInvalidate, invalidateInfo, optimisticUpdates, mutationKeys)
     )
   }
 

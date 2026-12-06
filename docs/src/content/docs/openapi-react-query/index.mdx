@@ -114,6 +114,7 @@ npx openapi-react-query --config ./config/openapi-react-query.config.json
 | `suspense`        | `boolean`           | No       | `false`  | When `true`, generates a `useSuspense*` variant alongside every query hook                                                                                                                |
 | `auto_invalidate` | `boolean`           | No       | `false`  | When `true`, mutation hooks auto-invalidate related resource queries on success                                                                                                           |
 | `infinite_query`  | `boolean \| 'auto'` | No       | `'auto'` | Controls `useXxxInfinite` hook generation: `'auto'` emits one when a recognised pagination param is detected, `true` forces generation for all list GET ops, `false` disables it entirely |
+| `mutation_keys`   | `boolean`           | No       | `false`  | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so one operation can be targeted by key (see [Stable mutation keys](#stable-mutation-keys))                           |
 | `overrides`       | `object`            | No       | none     | Per-resource cache timing overrides (see [Per-resource cache timing](#per-resource-cache-timing))                                                                                         |
 
 <Aside type="note">
@@ -491,6 +492,29 @@ onSuccess: (...args) => {
   `auto_invalidate` only adds invalidation for resources that also have at least one GET operation
   in the spec. Mutation-only resources are unaffected.
 </Aside>
+
+### Stable mutation keys
+
+Set `mutation_keys: true` in config and every mutation hook passes a stable, per-operation `mutationKey` to `useMutation`. The key is a one-element array holding the generated client function name, placed directly before `mutationFn`:
+
+```ts
+// The generated mutation hook (simplified, mutation_keys: true)
+return useMutation({
+  mutationKey: ['updateTask'],
+  mutationFn: ({ id, body }) => updateTask(id, body),
+  ...options,
+})
+```
+
+A `QueryClient` default or an `isMutating` check can then target one operation by its key:
+
+```ts
+queryClient.setMutationDefaults(['updateTask'], { retry: 2 })
+
+const saving = useIsMutating({ mutationKey: ['updateTask'] }) > 0
+```
+
+The name is the client function the hook calls: the `operationId` in camelCase, with a leading `_` for a reserved word and a numeric suffix such as `createItem_2` when two operations share a name, so every operation has its own key. Pass `mutationKey` in `options` to override it for one call site. Without the option no `mutationKey` is emitted and the generated output is unchanged.
 
 ### Per-resource cache timing
 

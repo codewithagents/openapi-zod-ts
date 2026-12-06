@@ -1373,6 +1373,81 @@ describe('mutation hook variables type — all 12 shapes', () => {
       'mutationFn: ({ projectId, taskId, body, params }) => putL(projectId, taskId, body, params)'
     )
   })
+
+  describe('mutationKeys option', () => {
+    const { content: keyedContent } = generateHooks(allShapesSpec, {
+      staleTime: 0,
+      gcTime: 0,
+      mutationKeys: true,
+    })
+
+    it.each([
+      [1, 'deleteA', '() => deleteA()'],
+      [2, 'postB', '(vars) => postB(vars)'],
+      [3, 'postC', '(vars) => postC(vars)'],
+      [4, 'postD', '({ body, params }) => postD(body, params)'],
+      [5, 'deleteE', '(id) => deleteE(id)'],
+      [6, 'deleteF', '({ id, params }) => deleteF(id, params)'],
+      [7, 'putG', '({ id, body }) => putG(id, body)'],
+      [8, 'putH', '({ id, body, params }) => putH(id, body, params)'],
+      [9, 'deleteI', '({ projectId, taskId }) => deleteI(projectId, taskId)'],
+      [10, 'deleteJ', '({ projectId, taskId, params }) => deleteJ(projectId, taskId, params)'],
+      [11, 'putK', '({ projectId, taskId, body }) => putK(projectId, taskId, body)'],
+      [
+        12,
+        'putL',
+        '({ projectId, taskId, body, params }) => putL(projectId, taskId, body, params)',
+      ],
+    ])(
+      'case %i: %s carries mutationKey on the line directly before mutationFn',
+      (_shape, funcName, mutationFn) => {
+        expect(keyedContent).toContain(
+          `    mutationKey: ["${funcName}"],\n    mutationFn: ${mutationFn},\n    ...options,`
+        )
+      }
+    )
+
+    it('emits one mutationKey per mutation hook and no other mutationKey', () => {
+      expect(keyedContent.match(/mutationKey:/g)).toHaveLength(12)
+      expect(keyedContent.match(/useMutation</g)).toHaveLength(12)
+    })
+
+    it('keys each hook by the client function its mutationFn calls', () => {
+      const pairs = [
+        ...keyedContent.matchAll(/mutationKey: \["(\w+)"\],\n    mutationFn: .*=> (\w+)\(/g),
+      ]
+      expect(pairs).toHaveLength(12)
+      for (const [, key, called] of pairs) expect(key).toBe(called)
+      expect(new Set(pairs.map(([, key]) => key)).size).toBe(12)
+    })
+
+    it('equals inserting the key line before every mutationFn line of the default output', () => {
+      const patched = shapesContent.replace(
+        /^( *)mutationFn: .*=> (\w+)\(.*$/gm,
+        (line, indent: string, called: string) =>
+          `${indent}mutationKey: [${JSON.stringify(called)}],\n${line}`
+      )
+      expect(patched).toBe(keyedContent)
+    })
+
+    it('keeps the type arguments of useMutation and the hook signatures unchanged', () => {
+      const withoutKeys = keyedContent.replace(/    mutationKey: \[[^\n]*\],\n/g, '')
+      expect(withoutKeys).toBe(shapesContent)
+    })
+
+    it('is off by default: no mutationKey is emitted', () => {
+      expect(shapesContent).not.toContain('mutationKey')
+    })
+
+    it('is off when mutationKeys is false', () => {
+      const { content } = generateHooks(allShapesSpec, {
+        staleTime: 0,
+        gcTime: 0,
+        mutationKeys: false,
+      })
+      expect(content).toBe(shapesContent)
+    })
+  })
 })
 
 // ── Auto-invalidate: method-based detail invalidation ───────────────────────────
@@ -2757,5 +2832,152 @@ describe('generateHooks — #189: infinite query generation', () => {
     const { content } = generateHooks(spec as OpenAPIV3_1.Document, { staleTime: 0, gcTime: 0 })
     // x-infinite: true overrides the "no path params" heuristic guard
     expect(content).toContain('export function useGetItemInfinite')
+  })
+})
+
+// ── mutationKeys option ─────────────────────────────────────────────────────────
+
+describe('generateHooks: mutationKeys option', () => {
+  const baseOptions = { staleTime: 0, gcTime: 0 }
+
+  function hookBlock(source: string, signature: string): string {
+    const start = source.indexOf(signature)
+    expect(start, `missing ${signature}`).toBeGreaterThan(-1)
+    return source.slice(start, source.indexOf('\n}', start) + 2)
+  }
+
+  const stripKeys = (source: string): string =>
+    source.replace(/ {4}mutationKey: \[[^\n]*\],\n/g, '')
+
+  it('plain hook: mutationKey sits on the line directly before mutationFn, ahead of the options spread', () => {
+    const { content: keyed } = generateHooks(spec, { ...baseOptions, mutationKeys: true })
+    const hook = hookBlock(keyed, 'export function useCreateTask(')
+    expect(hook).toBe(
+      [
+        'export function useCreateTask(',
+        "  options?: Omit<UseMutationOptions<Awaited<ReturnType<typeof createTask>>, ApiError, Parameters<typeof createTask>[0]>, 'mutationFn'>,",
+        ') {',
+        '  return useMutation<Awaited<ReturnType<typeof createTask>>, ApiError, Parameters<typeof createTask>[0]>({',
+        '    mutationKey: ["createTask"],',
+        '    mutationFn: (vars) => createTask(vars),',
+        '    ...options,',
+        '  })',
+        '}',
+      ].join('\n')
+    )
+  })
+
+  it('optimistic variant: mutationKey sits directly before mutationFn, ahead of ...mutationOptions', () => {
+    const { content: keyed } = generateHooks(spec, {
+      ...baseOptions,
+      optimisticUpdates: true,
+      mutationKeys: true,
+    })
+    const hook = hookBlock(keyed, 'export function useUpdateTask<')
+    expect(hook).toContain(
+      [
+        '    mutationKey: ["updateTask"],',
+        '    mutationFn: ({ id, body }) => updateTask(id, body),',
+        '    ...mutationOptions,',
+        '  })',
+      ].join('\n')
+    )
+    expect(hook).not.toContain('...options,')
+  })
+
+  it('auto-invalidate: mutationKey is ahead of the options spread and the generated onSuccess', () => {
+    const { content: keyed } = generateHooks(spec, {
+      ...baseOptions,
+      autoInvalidate: true,
+      mutationKeys: true,
+    })
+    const hook = hookBlock(keyed, 'export function useUpdateTask(')
+    const order = ['mutationKey: ["updateTask"],', 'mutationFn:', '...options,', 'onSuccess:'].map(
+      (snippet) => hook.indexOf(snippet)
+    )
+    expect(order.every((i) => i > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('a caller-supplied mutationKey in options wins: the spread comes after the generated key', () => {
+    const { content: keyed } = generateHooks(spec, { ...baseOptions, mutationKeys: true })
+    const hook = hookBlock(keyed, 'export function useDeleteTask(')
+    expect(hook.indexOf('mutationKey:')).toBeLessThan(hook.indexOf('...options,'))
+  })
+
+  it.each([
+    ['plain', {}],
+    ['suspense', { suspense: true }],
+    ['auto-invalidate', { autoInvalidate: true }],
+    ['optimistic updates', { optimisticUpdates: true }],
+    ['typed errors', { typedErrors: true }],
+    ['queries', { queries: true }],
+    [
+      'every option',
+      {
+        suspense: true,
+        autoInvalidate: true,
+        optimisticUpdates: true,
+        typedErrors: true,
+        queries: true,
+      },
+    ],
+  ])('changes nothing but the mutationKey lines (%s)', (_name, extra) => {
+    const off = generateHooks(spec, { ...baseOptions, ...extra }).content
+    const on = generateHooks(spec, { ...baseOptions, ...extra, mutationKeys: true }).content
+    expect(on).not.toBe(off)
+    expect(stripKeys(on)).toBe(off)
+    expect(on.match(/mutationKey:/g)).toHaveLength(3)
+  })
+
+  it('is off by default and when false: the fixture output has no mutationKey', () => {
+    const off = generateHooks(spec, baseOptions).content
+    expect(off).not.toContain('mutationKey')
+    expect(generateHooks(spec, { ...baseOptions, mutationKeys: false }).content).toBe(off)
+  })
+
+  it('leaves query key factories and query hooks untouched', () => {
+    const { content: keyed } = generateHooks(spec, { ...baseOptions, mutationKeys: true })
+    expect(keyed).toContain('all: () => ["tasks"] as const')
+    expect(keyed).not.toContain('mutationKey: ["tasks"')
+    expect(keyed).not.toContain('mutationKey: ["listTasks"')
+    expect(keyed).not.toContain('mutationKey: ["getTask"')
+  })
+
+  it('a spec without mutations emits no mutationKey', () => {
+    const readOnly: OpenAPIV3_1.Document = {
+      openapi: '3.1.0',
+      info: { title: 'Test', version: '1.0.0' },
+      paths: {
+        '/a': { get: { operationId: 'getA', responses: { '200': { description: 'ok' } } } },
+      },
+    }
+    const { content } = generateHooks(readOnly, { ...baseOptions, mutationKeys: true })
+    expect(content).not.toContain('mutationKey')
+  })
+
+  it('keys by the generated client function name, so reserved words and duplicates stay unique', () => {
+    const colliding: OpenAPIV3_1.Document = {
+      openapi: '3.1.0',
+      info: { title: 'Test', version: '1.0.0' },
+      paths: {
+        '/a': {
+          delete: { operationId: 'delete', responses: { '204': { description: 'gone' } } },
+          post: { operationId: 'create-item', responses: { '200': { description: 'ok' } } },
+        },
+        '/b': {
+          post: { operationId: 'createItem', responses: { '200': { description: 'ok' } } },
+        },
+      },
+    }
+    const { content } = generateHooks(colliding, { ...baseOptions, mutationKeys: true })
+    const pairs = [
+      ...content.matchAll(/mutationKey: \["(\w+)"\],\n    mutationFn: \(\) => (\w+)\(\)/g),
+    ].map(([, key, called]) => [key, called])
+    expect(pairs).toEqual([
+      ['createItem', 'createItem'],
+      ['_delete', '_delete'],
+      ['createItem_2', 'createItem_2'],
+    ])
   })
 })
