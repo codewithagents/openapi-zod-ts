@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.2](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v3.0.1...openapi-server-v3.0.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **openapi-server:** box an empty single array query value on fastify ([#476](https://github.com/codewithagents/openapi-zod-ts/issues/476)) ([8199dc8](https://github.com/codewithagents/openapi-zod-ts/commit/8199dc8bdae18b2e3f39d2496a8ed26b2fbd60d1))
+
 ## [3.0.1](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v3.0.0...openapi-server-v3.0.1) (2026-12-06)
 
 
