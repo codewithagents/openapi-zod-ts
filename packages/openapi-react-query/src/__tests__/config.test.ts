@@ -134,6 +134,21 @@ describe('loadConfig', () => {
     await expect(loadConfig(tmpDir)).rejects.toThrow('"optimistic_updates" must be a boolean')
   })
 
+  it('throws when mutation_keys is not a boolean', async () => {
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', mutation_keys: 'yes' })
+    await expect(loadConfig(tmpDir)).rejects.toThrow('"mutation_keys" must be a boolean')
+  })
+
+  it('parses mutation_keys: true', async () => {
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', mutation_keys: true })
+    expect((await loadConfig(tmpDir)).mutation_keys).toBe(true)
+  })
+
+  it('leaves mutation_keys undefined when absent (off by default)', async () => {
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks' })
+    expect((await loadConfig(tmpDir)).mutation_keys).toBeUndefined()
+  })
+
   it('parses typed_errors: true', async () => {
     writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', typed_errors: true })
     expect((await loadConfig(tmpDir)).typed_errors).toBe(true)

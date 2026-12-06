@@ -7,5 +7,6 @@
   "auto_invalidate": true,
   "typed_errors": true,
   "queries": true,
-  "optimistic_updates": true
+  "optimistic_updates": true,
+  "mutation_keys": true
 }
