@@ -586,10 +586,31 @@ function needsQueryArrayHelper(operations: RouteOperation[]): boolean {
 }
 
 /**
+ * Source of the `_splitQueryList` helper, emitted once per router file when any operation declares
+ * a delimiter-style array query param (explode:false: comma, space or pipe separated). Fastify
+ * yields a string for ?days=mon,tue but a string[] for a repeated key (?days=mon&days=tue); an
+ * array is joined with the delimiter first, so both wire forms split into the same items. Any
+ * other value (absent) yields undefined.
+ */
+const QUERY_LIST_HELPER_LINES = [
+  'function _splitQueryList(v: unknown, delimiter: string): string[] | undefined {',
+  '  const joined = Array.isArray(v) ? v.join(delimiter) : v',
+  "  return typeof joined === 'string' ? joined.split(delimiter) : undefined",
+  '}',
+  '',
+]
+
+/** True when any operation declares a delimiter-style array query param (explode:false). */
+function needsQueryListHelper(operations: RouteOperation[]): boolean {
+  return operations.some((op) => op.queryParams.some((q) => q.delimiterStyle !== undefined))
+}
+
+/**
  * Build preValidation hook lines for routes with deepObject, delimiter-style or array query params.
  * The hook mutates (req as any).query before the validatorCompiler runs, reshaping flat
- * bracket-notation keys into nested objects, splitting delimited strings into arrays and boxing a
- * single occurrence of a repeated-key array param into a one-element array.
+ * bracket-notation keys into nested objects, splitting delimited values (a string, or a repeated
+ * key) into arrays and boxing a single occurrence of a repeated-key array param into a one-element
+ * array.
  * Returns undefined when no complex query params are present.
  */
 function buildPreValidationLines(queryParams: QueryParam[]): string[] | undefined {
@@ -622,7 +643,7 @@ function buildPreValidationLines(queryParams: QueryParam[]): string[] | undefine
     } else if (q.delimiterStyle !== undefined) {
       const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
       reshapedFields.push(
-        `        ${key}: typeof _dq[${JSON.stringify(q.rawName)}] === 'string' ? _dq[${JSON.stringify(q.rawName)}]!.split(${delim}) : undefined`
+        `        ${key}: _splitQueryList(_dq[${JSON.stringify(q.rawName)}], ${delim})`
       )
     } else if (q.isArray === true) {
       reshapedFields.push(`        ${key}: _boxQueryArray(_dq[${JSON.stringify(q.rawName)}])`)
@@ -1112,6 +1133,7 @@ export function generateFastifyRouter(
   const problemJson = isProblemJson(options?.errorFormat)
   if (problemJson) lines.push(...fastifyProblemHelperLines())
   if (needsQueryArrayHelper(operations)) lines.push(...QUERY_ARRAY_HELPER_LINES)
+  if (needsQueryListHelper(operations)) lines.push(...QUERY_LIST_HELPER_LINES)
   // Emit the CreateRouterOptions escape hatch so callers can override compilers/errorHandler
   // and control parser registration without having to re-implement the whole plugin.
   // When context_type is set, the interface is generic and adds the required createContext field.
