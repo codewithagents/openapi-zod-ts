@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.14.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.13.1...openapi-react-query-v3.14.0) (2026-12-06)
+
+
+### Features
+
+* **openapi-react-query:** add mutation_keys option for mutation hooks ([#471](https://github.com/codewithagents/openapi-zod-ts/issues/471)) ([3617d50](https://github.com/codewithagents/openapi-zod-ts/commit/3617d50daf38984ac55a72a4610579c27642afb0))
+
 ## [3.13.1](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.13.0...openapi-react-query-v3.13.1) (2026-11-27)
 
 

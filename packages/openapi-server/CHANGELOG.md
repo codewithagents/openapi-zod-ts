@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v3.0.0...openapi-server-v3.0.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **openapi-server:** accept a single array query value and a repeated key on delimited arrays (fastify) ([#472](https://github.com/codewithagents/openapi-zod-ts/issues/472)) ([d6ccf44](https://github.com/codewithagents/openapi-zod-ts/commit/d6ccf4470a5f7f89ec6ea3dab2bd9f84e06ee628))
+
 ## [3.0.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v2.3.0...openapi-server-v3.0.0) (2026-11-17)
 
 
