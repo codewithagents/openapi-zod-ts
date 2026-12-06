@@ -150,7 +150,7 @@ describe('generateFastifyRouter: array query params (#348)', () => {
     expect(content).toContain('service.getItems({ query: req.query })')
   })
 
-  it('array param does not produce a preValidation hook (no reshaping needed)', () => {
+  it('array param boxes a single occurrence in a preValidation hook (#456)', () => {
     const spec = makeSpec({
       '/items': {
         get: {
@@ -168,7 +168,53 @@ describe('generateFastifyRouter: array query params (#348)', () => {
       },
     })
     const { content } = generateFastifyRouter(spec)
-    // Plain array (explode:true) does not need preValidation reshaping
+    expect(content).toContain('preValidation')
+    expect(content).toContain('ids: _boxQueryArray(_dq["ids"])')
+    expect(content).toContain(
+      'function _boxQueryArray(v: string | string[] | undefined): string | string[] | undefined {'
+    )
+    expect(content).toContain("return typeof v === 'string' && v !== '' ? [v] : v")
+  })
+
+  it('emits the _boxQueryArray helper once for several array params and routes', () => {
+    const arrayParam = (name: string): OpenAPIV3_1.ParameterObject => ({
+      name,
+      in: 'query',
+      schema: { type: 'array', items: { type: 'string' } },
+    })
+    const spec = makeSpec({
+      '/items': {
+        get: {
+          operationId: 'getItems',
+          parameters: [arrayParam('ids'), arrayParam('tags')],
+          responses: { '200': { description: 'ok' } },
+        },
+      },
+      '/other': {
+        get: {
+          operationId: 'getOther',
+          parameters: [arrayParam('names')],
+          responses: { '200': { description: 'ok' } },
+        },
+      },
+    })
+    const { content } = generateFastifyRouter(spec)
+    expect(content.match(/function _boxQueryArray/g)).toHaveLength(1)
+    expect(content.match(/_boxQueryArray\(_dq/g)).toHaveLength(3)
+  })
+
+  it('does not emit the _boxQueryArray helper or an array reshape without an array param', () => {
+    const spec = makeSpec({
+      '/items': {
+        get: {
+          operationId: 'getItems',
+          parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+          responses: { '200': { description: 'ok' } },
+        },
+      },
+    })
+    const { content } = generateFastifyRouter(spec)
+    expect(content).not.toContain('_boxQueryArray')
     expect(content).not.toContain('preValidation')
   })
 

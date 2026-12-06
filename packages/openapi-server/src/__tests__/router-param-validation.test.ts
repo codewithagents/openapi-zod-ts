@@ -1020,10 +1020,11 @@ describe('delimited array query param (style:form, explode:false) splits on comm
     expect(content).toContain('z.array(z.string())')
   })
 
-  it('Fastify: emits _dq cast and .split(",") for csv param', () => {
+  it('Fastify: emits _dq cast and _splitQueryList for csv param', () => {
     const { content } = generateFastifyRouter(csvSpec)
     expect(content).toContain('_dq')
-    expect(content).toContain('.split(",")')
+    expect(content).toContain('csv: _splitQueryList(_dq["csv"], ",")')
+    expect(content).toContain('.split(delimiter)')
     expect(content).toContain('z.array(z.string())')
   })
 })
@@ -1048,9 +1049,18 @@ describe('spaceDelimited array query param splits on space', () => {
     },
   })
 
-  it.each(allFrameworks)('%s: emits .split(" ") for ssv param', (_, gen) => {
-    const { content } = gen(ssvSpec)
-    expect(content).toContain('.split(" ")')
+  it.each(allFrameworks.filter(([name]) => name !== 'Fastify'))(
+    '%s: emits .split(" ") for ssv param',
+    (_, gen) => {
+      const { content } = gen(ssvSpec)
+      expect(content).toContain('.split(" ")')
+      expect(content).toContain('z.array(z.string())')
+    }
+  )
+
+  it('Fastify: passes the space delimiter to _splitQueryList for ssv param', () => {
+    const { content } = generateFastifyRouter(ssvSpec)
+    expect(content).toContain('ssv: _splitQueryList(_dq["ssv"], " ")')
     expect(content).toContain('z.array(z.string())')
   })
 })
@@ -1075,9 +1085,18 @@ describe('pipeDelimited array query param splits on pipe', () => {
     },
   })
 
-  it.each(allFrameworks)('%s: emits .split("|") for psv param', (_, gen) => {
-    const { content } = gen(psvSpec)
-    expect(content).toContain('.split("|")')
+  it.each(allFrameworks.filter(([name]) => name !== 'Fastify'))(
+    '%s: emits .split("|") for psv param',
+    (_, gen) => {
+      const { content } = gen(psvSpec)
+      expect(content).toContain('.split("|")')
+      expect(content).toContain('z.array(z.string())')
+    }
+  )
+
+  it('Fastify: passes the pipe delimiter to _splitQueryList for psv param', () => {
+    const { content } = generateFastifyRouter(psvSpec)
+    expect(content).toContain('psv: _splitQueryList(_dq["psv"], "|")')
     expect(content).toContain('z.array(z.string())')
   })
 })
