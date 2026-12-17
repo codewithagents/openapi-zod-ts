@@ -335,24 +335,29 @@ function withOptional(base: string, required: boolean): string {
 
 // ── Inline response schema synthesizer (emit_response_validation) ─────────────
 
+function synthesizePropExpr(
+  schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
+): string {
+  if (schema === undefined || isRef(schema)) return 'z.unknown()'
+  const expr = synthesizeBasePropExpr(schema)
+  // Zod 4 .int() also imposes safe-integer bounds not declared by the schema.
+  return schema.type === 'integer' ? `${expr}.refine(Number.isInteger)` : expr
+}
+
 /**
  * Synthesize a Zod expression string for an inline response schema property type.
  * Handles only primitive types and simple string enums. Everything else is z.unknown().
  * This is intentionally conservative: complex shapes (nested objects, $ref, allOf,
  * oneOf, anyOf) are out of scope; use input_schema for those.
  *
- * CRAP note: cyclomatic 13 / cognitive 13 is intentional — this is a type-dispatch
- * switch over every OpenAPI scalar kind plus array/ref/unknown fallbacks. Each branch
+ * CRAP note: elevated complexity is intentional — this is a type-dispatch
+ * switch over every OpenAPI scalar kind plus array/unknown fallbacks. Each branch
  * is a one-liner. All branches are covered by the synthesizer unit tests in
  * router.test.ts; the elevated CRAP score is a static-only artefact because CI runs
  * fallow audit without coverage data.
  */
 // fallow-ignore-next-line complexity
-function synthesizePropExpr(
-  schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
-): string {
-  if (schema === undefined || isRef(schema)) return 'z.unknown()'
-  const s = schema as OpenAPIV3_1.SchemaObject
+function synthesizeBasePropExpr(s: OpenAPIV3_1.SchemaObject): string {
   if (s.type === 'string') {
     if (Array.isArray(s.enum) && s.enum.length > 0) {
       return `z.enum([${(s.enum as unknown[]).map((v) => JSON.stringify(v)).join(', ')}])`
