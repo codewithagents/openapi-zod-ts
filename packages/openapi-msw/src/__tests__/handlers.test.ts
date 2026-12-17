@@ -58,8 +58,9 @@ describe('generateHandlers: task-api.json fixture', () => {
     expect(content).toContain('http.delete("*/api/v1/tasks/:id"')
   })
 
-  it('generates null response body for 204 delete operation', () => {
-    // deleteTask returns 204 No Content, should emit null body
+  it('keeps the bodyless 204 instead of mocking the default JSON error', () => {
+    expect(content).not.toContain('NaN')
+    expect(content).not.toContain('deleteError')
     expect(content).toContain('null, { status: 204 }')
   })
 
@@ -293,6 +294,41 @@ describe('generateHandlers: path param conversion', () => {
     }
     const { content: c } = generateHandlers(multiParamSpec, DEFAULT_OPTS)
     expect(c).toContain('/orgs/:orgId/repos/:repoId')
+  })
+})
+
+describe('generateHandlers: concrete success statuses', () => {
+  function generate(responses: OpenAPIV3_1.ResponsesObject): string {
+    return generateHandlers({ ...spec, paths: { '/jobs': { get: { responses } } } }, DEFAULT_OPTS)
+      .content
+  }
+
+  const jsonError: OpenAPIV3_1.ResponseObject = {
+    description: 'Job failed',
+    content: { 'application/json': { schema: { type: 'string' } } },
+  }
+
+  it('uses the 204 fallback when only a wildcard error exists', () => {
+    expect(generate({ '4XX': jsonError })).toContain('HttpResponse.json(null, { status: 204 })')
+  })
+
+  it.each(['default', '2XX'])('ignores non-JSON %s when selecting the bodyless response', (key) => {
+    const output = generate({
+      '202': { description: 'Accepted' },
+      [key]: { description: 'Text', content: { 'text/plain': {} } },
+    })
+    expect(output).toContain('HttpResponse.json(null, { status: 202 })')
+  })
+
+  it('mocks a concrete JSON 202 alongside a default error', () => {
+    const output = generate({
+      '202': {
+        description: 'Accepted',
+        content: { 'application/json': { schema: { type: 'boolean' } } },
+      },
+      default: jsonError,
+    })
+    expect(output).toContain('HttpResponse.json(faker.datatype.boolean(), { status: 202 })')
   })
 })
 
