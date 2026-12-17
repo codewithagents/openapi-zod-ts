@@ -13,6 +13,7 @@ import {
   resolveBodyRefToWritableName,
 } from '../utils/writable-variants.js'
 import type { GeneratedFile } from './types.js'
+import { generateIndexBarrel } from './index-barrel.js'
 import { generateTypes } from './types.js'
 import { EVENT_STREAM_HELPER_NAMES, EVENT_STREAM_HELPER_SOURCE } from './event-stream.js'
 
@@ -853,7 +854,7 @@ function getRequestBodyInfo(
 
 /** Feature 4: Collect non-2xx error responses that have a JSON $ref schema and return @throws tags */
 // fallow-ignore-next-line complexity
-function getThrowsTags(operation: OperationObject): string[] {
+function getThrowsTags(operation: OperationObject, aliases: ReadonlyMap<string, string>): string[] {
   const responses = operation.responses as
     Record<string, ResponseObject | ReferenceObject> | undefined
   if (responses === undefined) return []
@@ -879,27 +880,15 @@ function getThrowsTags(operation: OperationObject): string[] {
     if (!isRef(schema)) continue
 
     const typeName = refToTypeName((schema as ReferenceObject).$ref)
-    tags.push(` * @throws {ApiError<${code}, ${typeName}>}`)
+    tags.push(` * @throws {ApiError<${code}, ${aliases.get(typeName) ?? typeName}>}`)
   }
 
   return tags
 }
 
-/**
- * Model imports needed by the per-operation error aliases. A model whose name
- * collides with a declaration local to client.ts (the ApiError class, the
- * ClientConfig import, ...) cannot be imported under its own name, so it is
- * imported as `Name as NameModel` and referenced by that alias in the union.
- */
-interface ErrorBodyImports {
-  /** Model names imported as-is (shared with the client's other model imports). */
-  plain: Set<string>
-  /** Colliding model name -> local alias. */
-  aliased: Map<string, string>
-  /** Names declared or imported locally in client.ts. */
-  localNames: ReadonlySet<string>
-  /** Every name models.ts exports (aliases must avoid them too). */
-  modelNames: ReadonlySet<string>
+interface ModelImports {
+  typeNames: Set<string>
+  aliases: ReadonlyMap<string, string>
 }
 
 /**
@@ -914,24 +903,6 @@ function renameTypeIdentifiers(typeStr: string, renames: ReadonlyMap<string, str
   )
 }
 
-/** Record the models an error body references, aliasing the ones that collide. */
-function trackErrorBodyImports(names: Set<string>, imports: ErrorBodyImports): Map<string, string> {
-  const renames = new Map<string, string>()
-  for (const name of names) {
-    if (!imports.localNames.has(name)) {
-      imports.plain.add(name)
-      continue
-    }
-    let alias = imports.aliased.get(name)
-    if (alias === undefined) {
-      alias = uniquifyName(`${name}Model`, new Set([...imports.localNames, ...imports.modelNames]))
-      imports.aliased.set(name, alias)
-    }
-    renames.set(name, alias)
-  }
-  return renames
-}
-
 /**
  * Render the body type of one documented error response. Responses without a
  * JSON schema use `fallback` (the configured error_body_type, else `unknown`).
@@ -939,7 +910,7 @@ function trackErrorBodyImports(names: Set<string>, imports: ErrorBodyImports): M
 function errorResponseBodyType(
   response: ResponseObject | ReferenceObject,
   spec: OpenAPIV3_1.Document,
-  imports: ErrorBodyImports | undefined,
+  imports: ModelImports | undefined,
   fallback: string
 ): string {
   const resolved = isRef(response)
@@ -954,9 +925,8 @@ function errorResponseBodyType(
   }
   const rendered = inlineSchemaToTs(picked.entry.schema, spec)
   if (imports === undefined) return rendered
-  const referenced = new Set<string>()
-  collectComponentRefNames(picked.entry.schema, spec, referenced)
-  return renameTypeIdentifiers(rendered, trackErrorBodyImports(referenced, imports))
+  collectComponentRefNames(picked.entry.schema, spec, imports.typeNames)
+  return renameTypeIdentifiers(rendered, imports.aliases)
 }
 
 /**
@@ -967,7 +937,7 @@ function errorResponseBodyType(
 function operationErrorUnion(
   operation: OperationObject,
   spec: OpenAPIV3_1.Document,
-  imports?: ErrorBodyImports,
+  imports?: ModelImports,
   fallbackBodyType = 'unknown'
 ): string | undefined {
   const responses = operation.responses as
@@ -1860,8 +1830,8 @@ export const CLIENT_INTERNAL_NAMES: ReadonlySet<string> = new Set([
   '_requestForm', // private helper
   '_buildSignal', // private helper
   '_FetchResponse', // private type alias
-  // text/event-stream helper; only emitted when the spec has an event-stream operation,
-  // but always reserved so client and hooks name operations identically either way.
+  // Reserve EventStreamMessage and parseEventStream for operation naming (including
+  // hooks) and model imports, even when only another tag streams events.
   ...EVENT_STREAM_HELPER_NAMES,
 ])
 
@@ -1932,27 +1902,25 @@ interface ClientOperation {
   eventStream?: { sigParts: string[]; forwardedArgs: string[]; deprecated: boolean }
   /** The <op>Events wrapper, assigned after every operation name is final. */
   eventsCode?: string
-  /** Colliding error-body models imported under an alias: model name -> local alias. */
-  aliasedTypeNames: Map<string, string>
   /** The `export type <Op>Error = ...` alias (#195), when errors are documented. */
   errorTypeCode?: string
 }
 
-/** Spec-wide inputs for the per-operation error aliases. */
-interface ErrorAliasContext {
+/** Spec-wide operation error names and model aliases, shared by every tag. */
+interface ClientNameContext {
   names: Map<string, string>
-  localNames: ReadonlySet<string>
-  modelNames: ReadonlySet<string>
+  aliases: ReadonlyMap<string, string>
   fallbackBodyType: string
 }
 
-function errorAliasContext(
+function clientNameContext(
   spec: OpenAPIV3_1.Document,
   options: ClientOptions | undefined
-): ErrorAliasContext {
+): ClientNameContext {
   const modelNames = modelExportNames(spec)
   const names = buildOperationErrorTypeNames(spec, modelNames)
   const custom = options?.errorBodyType
+  // CLIENT_INTERNAL_NAMES includes EventStreamMessage even for non-streaming tags.
   const localNames = new Set([
     ...CLIENT_INTERNAL_NAMES,
     'LaravelValidationError',
@@ -1960,7 +1928,13 @@ function errorAliasContext(
   ])
   if (custom !== undefined && custom !== 'laravel') localNames.add(custom)
   const fallbackBodyType = custom === 'laravel' ? 'LaravelValidationError' : (custom ?? 'unknown')
-  return { names, localNames, modelNames, fallbackBodyType }
+  // Allocate once across all tags and all uses (request, success, error and barrel).
+  const used = new Set([...localNames, ...modelNames])
+  const aliases = new Map<string, string>()
+  for (const name of localNames) {
+    if (modelNames.has(name)) aliases.set(name, uniquifyName(name + 'Model', used))
+  }
+  return { names, aliases, fallbackBodyType }
 }
 
 /** Per-operation error alias (#195): additive, only for documented 4xx/5xx. */
@@ -1968,22 +1942,18 @@ function attachErrorAlias(
   op: ClientOperation,
   operation: OperationObject,
   spec: OpenAPIV3_1.Document,
-  ctx: ErrorAliasContext
+  ctx: ClientNameContext
 ): void {
   const aliasName = ctx.names.get(op.funcName)
   if (aliasName === undefined) return
-  const imports: ErrorBodyImports = {
-    plain: op.typeNames,
-    aliased: op.aliasedTypeNames,
-    localNames: ctx.localNames,
-    modelNames: ctx.modelNames,
-  }
+  const imports = { typeNames: op.typeNames, aliases: ctx.aliases }
   const union = operationErrorUnion(operation, spec, imports, ctx.fallbackBodyType)!
   op.errorTypeCode = `/** Documented error responses of \`${op.funcName}\`, for narrowing on \`error.status\`. */\nexport type ${aliasName} = ${union}`
 }
 
 /** Everything generateClient/generateClientFiles need, collected in one pass over the spec. */
 interface CollectedClient {
+  aliases: ReadonlyMap<string, string>
   operations: ClientOperation[]
   /** Undefined when the spec has no endpoints: no request helpers are emitted then. */
   helperFeatures: HelperFeatures | undefined
@@ -1991,11 +1961,13 @@ interface CollectedClient {
   hasEventStream: boolean
 }
 
-/** Collect the type names (models.ts imports) an operation's body and return type reference. */
-function addOperationTypeNames(
+/** Body/response rendering already collected nested refs. Add simple names before
+ * substituting local aliases, so imports always refer to the original model exports. */
+function resolveOperationTypes(
   bodyInfo: RequestBodyInfo | undefined,
   returnType: ReturnType<typeof getReturnType>,
-  typeNames: Set<string>
+  typeNames: Set<string>,
+  aliases: ReadonlyMap<string, string>
 ): void {
   // Only simple schema identifiers (e.g. "Task"), never inline type expressions
   // (e.g. "Record<string, unknown>") or primitives. Both JSON and form-urlencoded
@@ -2011,6 +1983,8 @@ function addOperationTypeNames(
   if (!returnType.isVoid && isImportableType(returnType.typeName)) {
     typeNames.add(returnType.typeName)
   }
+  if (bodyInfo) bodyInfo.typeName = renameTypeIdentifiers(bodyInfo.typeName, aliases)
+  returnType.typeName = renameTypeIdentifiers(returnType.typeName, aliases)
 }
 
 /** Collect the Zod schema names an operation uses (drift-safe: only if in schemaNames). */
@@ -2052,7 +2026,8 @@ function buildOperation(
   spec: OpenAPIV3_1.Document,
   input: OperationInput,
   options: ClientOptions | undefined,
-  writableVariantMap: Map<string, string>
+  writableVariantMap: Map<string, string>,
+  aliases: ReadonlyMap<string, string>
 ): { op: ClientOperation; bodyInfo: RequestBodyInfo | undefined; headerCount: number } {
   const { path, method, pathItem, operation, funcName } = input
   const typeNames = new Set<string>()
@@ -2070,7 +2045,7 @@ function buildOperation(
   const responseSchemaName =
     options?.schemaNames !== undefined ? getResponseSchemaName(operation) : undefined
 
-  addOperationTypeNames(bodyInfo, returnType, typeNames)
+  resolveOperationTypes(bodyInfo, returnType, typeNames, aliases)
   const needsZ = addOperationSchemaNames(
     options,
     requestBodySchemaName,
@@ -2088,7 +2063,7 @@ function buildOperation(
     bodyInfo,
     returnType,
     operation.deprecated === true,
-    getThrowsTags(operation),
+    getThrowsTags(operation, aliases),
     options,
     requestBodySchemaName,
     responseSchemaName
@@ -2117,7 +2092,6 @@ function buildOperation(
       needsZ,
       isMultipart: bodyInfo !== undefined && bodyInfo.kind === 'multipart',
       eventStream,
-      aliasedTypeNames: new Map(),
     },
     bodyInfo,
     headerCount: headerParams.length,
@@ -2143,7 +2117,7 @@ function collectClient(
   // The CLIENT_INTERNAL_NAMES set is defined at module level and exported so that
   // the hooks generator can reuse the same set (single source of truth).
   const usedFuncNames = new Set<string>(CLIENT_INTERNAL_NAMES)
-  const errorAliases = errorAliasContext(spec, options)
+  const clientNames = clientNameContext(spec, options)
 
   for (const [path, pathItem] of Object.entries(paths ?? {})) {
     for (const method of SUPPORTED_METHODS) {
@@ -2161,10 +2135,11 @@ function collectClient(
         spec,
         { path, method, pathItem: pathItem as PathItemObject, operation, funcName },
         options,
-        writableVariantMap
+        writableVariantMap,
+        clientNames.aliases
       )
       operations.push(built.op)
-      attachErrorAlias(built.op, operation, spec, errorAliases)
+      attachErrorAlias(built.op, operation, spec, clientNames)
 
       // Track which features are used across the spec (drives conditional helper code-gen)
       if (built.op.isMultipart) hasMultipart = true
@@ -2174,7 +2149,12 @@ function collectClient(
   }
 
   if (operations.length === 0)
-    return { operations, helperFeatures: undefined, hasEventStream: false }
+    return {
+      aliases: clientNames.aliases,
+      operations,
+      helperFeatures: undefined,
+      hasEventStream: false,
+    }
 
   // The additive <op>Events wrappers are named only after every operation has its final
   // name, so adding them can never shift an operation name (hooks rely on that).
@@ -2191,6 +2171,7 @@ function collectClient(
   const resolvedErrorBodyType =
     options?.errorBodyType === 'laravel' ? 'LaravelValidationError' : options?.errorBodyType
   return {
+    aliases: clientNames.aliases,
     operations,
     hasEventStream,
     helperFeatures: {
@@ -2205,7 +2186,10 @@ function collectClient(
 }
 
 /** Union of the models/schema imports needed by a group of operations. */
-function mergeOperationImports(ops: ClientOperation[]): {
+function mergeOperationImports(
+  ops: ClientOperation[],
+  aliases: ReadonlyMap<string, string>
+): {
   typeNames: string[]
   schemaNames: Set<string>
   needsZ: boolean
@@ -2214,8 +2198,10 @@ function mergeOperationImports(ops: ClientOperation[]): {
   const schemaNames = new Set<string>()
   let needsZ = false
   for (const op of ops) {
-    for (const t of op.typeNames) typeNames.add(t)
-    for (const [name, alias] of op.aliasedTypeNames) typeNames.add(`${name} as ${alias}`)
+    for (const name of op.typeNames) {
+      const alias = aliases.get(name)
+      typeNames.add(alias ? `${name} as ${alias}` : name)
+    }
     for (const s of op.schemaNames) schemaNames.add(s)
     if (op.needsZ) needsZ = true
   }
@@ -2365,7 +2351,7 @@ function assembleSingleClient(
   collected: CollectedClient,
   options: ClientOptions | undefined
 ): GeneratedFile {
-  const imports = mergeOperationImports(collected.operations)
+  const imports = mergeOperationImports(collected.operations, collected.aliases)
 
   const lines: string[] = [GENERATED_HEADER, '']
   if (imports.typeNames.length > 0) {
@@ -2416,9 +2402,10 @@ function compareImportNames(a: string, b: string): number {
 function assembleSplitModule(
   moduleName: string,
   ops: ClientOperation[],
+  aliases: ReadonlyMap<string, string>,
   options: ClientOptions | undefined
 ): GeneratedFile {
-  const imports = mergeOperationImports(ops)
+  const imports = mergeOperationImports(ops, aliases)
   const runtimeImports = new Set<string>()
   for (const op of ops) runtimeImports.add(op.isMultipart ? '_requestForm' : '_request')
   const hasEvents = ops.some((op) => op.eventsCode !== undefined)
@@ -2484,7 +2471,9 @@ function assembleSplitClient(
   return [
     { filename: 'client.ts', content: barrel.join('\n') },
     assembleSplitRuntime(collected, options),
-    ...moduleNames.map((name) => assembleSplitModule(name, byModule.get(name)!, options)),
+    ...moduleNames.map((name) =>
+      assembleSplitModule(name, byModule.get(name)!, collected.aliases, options)
+    ),
   ]
 }
 
@@ -2513,9 +2502,25 @@ export function generateClientFiles(
   options?: ClientOptions,
   writableVariantMap?: Map<string, string>
 ): GeneratedFile[] {
+  return generateClientBundle(spec, options, writableVariantMap).files
+}
+
+/** Internal generation path: resolve barrel collisions against the exact runtime emitted. */
+export function generateClientBundle(
+  spec: OpenAPIV3_1.Document,
+  options?: ClientOptions,
+  writableVariantMap?: Map<string, string>
+) {
   const wvm = writableVariantMap ?? buildWritableVariantMap(spec)
   const collected = collectClient(spec, options, wvm)
-  return options?.splitByTag === true
-    ? assembleSplitClient(collected, options)
-    : [assembleSingleClient(collected, options)]
+  const files =
+    options?.splitByTag === true
+      ? assembleSplitClient(collected, options)
+      : [assembleSingleClient(collected, options)]
+  const index = generateIndexBarrel(
+    collected.aliases,
+    collected.hasEventStream,
+    options?.errorBodyType === 'laravel'
+  )
+  return { files, index }
 }
