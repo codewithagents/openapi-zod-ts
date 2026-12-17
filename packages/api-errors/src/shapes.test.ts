@@ -192,6 +192,39 @@ describe('JSON:API errors[] shape', () => {
     expect(result).toEqual([{ field: expectedField, message: 'invalid' }])
   })
 
+  it('recognizes title-only errors as global JSON:API errors', () => {
+    expect(
+      extractErrors({ errors: [{ title: 'Submission rejected' }, { status: '422' }] })
+    ).toEqual({
+      format: 'json-api',
+      fieldErrors: [],
+      formErrors: ['Submission rejected'],
+    })
+  })
+
+  it('prefers detail and falls back to title for both fields and global errors', () => {
+    expect(
+      extractErrors({
+        errors: [
+          { source: { pointer: '/data/attributes/email' }, title: 'Invalid email' },
+          { source: { pointer: '/' }, title: 'Invalid form' },
+          { title: 'Invalid', detail: 'Try again' },
+        ],
+      })
+    ).toEqual({
+      format: 'json-api',
+      fieldErrors: [{ field: 'email', message: 'Invalid email' }],
+      formErrors: ['Invalid form', 'Try again'],
+    })
+  })
+
+  it.each([
+    [{ title: 'Other', message: 'GraphQL error' }, 'graphql-extensions'],
+    [{ title: 'Other', field: 'email', defaultMessage: 'Required' }, 'spring-array'],
+  ])('does not let title override a more specific error shape: %j', (item, format) => {
+    expect(extractErrors({ errors: [item, { title: 'Other' }] }).format).toBe(format)
+  })
+
   it('maps multiple pointer fields', () => {
     const result = extractFieldErrors({
       errors: [
