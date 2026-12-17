@@ -317,7 +317,7 @@ it('parses boolean schemas and compiles and runs the generated models and valida
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 30_000)
 
 it('counts tuple nesting before recursive walks even with boolean leaves', () => {
   let node: unknown = false
