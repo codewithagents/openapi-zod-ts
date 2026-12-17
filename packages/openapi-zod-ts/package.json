@@ -53,7 +53,8 @@
     "esbuild": "catalog:",
     "fast-check": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   },
   "keywords": [
     "openapi",
