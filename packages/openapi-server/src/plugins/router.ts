@@ -198,12 +198,18 @@ function acceptsBracketAlias(q: QueryParam, params: QueryParam[]): boolean {
   )
 }
 
+function needsParsedArrays(op: RouteOperation): boolean {
+  return op.queryParams.some(
+    (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
+  )
+}
+
 function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
   const alias = acceptsBracketAlias(q, params)
-  const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, req.query[${queryKey(q.rawName)}]` : ''})`
+  const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, _parsedArrays[${queryKey(q.rawName)}]` : ''})`
   const expr = arrayQueryExpr(q, base)
   // Invalid qs objects must reach Zod, not disappear behind an optional/default value.
-  return alias ? `_invalidArrayShape(req.query[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
+  return alias ? `_invalidArrayShape(_parsedArrays[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
 }
 
 function arrayQueryExpr(q: QueryParam, base: string): string {
@@ -977,6 +983,12 @@ function buildExpressRouteHandler(
         `${indent}  const _wireQuery = new URLSearchParams(req.originalUrl.split('?').slice(1).join('?'))`
       )
     }
+    if (needsParsedArrays(op)) {
+      // qs returns an ordinary object. Only own keys can be supplied on the wire.
+      lines.push(
+        `${indent}  const _parsedArrays: Record<string, unknown> = Object.assign(Object.create(null), req.query)`
+      )
+    }
     // Express (qs, extended:true) parses bracket-notation automatically:
     // filter[gte]=10 → req.query.filter = { gte: '10' }.
     // DeepObject params are already assembled; just cast the nested object.
@@ -1224,13 +1236,7 @@ export function generateExpressRouter(
   lines.push('')
 
   if (operations.some((op) => op.queryParams.some(usesWireQuery))) {
-    if (
-      operations.some((op) =>
-        op.queryParams.some(
-          (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
-        )
-      )
-    ) {
+    if (operations.some(needsParsedArrays)) {
       lines.push(
         'function _invalidArrayShape(value: unknown): boolean {',
         "  return value !== undefined && typeof value !== 'string' && !(Array.isArray(value) && value.every(v => typeof v === 'string'))",

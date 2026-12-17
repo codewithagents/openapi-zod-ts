@@ -1393,6 +1393,14 @@ describe('effective operation parameters', () => {
         'router.ts': generateExpressRouter(spec).content,
       })
       const app = express().set('query parser', parser)
+      const ownKeys = listPetsSpec([
+        query('toString', { type: 'array', items: { type: 'string' }, default: ['fallback'] }),
+        query('valueOf', { type: 'array', items: { type: 'string' } }),
+      ])
+      const own = await loadGeneratedModule<{ createRouter: (s: unknown) => express.Router }>({
+        'router.ts': generateExpressRouter(ownKeys).content,
+      })
+      app.use(own.createRouter({ listPets: async (q: unknown) => q }))
       app.use((req, _res, next) => {
         req.cookies = { tier: req.headers.cookie?.slice(5) }
         next()
@@ -1406,6 +1414,9 @@ describe('effective operation parameters', () => {
           fetch(`http://127.0.0.1:${port}${path}`, {
             headers: { 'X-Tier': header, cookie: 'tier=' + cookie },
           })
+        expect(await (await get('/pets')).json()).toEqual({ toString: ['fallback'] })
+        expect(await (await get('/pets?toString=ok')).json()).toEqual({ toString: ['ok'] })
+        if (parser === 'extended') expect((await get('/pets?toString[foo]=bad')).status).toBe(422)
         expect(await (await get(url + '&scores[]=1&scores[]=2')).json()).toMatchObject({
           scores: [1, 2],
         })

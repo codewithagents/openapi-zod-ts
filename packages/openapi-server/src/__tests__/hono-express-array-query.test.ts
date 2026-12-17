@@ -85,7 +85,7 @@ describe('generateExpressRouter: explode:true array query params (#377)', () => 
     const { content } = generateExpressRouter(arrayQuerySpec('integer'))
     expect(content).toContain('z.array(z.coerce.number().int())')
     expect(content).toContain(
-      "_toQueryArray(_wireQuery, 'ids', true, req.query['ids'])?.map(Number)"
+      "_toQueryArray(_wireQuery, 'ids', true, _parsedArrays['ids'])?.map(Number)"
     )
     expect(content).not.toMatch(/ids:\s*z\.string\(\)/)
     expect(content).not.toContain("Number(req.query['ids'] as string)")
@@ -95,14 +95,14 @@ describe('generateExpressRouter: explode:true array query params (#377)', () => 
     const { content } = generateExpressRouter(arrayQuerySpec('boolean'))
     expect(content).toContain('z.array(z.boolean())')
     expect(content).toContain(
-      "_toQueryArray(_wireQuery, 'ids', true, req.query['ids'])?.map(_toQueryBool)"
+      "_toQueryArray(_wireQuery, 'ids', true, _parsedArrays['ids'])?.map(_toQueryBool)"
     )
   })
 
   it('string array emits z.array(z.string()) and the normalized array with no item coercion', () => {
     const { content } = generateExpressRouter(arrayQuerySpec('string'))
     expect(content).toContain('z.array(z.string())')
-    expect(content).toContain("_toQueryArray(_wireQuery, 'ids', true, req.query['ids'])")
+    expect(content).toContain("_toQueryArray(_wireQuery, 'ids', true, _parsedArrays['ids'])")
     expect(content).not.toContain('?.map(')
   })
 
