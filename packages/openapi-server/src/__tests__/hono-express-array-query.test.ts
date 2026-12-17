@@ -102,7 +102,7 @@ describe('generateExpressRouter: explode:true array query params (#377)', () => 
   it('string array emits z.array(z.string()) and the normalized array with no item coercion', () => {
     const { content } = generateExpressRouter(arrayQuerySpec('string'))
     expect(content).toContain('z.array(z.string())')
-    expect(content).toContain("ids: _toQueryArray(_wireQuery, 'ids', true, req.query['ids'])")
+    expect(content).toContain("_toQueryArray(_wireQuery, 'ids', true, req.query['ids'])")
     expect(content).not.toContain('?.map(')
   })
 
@@ -165,6 +165,6 @@ describe('Hono and Express agree with the existing Fastify fix (#375/#348) on se
     // Delimited integers validate as integers without changing their wire strings.
     expect(content).toContain('.split(",")')
     expect(content).toContain('z.array(z.string().regex(')
-    expect(content).toContain('z.number().int()')
+    expect(content).toContain('z.string().regex(/^[+-]?\\d+')
   })
 })

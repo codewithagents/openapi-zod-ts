@@ -159,13 +159,7 @@ export function createRouter(
       '/matrix/primitives/:id/:code',
       {
         schema: {
-          params: z.object({
-            id: z.uuid(),
-            code: z
-              .string()
-              .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
-              .refine((v) => z.number().int().safeParse(Number(v)).success),
-          }),
+          params: z.object({ id: z.uuid(), code: z.string().regex(/^[+-]?\d+(?:\.0+)?$/) }),
           response: { 200: MxFormatsContainerSchema },
         },
         config: { operationId: 'getPrimitiveByPath' },

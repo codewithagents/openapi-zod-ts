@@ -1033,9 +1033,31 @@ describe('effective operation parameters', () => {
   const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
   const spec = withSchemas(
     makeSpec({
-      '/pets/{id}/{rank}/{level}/{active}': {
+      '/pets/{id}/{rank}/{level}/{active}/{serial}': {
         parameters: [
           paramRef('pet-id'),
+          {
+            in: 'path',
+            name: 'serial',
+            required: true,
+            schema: { type: 'integer', format: 'int64' },
+          },
+          query('offsets', { type: 'array', items: ref('Start') }),
+          query('choice', { type: ['string', 'number'], enum: ['auto', 1, true], default: true }),
+          query('countChoice', {
+            type: ['string', 'integer'],
+            enum: ['auto', 1, 1.5],
+            default: 1.5,
+          }),
+          query('pages', { type: 'array', items: { type: 'integer' }, default: [2] }),
+          {
+            ...query('serials', {
+              type: 'array',
+              items: { type: 'integer', maximum: 9007199254740992 },
+              default: ['9007199254740993'],
+            }),
+            explode: false,
+          },
           paramRef('missingSchema'),
           paramRef('list'),
           { in: 'path', name: 'active', required: true, schema: ref('Flag') },
@@ -1148,8 +1170,8 @@ describe('effective operation parameters', () => {
         exclusiveMaximum: true,
         default: 3,
       } as unknown as OpenAPIV3_1.SchemaObject,
-      Start: { type: 'string', format: 'date-time', default: '2025-02-28T12:00:00Z' },
-      End: { type: 'string', format: 'date-time', default: '2025-02-30T12:00:00Z' },
+      Start: { type: 'string', format: 'date-time', default: '2025-02-28T12:00:00+01:00' },
+      End: { type: 'string', format: 'date-time', default: '2025-02-30T12:00:00+01:00' },
       Score: { type: 'integer', minimum: 1, default: 2 },
       NullableRank: { type: ['integer', 'null'], enum: [1, 2, null], maximum: 1 },
       Labels: { type: 'array', items: ref('Label') },
@@ -1237,6 +1259,8 @@ describe('effective operation parameters', () => {
     expect(generate(spec).content.match(/\.default\("2"\)/g)).toHaveLength(2)
     expect(service.content).toContain('limit: number')
     expect(service.content).toContain('flags: boolean[]')
+    expect(service.content).toMatch(/choice\?: "auto" \| "1"[;} ]/)
+    expect(service.content).not.toContain('"1" | "true"')
     assertNoTsDiagnostics(
       compileGeneratedFiles({
         'service.ts': service.content,
@@ -1246,10 +1270,17 @@ describe('effective operation parameters', () => {
       name
     )
   })
-  const url = `/pets/${PET_ID}/1/4/true?labels=aa%7Cbb&tier=ok&plain=42&list=b`
+  const serial = '9007199254740992'
+  const url = `/pets/${PET_ID}/1/4/true/${serial}?labels=aa%7Cbb&tier=ok&plain=42&list=b`
   const service = {
-    getPet: async (_id: string, _rank: string, _level: string, _active: string, query: unknown) =>
-      query,
+    getPet: async (
+      _id: string,
+      _rank: string,
+      _level: string,
+      _active: string,
+      serial: string,
+      query: object
+    ) => ({ ...query, serial }),
   }
   async function check(
     get: (path: string, header?: string, cookie?: string) => Promise<Response>,
@@ -1258,16 +1289,28 @@ describe('effective operation parameters', () => {
     expect(await (await get(url)).json()).toEqual({
       labels: ['aa', 'bb'],
       plain: 42,
-      start: '2025-02-28T12:00:00Z',
+      start: '2025-02-28T12:00:00+01:00',
       list: ['b'],
       mode: '1',
       toggles: ['false'],
       tier: 'ok',
       filter: {},
       petsKind: {},
+      pages: [2],
+      serial,
       limit: 2,
       flags: [false],
     })
+    const time = '2025-02-28T12:00:00+01:00'
+    const offset = encodeURIComponent(time)
+    expect(
+      await (
+        await get(
+          url + '&start=' + offset + '&offsets=' + offset + '&choice=auto&serials=' + serial
+        )
+      ).json()
+    ).toMatchObject({ start: time, offsets: [time], choice: 'auto', serials: [serial] })
+    expect(await (await get(url + '&choice=1')).json()).toMatchObject({ choice: '1' })
     const key = encodeURIComponent(quotedFilter)
     expect(await (await get(url + '&' + key + '[tag]=ok&codes=0&codes=2')).json()).toMatchObject({
       petsKind: { tag: 'ok' },
@@ -1291,7 +1334,12 @@ describe('effective operation parameters', () => {
       url.replace('/1/', '/3/'),
       url.replace('/1/', '/2/'),
       url.replace('/4/', '/6/'),
-      url.replace('true?', 'yes?'),
+      url.replace('/true/', '/yes/'),
+      url.replace(serial, '1.5'),
+      url + '&serials=9007199254740993',
+      url + '&choice=true',
+      url + '&countChoice=1.5',
+      url + '&offsets=2025-02-30T12:00:00%2B01:00',
       url + '&codes=2&codes=3',
       url + '&codes=',
       url + '&levels=6',
@@ -1361,10 +1409,13 @@ describe('effective operation parameters', () => {
         expect(await (await get(url + '&scores[]=1&scores[]=2')).json()).toMatchObject({
           scores: [1, 2],
         })
-        if (parser === 'extended')
+        if (parser === 'extended') {
+          expect.soft((await get(url + '&scores[foo]=bad')).status).toBe(422)
+          expect.soft((await get(url + '&pages[foo]=bad')).status).toBe(422)
           expect(await (await get(url + '&scores[1]=2&scores[0]=1')).json()).toMatchObject({
             scores: [1, 2],
           })
+        }
         expect((await get(url + '&enabled=true&enabled=invalid')).status).toBe(422)
         expect((await get(url + '&bits=true&bits=false&bits[]=invalid')).status).toBe(422)
         await check(get, 422)
@@ -1385,13 +1436,14 @@ describe('effective operation parameters', () => {
       await app.register(
         mod.createRouter({
           getPet: async (input: {
-            query: unknown
+            query: object
+            params: { serial: string }
             headers: Record<string, string>
             cookies: Record<string, string>
           }) => {
             expect(input.headers['x-score']).toBe('2')
             expect(input.cookies.score).toBe('2')
-            return input.query
+            return { ...input.query, serial: input.params.serial }
           },
         })
       )

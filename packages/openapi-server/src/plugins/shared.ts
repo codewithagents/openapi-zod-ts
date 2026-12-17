@@ -601,8 +601,15 @@ export function stringEnum(
   if (declared === 'string') return members.filter((v) => typeof v === 'string')
   // Mixed primitive enums without a single declared type stay on the string wire.
   return members
+    .filter((v) => matchesDeclaredType(type, v))
     .filter((v) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v))
     .map(String)
+}
+
+function matchesDeclaredType(type: OpenAPIV3_1.SchemaObject['type'], value: unknown): boolean {
+  if (type === undefined) return true
+  const types = Array.isArray(type) ? type : [type]
+  return types.some((t) => t === typeof value || (t === 'integer' && Number.isInteger(value)))
 }
 
 function pastExclusiveBound(
@@ -669,6 +676,7 @@ function isEnumMember(members: readonly unknown[] | undefined, value: unknown): 
   )
 }
 
+export const INTEGER_WIRE = /^[+-]?\d+(?:\.0+)?$/
 export const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
 function validNumber(n: number, c: Partial<QueryParam> = {}): boolean {
@@ -685,7 +693,8 @@ function validNumber(n: number, c: Partial<QueryParam> = {}): boolean {
 }
 
 function validDateTime(value: string): boolean {
-  const date = new Date(value)
+  // Check the local calendar fields before applying the offset, which can change the day.
+  const date = new Date(value.replace(/[+-]\d{2}:\d{2}$/, 'Z'))
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value.slice(0, 16)
 }
 function validFormat(value: string, format?: string): boolean {
@@ -704,7 +713,11 @@ function validFormat(value: string, format?: string): boolean {
     case 'uri':
       return URL.canParse(value)
     case 'date-time':
-      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/.test(value) && validDateTime(value)
+      return (
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(
+          value
+        ) && validDateTime(value)
+      )
     default:
       return true
   }
@@ -733,6 +746,7 @@ function scalarDefault(schema: OpenAPIV3_1.SchemaObject): unknown {
   const type = parameterType(schema.type, schema.enum)
   if (
     type === undefined &&
+    matchesDeclaredType(schema.type, value) &&
     schema.enum?.includes(value) &&
     (typeof value === 'boolean' || Number.isFinite(value))
   )
@@ -752,8 +766,24 @@ export function wireDefault(schema: OpenAPIV3_1.SchemaObject): string | undefine
     : undefined
 }
 
+function validIntegerDefault(value: string, c: Partial<QueryParam>, members?: number[]): boolean {
+  if (!INTEGER_WIRE.test(value)) return false
+  const n = BigInt(value.split('.')[0]!)
+  const {
+    minimum = -Infinity,
+    maximum = Infinity,
+    exclusiveMinimum = -Infinity,
+    exclusiveMaximum = Infinity,
+  } = c
+  if (n < minimum || n > maximum) return false
+  if (n <= exclusiveMinimum || n >= exclusiveMaximum) return false
+  return members?.some((m) => BigInt(m) === n) ?? true
+}
+
 function fitsDelimitedItem(param: QueryParam, v: unknown): boolean {
   if (typeof v !== 'string') return false
+  if (param.itemConstraints?.integer)
+    return validIntegerDefault(v, param.itemConstraints, param.numericItemsEnum)
   if (param.itemsTsType === 'number')
     return (
       NUMERIC_LITERAL.test(v) &&

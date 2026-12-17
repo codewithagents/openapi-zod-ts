@@ -5,6 +5,7 @@ import {
   numericEnum,
   stringEnum,
   NUMERIC_LITERAL,
+  INTEGER_WIRE,
   type QueryParam,
 } from './shared.js'
 import type { HeaderParam } from './operation-ir.js'
@@ -19,7 +20,7 @@ function formatToZodModifier(format: string): string | undefined {
     case 'url':
       return 'z.url()'
     case 'date-time':
-      return 'z.iso.datetime()'
+      return 'z.iso.datetime({ offset: true })'
     default:
       return undefined
   }
@@ -77,6 +78,36 @@ function numericParamExpr(members?: number[], constraints = ''): string {
     : base
 }
 
+/** Preserve the original wire string and compare integer bounds without Number rounding. */
+function integerWireExpr(
+  members: number[] | undefined,
+  p: Parameters<typeof numberConstraintSuffix>[0]
+): string {
+  const checks: string[] = []
+  const bounds = [
+    ['>=', p.minimum],
+    ['<=', p.maximum],
+    ['>', exclusiveBound(p.minimum, p.exclusiveMinimum)],
+    ['<', exclusiveBound(p.maximum, p.exclusiveMaximum)],
+  ] as const
+  for (const [operator, bound] of bounds) {
+    if (Number.isFinite(bound)) checks.push('n ' + operator + ' ' + bound)
+  }
+  if (members?.length === 0) return 'z.never()'
+  if (members) checks.push(JSON.stringify(members) + '.some(m => BigInt(m) === n)')
+  const syntax = INTEGER_WIRE.toString()
+  const base = 'z.string().regex(' + syntax + ')'
+  if (!checks.length) return base
+  return (
+    base +
+    '.refine(v => { if (!' +
+    syntax +
+    '.test(v)) return false; const n = BigInt(v.split(".")[0]!); return ' +
+    checks.join(' && ') +
+    ' })'
+  )
+}
+
 /** Check numeric ranges without changing the service-facing string. */
 function numericWireExpr(members: number[] | undefined, bounds: string): string {
   const base = 'z.string()' + numericCheck(members, true)
@@ -105,11 +136,9 @@ export function pathSchemaExpr(s: OpenAPIV3_1.SchemaObject): string {
   const type = parameterType(s.type, s.enum)
   const values = stringEnum(s.enum, s.type)
   if (type === 'boolean') return stringParamExpr({ enum: values ?? ['true', 'false'] })
-  if (type === 'integer' || type === 'number') {
-    return numericWireExpr(
-      numericEnum(s.enum, s),
-      numberConstraintSuffix(s) + (type === 'integer' ? '.int()' : '.finite()')
-    )
+  if (type === 'integer') return integerWireExpr(numericEnum(s.enum, s), s)
+  if (type === 'number') {
+    return numericWireExpr(numericEnum(s.enum, s), numberConstraintSuffix(s) + '.finite()')
   }
   if (type !== 'string' && !values) return 'z.string()'
   return stringParamExpr({ ...s, enum: values })
@@ -117,11 +146,9 @@ export function pathSchemaExpr(s: OpenAPIV3_1.SchemaObject): string {
 
 export function wireParamZodExpr(p: HeaderParam): string {
   const expr = p.numericSchema
-    ? numericWireExpr(
-        p.numericEnum,
-        numberConstraintSuffix(p.numericSchema) +
-          ([p.numericSchema.type].flat().includes('integer') ? '.int()' : '.finite()')
-      )
+    ? parameterType(p.numericSchema.type) === 'integer'
+      ? integerWireExpr(p.numericEnum, p.numericSchema)
+      : numericWireExpr(p.numericEnum, numberConstraintSuffix(p.numericSchema) + '.finite()')
     : stringParamExpr(p)
   if (p.default !== undefined) return expr + '.default(' + JSON.stringify(p.default) + ')'
   return expr + (p.required ? '' : '.optional()')
@@ -138,16 +165,16 @@ function booleanParamExpr(base: string, members?: string[]): string {
 type BooleanInput = 'parsed' | 'raw'
 function queryParamItemExpr(param: QueryParam, bool: string): string {
   if (param.itemsTsType === 'number') {
-    const emit = param.delimiterStyle ? numericWireExpr : numericParamExpr
-    const suffix = param.itemConstraints?.integer
-      ? '.int()'
-      : param.delimiterStyle
-        ? '.finite()'
-        : ''
-    return emit(
-      param.numericItemsEnum,
-      numberConstraintSuffix(param.itemConstraints ?? {}) + suffix
-    )
+    const constraints = param.itemConstraints ?? {}
+    const bounds = numberConstraintSuffix(constraints)
+    if (!param.delimiterStyle)
+      return numericParamExpr(
+        param.numericItemsEnum,
+        bounds + (constraints.integer ? '.int()' : '')
+      )
+    return constraints.integer
+      ? integerWireExpr(param.numericItemsEnum, constraints)
+      : numericWireExpr(param.numericItemsEnum, bounds + '.finite()')
   }
   if (param.itemsTsType === 'boolean' && !param.delimiterStyle)
     return booleanParamExpr(bool, param.itemsEnum)

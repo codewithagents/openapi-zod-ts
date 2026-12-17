@@ -616,7 +616,7 @@ describe('additional format constraints generate appropriate Zod modifiers', () 
     expect(content).toContain('z.email()')
   })
 
-  it('date-time format generates z.iso.datetime() (Zod 4 top-level form)', () => {
+  it('date-time format generates z.iso.datetime({ offset: true }) (Zod 4 top-level form)', () => {
     const spec = makeSpec({
       '/events/{ts}': {
         get: {
@@ -634,7 +634,7 @@ describe('additional format constraints generate appropriate Zod modifiers', () 
       },
     })
     const { content } = generateRouter(spec)
-    expect(content).toContain('z.iso.datetime()')
+    expect(content).toContain('z.iso.datetime({ offset: true })')
   })
 
   it('uri format generates z.url() (Zod 4 top-level form)', () => {
@@ -957,7 +957,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
       expect(content).toContain('z.string()')
     } else {
       expect(content).toContain('_pv')
-      expect(content).toContain('z.number().min(10).max(20).int()')
+      expect(content).toContain('n >= 10 && n <= 20')
     }
     expect(content).toContain("import { z } from 'zod'")
   })
@@ -981,7 +981,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
     })
     const { content } = generateRouter(noConstraintSpec)
     expect(content).toContain('_pv')
-    expect(content).toContain('z.number().int()')
+    expect(content).toContain('z.string().regex(/^[+-]?\\d+')
   })
 })
 

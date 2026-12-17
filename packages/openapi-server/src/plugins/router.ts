@@ -192,12 +192,18 @@ function usesWireQuery(q: QueryParam): boolean {
   return !q.isDeepObject && !!(q.isArray || q.delimiterStyle || q.rawName.includes('['))
 }
 
-function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
-  // qs strips brackets and combines distinct wire keys. Read bracket names literally.
-  const alias =
+function acceptsBracketAlias(q: QueryParam, params: QueryParam[]): boolean {
+  return (
     !q.rawName.endsWith('[]') && !params.some((other) => other.rawName.startsWith(q.rawName + '['))
+  )
+}
+
+function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
+  const alias = acceptsBracketAlias(q, params)
   const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, req.query[${queryKey(q.rawName)}]` : ''})`
-  return arrayQueryExpr(q, base)
+  const expr = arrayQueryExpr(q, base)
+  // Invalid qs objects must reach Zod, not disappear behind an optional/default value.
+  return alias ? `_invalidArrayShape(req.query[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
 }
 
 function arrayQueryExpr(q: QueryParam, base: string): string {
@@ -1218,6 +1224,20 @@ export function generateExpressRouter(
   lines.push('')
 
   if (operations.some((op) => op.queryParams.some(usesWireQuery))) {
+    if (
+      operations.some((op) =>
+        op.queryParams.some(
+          (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
+        )
+      )
+    ) {
+      lines.push(
+        'function _invalidArrayShape(value: unknown): boolean {',
+        "  return value !== undefined && typeof value !== 'string' && !(Array.isArray(value) && value.every(v => typeof v === 'string'))",
+        '}',
+        ''
+      )
+    }
     lines.push(
       'function _toQueryArray(query: URLSearchParams, key: string, brackets = false, parsed?: unknown): string[] | undefined {'
     )
