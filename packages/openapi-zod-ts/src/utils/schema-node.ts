@@ -150,7 +150,12 @@ function intersectArray(schema: OpenAPIV3_1.SchemaObject): void {
   // tuple an explicit operand, preserving its prefix, bounds and closed tail.
   const members: SchemaNode[] = [array, ...(allOf ?? [])]
   if (anyOf) members.push({ anyOf })
-  if (oneOf) members.push({ oneOf })
+  if (oneOf) {
+    // The boolean may live behind a named reference or in the outer array.
+    // Splitting off oneOf must not turn exclusive matching into a union.
+    const exclusive = { oneOf, [booleanTuple]: true }
+    members.push(exclusive)
+  }
   replaceConstraints(schema, members)
 }
 

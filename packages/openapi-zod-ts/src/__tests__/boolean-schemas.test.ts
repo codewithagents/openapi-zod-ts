@@ -23,6 +23,7 @@ const innerTuple = {
   items: false,
 }
 const closed = { type: 'array', prefixItems: [{ type: 'string' }], items: false }
+const alternatives = [{ $ref: '#/components/schemas/Empty' }, { type: 'array' }]
 const schemas = {
   Deep: {
     type: 'object',
@@ -186,6 +187,8 @@ const schemas = {
   },
   Label: { type: 'string' },
   Empty: { type: 'array', items: false },
+  ExclusiveEmpty: { type: 'array', items: false, oneOf: alternatives },
+  ExclusiveOpen: { type: 'array', items: true, oneOf: alternatives },
   Values: { type: 'array', items: true },
   OpenPair: { ...pair, items: true },
   Open: { type: 'array', prefixItems: [{ type: 'string' }], items: true },
@@ -337,6 +340,9 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(generated.DeepSchema.safeParse({ outer: [[{}, {}]] }).success).toBe(false)
     expect(generated.EmptySchema.parse([])).toEqual([])
     expect(generated.EmptySchema.safeParse([1]).success).toBe(false)
+    expect(generated.ExclusiveEmptySchema.safeParse([]).success).toBe(false)
+    expect(generated.ExclusiveOpenSchema.safeParse([]).success).toBe(false)
+    expect(generated.ExclusiveOpenSchema.safeParse([1]).success).toBe(true)
     expect(generated.ValuesSchema.parse([null, 1])).toEqual([null, 1])
     expect(generated.PacketSchema.safeParse({ data: null }).success).toBe(true)
     expect(generated.PacketSchema.safeParse({ data: 1, blocked: 0 }).success).toBe(false)
