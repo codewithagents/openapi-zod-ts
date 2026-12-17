@@ -133,7 +133,39 @@ function stringParamExpr(p: Omit<HeaderParam, 'required' | 'rawName' | 'default'
   return base === 'z.string()' ? values : base + '.pipe(' + values + ')'
 }
 
-export function pathSchemaExpr(s: OpenAPIV3_1.SchemaObject): string {
+// A union can name structured types yet only permit scalar enum members.
+// Intersect the two constraints before opting out of scalar validation.
+function allowsStructuredPath(s: OpenAPIV3_1.SchemaObject): boolean {
+  const types = [s.type].flat()
+  if (s.enum?.length) {
+    return s.enum.some((value: unknown) => {
+      if (value === null || typeof value !== 'object') return false
+      return s.type === undefined || types.includes(Array.isArray(value) ? 'array' : 'object')
+    })
+  }
+  return (
+    types.includes('object') ||
+    types.includes('array') ||
+    (s.type === undefined && (s.properties !== undefined || 'items' in s))
+  )
+}
+
+export function pathSchemaExpr(
+  s: OpenAPIV3_1.SchemaObject,
+  param: OpenAPIV3_1.ParameterObject
+): string {
+  // Structured segments are opaque: exploded matrix objects use property
+  // names instead of the parameter name (e.g. ;role=admin).
+  if (allowsStructuredPath(s)) return 'z.string()'
+  const scalar = pathScalarExpr(s)
+  const prefix =
+    param.style === 'matrix' ? ';' + param.name + '=' : param.style === 'label' ? '.' : ''
+  if (!prefix) return scalar
+  // Validate the scalar payload but forward the original serialized segment.
+  return `z.string().startsWith(${JSON.stringify(prefix)}).refine(v => ${scalar}.safeParse(v.slice(${prefix.length})).success)`
+}
+
+function pathScalarExpr(s: OpenAPIV3_1.SchemaObject): string {
   const type = parameterType(s.type, s.enum)
   const values = stringEnum(s)
   if (type === 'boolean') return stringParamExpr({ enum: values ?? ['true', 'false'] })

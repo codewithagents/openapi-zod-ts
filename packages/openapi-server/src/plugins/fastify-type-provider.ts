@@ -419,7 +419,7 @@ export function findPrimaryJsonResponseSchema(
 function pathParamSchemaExpr(resolved: ParameterObject, spec: OpenAPIV3_1.Document): string {
   const schema = resolveSchemaRef(resolved.schema, spec)
   if (schema === undefined || isRef(schema)) return 'z.string()'
-  return pathSchemaExpr(schema)
+  return pathSchemaExpr(schema, resolved)
 }
 
 function buildParamsSchemaExpr(op: RouteOperation, spec: OpenAPIV3_1.Document): string | undefined {

@@ -257,8 +257,11 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
     const fields = op.queryParams
       .map((q) => `${q.name}${q.required || q.default !== undefined ? '' : '?'}: ${q.tsType}`)
       .join('; ')
-    const paramsToken = allOptional ? 'params?' : 'params'
-    args.push(`${paramsToken}: { ${fields} }`)
+    const optionalPosition = allOptional && options?.contextType === undefined
+    const allowUndefined = allOptional && !optionalPosition
+    args.push(
+      `params${optionalPosition ? '?' : ''}: { ${fields} }${allowUndefined ? ' | undefined' : ''}`
+    )
   }
 
   // Context arg: appended last so all existing positional args remain in place.

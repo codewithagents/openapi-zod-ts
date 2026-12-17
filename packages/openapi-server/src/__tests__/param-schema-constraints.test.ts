@@ -1030,6 +1030,7 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
 
 describe('effective operation parameters', () => {
   const quotedFilter = `pet's-\\"kind`
+  const context = { contextType: 'unknown' }
   const bounded: OpenAPIV3_1.SchemaObject = {
     type: ['string', 'integer'],
     enum: ['auto', 'x', 0, 1, 2, 3, 10],
@@ -1040,6 +1041,44 @@ describe('effective operation parameters', () => {
   const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
   const spec = withSchemas(
     makeSpec({
+      '/context': {
+        parameters: [query('optional', { type: 'string' })],
+        get: { operationId: 'readContext', responses: JSON_OK },
+      },
+      '/roles/{role}': {
+        parameters: [
+          {
+            in: 'path',
+            name: 'role',
+            required: true,
+            schema: { type: ['string', 'object'], enum: ['admin'] },
+          },
+        ],
+        get: { operationId: 'readRole', responses: JSON_OK },
+      },
+      '/matrix/{id}': {
+        parameters: [
+          {
+            in: 'path',
+            name: 'id',
+            required: true,
+            style: 'matrix',
+            explode: true,
+            schema: { type: 'object', properties: { role: { type: 'string' } } },
+          },
+        ],
+        get: { operationId: 'readMatrix', responses: JSON_OK },
+      },
+      '/styles/{simple}/{matrix}/{label}': {
+        parameters: (['simple', 'matrix', 'label'] as const).map((style) => ({
+          in: 'path' as const,
+          name: style,
+          style,
+          required: true,
+          schema: { type: 'integer' as const },
+        })),
+        get: { operationId: 'readStyles', responses: JSON_OK },
+      },
       '/pets/{id}/{rank}/{level}/{active}/{serial}': {
         parameters: [
           paramRef('pet-id'),
@@ -1051,6 +1090,14 @@ describe('effective operation parameters', () => {
           },
           query('bounded', { ...bounded, default: 0 }),
           query('collision', { ...bounded, enum: ['auto', '0', 0], minLength: 1, default: 0 }),
+          ...Object.entries({
+            unsafeCsv: [9007199254740992],
+            safeCsv: [42],
+            exactCsv: ['9007199254740993'],
+          }).map(([name, values]) => ({
+            ...query(name, { type: 'array', items: { type: 'integer' }, default: values }),
+            explode: false,
+          })),
           query('unsafe', { type: 'integer', default: 9007199254740992 }),
           query('unsafeList', {
             type: 'array',
@@ -1282,7 +1329,7 @@ describe('effective operation parameters', () => {
     const service =
       name === 'Fastify'
         ? generateFastifyTypedService(spec, SERVICE_OPTIONS)
-        : generateService(spec)
+        : generateService(spec, context)
     expect(service.content).not.toMatch(/tier\?: [^;}]*"1"/)
     expect(service.content).toContain('mode: "auto" | "1"')
     expect(generate(spec).content.match(/\.default\("2"\)/g)).toHaveLength(2)
@@ -1293,7 +1340,10 @@ describe('effective operation parameters', () => {
     assertNoTsDiagnostics(
       compileGeneratedFiles({
         'service.ts': service.content,
-        'router.ts': generate(spec).content,
+        'router.ts':
+          name === 'Fastify'
+            ? generateFastifyRouter(spec).content
+            : generate(spec, context).content,
         '_shared/errors.ts': emitSharedErrorsFile().content,
       }),
       name
@@ -1302,6 +1352,17 @@ describe('effective operation parameters', () => {
   const serial = '9007199254740992'
   const url = `/pets/${PET_ID}/1/4/true/${serial}?labels=aa%7Cbb&tier=ok&plain=42&list=b`
   const service = {
+    readContext: async (params: unknown, ctx: { req?: { method: string }; method?: string }) => ({
+      params,
+      method: ctx.req?.method ?? ctx.method,
+    }),
+    readRole: async (role: string) => ({ role }),
+    readMatrix: async (id: string) => ({ id }),
+    readStyles: async (simple: string, matrix: string, label: string) => ({
+      simple,
+      matrix,
+      label,
+    }),
     getPet: async (
       _id: string,
       _rank: string,
@@ -1316,6 +1377,8 @@ describe('effective operation parameters', () => {
     invalid: number
   ) {
     expect.soft(await (await get(url)).json()).toEqual({
+      safeCsv: ['42'],
+      exactCsv: ['9007199254740993'],
       repeated: ['auto', '2'],
       delimited: ['auto', '2'],
       labels: ['aa', 'bb'],
@@ -1335,6 +1398,19 @@ describe('effective operation parameters', () => {
     expect
       .soft(await (await get(url + '&bounded=1&repeated=1&repeated=auto&delimited=1,auto')).json())
       .toMatchObject({ bounded: '1', repeated: ['1', 'auto'], delimited: ['1', 'auto'] })
+    expect
+      .soft(await (await get(url + '&unsafeCsv=9007199254740993')).json())
+      .toMatchObject({ unsafeCsv: ['9007199254740993'] })
+    if (invalid === 422)
+      expect(await (await get('/context?optional=yes')).json()).toEqual({
+        params: { optional: 'yes' },
+        method: 'GET',
+      })
+    expect(await (await get('/roles/admin')).json()).toEqual({ role: 'admin' })
+    expect(await (await get('/matrix/;role=admin')).json()).toEqual({ id: ';role=admin' })
+    expect
+      .soft(await (await get('/styles/42/;matrix=42/.42')).json())
+      .toEqual({ simple: '42', matrix: ';matrix=42', label: '.42' })
     const time = '2025-02-28T12:00:00+01:00'
     const offset = encodeURIComponent(time)
     expect(
@@ -1364,6 +1440,10 @@ describe('effective operation parameters', () => {
       .soft(await flags.json())
       .toMatchObject({ flag: true, toggles: ['false', 'true'], flags: [true, false], limit: 1 })
     for (const path of [
+      '/roles/guest',
+      '/styles/no/;matrix=42/.42',
+      '/styles/42/;matrix=no/.42',
+      '/styles/42/;matrix=42/.no',
       url.replace(PET_ID, 'bad'),
       url.replace('/1/', '/3/'),
       url.replace('/1/', '/2/'),
@@ -1419,7 +1499,7 @@ describe('effective operation parameters', () => {
   }
   it('validates inherited Hono inputs', async () => {
     const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => import('hono').Hono }>({
-      'router.ts': generateRouter(spec).content,
+      'router.ts': generateRouter(spec, context).content,
     })
     const app = mod.createRouter(service)
     await check(
@@ -1432,7 +1512,7 @@ describe('effective operation parameters', () => {
     'validates inherited Express inputs with %s parsing',
     async (parser) => {
       const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => express.Router }>({
-        'router.ts': generateExpressRouter(spec).content,
+        'router.ts': generateExpressRouter(spec, context).content,
       })
       const app = express().set('query parser', parser)
       const ownKeys = listPetsSpec([
@@ -1488,6 +1568,9 @@ describe('effective operation parameters', () => {
     try {
       await app.register(
         mod.createRouter({
+          readRole: async (input: { params: object }) => input.params,
+          readMatrix: async (input: { params: object }) => input.params,
+          readStyles: async (input: { params: object }) => input.params,
           getPet: async (input: {
             query: object
             params: { serial: string }

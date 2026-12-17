@@ -691,8 +691,6 @@ export const INTEGER_WIRE = /^[+-]?\d+(?:\.0+)?$/
 export const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
 function validNumber(n: number, c: Partial<QueryParam> = {}): boolean {
-  // Zod 4 .int() only accepts safe numbers. String-wire integers use BigInt instead.
-  if (c.integer && !Number.isSafeInteger(n)) return false
   return permitsNumber(
     {
       type: c.integer ? 'integer' : 'number',
@@ -758,6 +756,14 @@ function fitsScalarConstraints(value: unknown, c: Partial<QueryParam> = {}): boo
 
 function scalarDefault(schema: OpenAPIV3_1.SchemaObject, value: unknown): unknown {
   if (value === null || value === undefined) return undefined
+  // Reject imprecise numeric defaults before conversion. Exact integer wire
+  // strings are checked separately with BigInt, even beyond MAX_SAFE_INTEGER.
+  if (
+    typeof value === 'number' &&
+    parameterType(schema.type) === 'integer' &&
+    !Number.isSafeInteger(value)
+  )
+    return undefined
   if (!hasMixedEnum(schema)) return value
   return schema.enum?.includes(value) && validMixedMember(schema, value) ? String(value) : undefined
 }
@@ -836,7 +842,7 @@ function applyDefault(
   items?: OpenAPIV3_1.SchemaObject
 ): void {
   let value = scalarDefault(schema, schema.default)
-  if (items && hasMixedEnum(items) && Array.isArray(value)) {
+  if (items && Array.isArray(value)) {
     value = value.map((v) => scalarDefault(items, v))
   }
   // Delimited arrays have a string[] service contract, even for typed schemas.

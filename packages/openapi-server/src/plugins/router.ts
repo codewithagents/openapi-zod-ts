@@ -73,10 +73,11 @@ interface PathParamValidation {
  * Numeric path segments are validated without changing the service-facing string.
  */
 function pathParamZodExpr(
+  param: ParameterObject,
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
 ): string | undefined {
   if (schema === undefined || isRef(schema)) return undefined
-  const expr = pathSchemaExpr(schema)
+  const expr = pathSchemaExpr(schema, param)
   return expr === 'z.string()' ? undefined : expr
 }
 
@@ -99,7 +100,7 @@ function getPathParamValidations(
     const resolved = resolveParam(p, spec)
     if (resolved === undefined || resolved.in !== 'path') continue
     const schema = resolved.schema as OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
-    const zodExpr = pathParamZodExpr(schema)
+    const zodExpr = pathParamZodExpr(resolved, schema)
     if (zodExpr !== undefined) zodByName.set(resolved.name, zodExpr)
   }
 
