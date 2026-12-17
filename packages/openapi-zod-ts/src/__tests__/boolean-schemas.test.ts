@@ -9,7 +9,7 @@ import { generateTypes } from '../plugins/types.js'
 import { generateZodSchemas } from '../plugins/zod.js'
 import type { SchemaNode } from '../utils/schema-node.js'
 import { assertBoundedDepth } from '../utils/schema-depth.js'
-import { makeSpec } from './helpers.js'
+import { compileSingleFile, makeSpec } from './helpers.js'
 
 const pair = {
   type: 'array',
@@ -24,6 +24,7 @@ const innerTuple = {
 }
 const closed = { type: 'array', prefixItems: [{ type: 'string' }], items: false }
 const alternatives = [{ $ref: '#/components/schemas/Empty' }, { type: 'array' }]
+const openPrefix = { type: 'array', prefixItems: [{ type: 'string' }], oneOf: [true, false] }
 const schemas = {
   Deep: {
     type: 'object',
@@ -68,6 +69,12 @@ const schemas = {
   },
   Identity: { ...closed, allOf: [true] },
   Intersected: { ...closed, allOf: [true, { type: 'array' }] },
+  WriteTuple: { ...innerTuple, allOf: [true, { type: 'array' }] },
+  OpenPrefix: openPrefix,
+  OpenMinimum: { ...openPrefix, minItems: 2 },
+  Disjoint: { type: 'string', anyOf: [false, { type: 'integer' }] },
+  DisjointAll: { type: 'string', allOf: [true, { type: 'integer' }] },
+  Overlap: { type: 'string', oneOf: [true, { type: 'string' }] },
   UnrestrictedUnion: { ...closed, anyOf: [true, false] },
   EmptyUnion: { ...closed, anyOf: [false, false] },
   FlagAlias: { $ref: '#/components/schemas/Flagged' },
@@ -275,6 +282,13 @@ it('parses boolean schemas and compiles and runs the generated models and valida
       type RejectsRest = Expect<['ok', 2] extends Closed ? false : true>
       const empty: Intersected & UnrestrictedUnion = []
       const singleton: Intersected & UnrestrictedUnion = ['ok']
+      type DisjointRejects = Expect<[Disjoint | DisjointAll] extends [never] ? true : false>
+      type RejectsScalar = Expect<42 extends WriteTupleWritable ? false : true>
+      type RejectsReadOnly = Expect<[{ serial: string }] extends WriteTupleWritable ? false : true>
+      type RejectsExtra = Expect<[{}, {}] extends WriteTupleWritable ? false : true>
+      const noItems: WriteTupleWritable & OpenPrefix = []
+      const writableItem: WriteTupleWritable = [{ value: 1 }]
+      const openTail: OpenPrefix & OpenMinimum = ['ok', 1]
       // @ts-expect-error allOf true preserves the tuple constraint
       const nonArray: Identity = 42
       const valid: Bounded = ['ok', 1, 2]
@@ -301,6 +315,19 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(generated.UnsatisfiableSchema.safeParse('no').success).toBe(false)
     expect(generated.NestedImpossibleSchema.safeParse('no').success).toBe(false)
     expect(generated.EmptyUnionSchema.safeParse([]).success).toBe(false)
+    for (const validator of [
+      generated.DisjointSchema,
+      generated.DisjointAllSchema,
+      generated.OverlapSchema,
+    ]) {
+      expect(validator.safeParse(1).success).toBe(false)
+      expect(validator.safeParse('text').success).toBe(false)
+    }
+    expect(generated.OpenPrefixSchema.safeParse([]).success).toBe(true)
+    expect(generated.OpenPrefixSchema.safeParse(['ok', 1]).success).toBe(true)
+    expect(generated.OpenPrefixSchema.safeParse([1]).success).toBe(false)
+    expect(generated.OpenMinimumSchema.safeParse(['ok']).success).toBe(false)
+    expect(generated.OpenMinimumSchema.safeParse(['ok', 1]).success).toBe(true)
     for (const validator of [
       generated.IdentitySchema,
       generated.ByRefSchema,
@@ -397,6 +424,39 @@ it.each([false, true])(
     }
   }
 )
+
+it('keeps definition pointers on the original component through composition and rejection', () => {
+  const spec = makeSpec({
+    components: {
+      schemas: {
+        Container: {
+          ...closed,
+          allOf: [true, { type: 'array' }],
+          $defs: { Label: { type: 'string' } },
+        } as never,
+        Rejected: { allOf: [false], definitions: { Count: { type: 'integer' } } } as never,
+        Text: { $ref: '#/components/schemas/Container/$defs/Label' },
+        Size: { $ref: '#/components/schemas/Rejected/definitions/Count' },
+      },
+    },
+  })
+  const models = generateTypes(spec).content
+  expect(models).toContain('type Label = string')
+  expect(models).toContain('type Count = number')
+  expect(
+    compileSingleFile(
+      'models.ts',
+      models +
+        `
+    const text: Text = 'ok'
+    const size: Size = 2
+    type Expect<T extends true> = T
+    type NoNumber = Expect<number extends Text ? false : true>
+    type NoString = Expect<string extends Size ? false : true>
+  `
+    )
+  ).toEqual([])
+})
 
 it('counts tuple nesting before recursive walks even with boolean leaves', () => {
   let node: unknown = false

@@ -4,6 +4,7 @@ import {
   containsBoolean,
   hasBooleanItems,
   isRef,
+  isTupleIntersection,
   type SchemaNode,
 } from '../utils/schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -511,7 +512,7 @@ function generateSchemaDeclaration(
   // allOf with sibling properties: emit as merged type alias, not an interface.
   // Generating an interface here would only capture the sibling properties and silently
   // drop the allOf base types. schemaToTypeString handles the merge correctly.
-  if (schema.allOf !== undefined && schema.allOf.length > 0) {
+  if (schema.allOf !== undefined && schema.allOf.length > 0 && !isTupleIntersection(schema)) {
     const writableName = writableVariantMap?.get(name)
     if (writableName !== undefined) {
       // Read shape: rebuild allOf with writeOnly properties removed from inline members.

@@ -112,9 +112,13 @@ function impossible(node: SchemaNode): boolean {
 }
 
 function replaceConstraints(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]): void {
-  const { readOnly, writeOnly } = schema
-  for (const key of Object.keys(schema)) Reflect.deleteProperty(schema, key)
-  Object.assign(schema, { readOnly, writeOnly, allOf: members })
+  // These are addressed by their original JSON pointers or read by the
+  // read/write projection. They are not validation operands.
+  for (const key of Object.keys(schema)) {
+    if (!['$defs', 'definitions', 'readOnly', 'writeOnly'].includes(key))
+      Reflect.deleteProperty(schema, key)
+  }
+  Object.assign(schema, { allOf: members })
 }
 
 // Work from the leaves up so a nested contradiction can rule out its parent.
@@ -130,7 +134,7 @@ export function simplifyComposition(schema: OpenAPIV3_1.SchemaObject): void {
     if (!schema.allOf?.length) delete schema.allOf
   }
   if (any) simplifyUnion(schema, any)
-  intersectArray(schema)
+  intersectSiblings(schema)
 }
 
 function simplifyUnion(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]): void {
@@ -141,14 +145,14 @@ function simplifyUnion(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]):
   else schema.anyOf = members.filter((member) => !impossible(member)) as typeof schema.anyOf
 }
 
-function intersectArray(schema: OpenAPIV3_1.SchemaObject): void {
-  if (schema.type !== 'array' && !(Array.isArray(schema.type) && schema.type.includes('array')))
-    return
+function intersectSiblings(schema: OpenAPIV3_1.SchemaObject): void {
+  if (schema.type === undefined && !schema.enum && !('const' in schema)) return
   if (!(schema.allOf || schema.anyOf || schema.oneOf) || !containsBoolean(schema)) return
-  const { allOf, anyOf, oneOf, ...array } = schema
-  // Both renderers dispatch to composition before ordinary tuples. Make the
-  // tuple an explicit operand, preserving its prefix, bounds and closed tail.
-  const members: SchemaNode[] = [array, ...(allOf ?? [])]
+  const { allOf, anyOf, oneOf, ...value } = schema
+  // A sibling type and its constraints must apply regardless of the order
+  // in which each renderer handles primitive, tuple and composite keywords.
+  arrayKeywords(value)[booleanTuple] = true
+  const members: SchemaNode[] = [value, ...(allOf ?? [])]
   if (anyOf) members.push({ anyOf })
   if (oneOf) {
     // The boolean may live behind a named reference or in the outer array.
@@ -157,6 +161,20 @@ function intersectArray(schema: OpenAPIV3_1.SchemaObject): void {
     members.push(exclusive)
   }
   replaceConstraints(schema, members)
+}
+
+/** Intersected tuples still need a writable value alias, not an object interface. */
+export function isTupleIntersection(schema: OpenAPIV3_1.SchemaObject): boolean {
+  return (
+    schema.allOf?.some((member) => {
+      if (typeof member === 'boolean' || isRef(member)) return false
+      const type = member.type
+      return (
+        (type === 'array' || (Array.isArray(type) && type.includes('array'))) &&
+        hasBooleanItems(member)
+      )
+    }) === true
+  )
 }
 
 export function resolveBooleanChildren(
