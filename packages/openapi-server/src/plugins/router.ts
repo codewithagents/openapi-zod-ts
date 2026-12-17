@@ -154,12 +154,18 @@ function queryKey(name: string): string {
   return /^[a-zA-Z0-9_\[\]-]+$/.test(name) ? "'" + name + "'" : JSON.stringify(name)
 }
 
-/** Serialize the entire wire prefix as data, independently of the generated field name. */
-function bracketQueryExpr(rawName: string, framework: 'hono' | 'express'): string {
-  const prefix = rawName + '['
-  const source = framework === 'hono' ? '_dq' : 'req.query'
-  const value = framework === 'hono' ? 'v[0]' : 'v'
-  return `Object.fromEntries(Object.entries(${source}).filter(([k]) => k.startsWith(${JSON.stringify(prefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefix.length}, -1), ${value}]))`
+/** Keep the bracket parser static; the parameter name is only a runtime argument. */
+function emitBracketQueryHelper(lines: string[], operations: RouteOperation[]): void {
+  if (!operations.some((op) => op.queryParams.some((q) => q.isDeepObject))) return
+  lines.push(
+    'function _bracketQuery(query: Record<string, unknown>, name: string, first: boolean) {',
+    "  const prefix = name + '['",
+    '  return Object.fromEntries(Object.entries(query)',
+    "    .filter(([key]) => key.startsWith(prefix) && key.endsWith(']'))",
+    '    .map(([key, value]) => [key.slice(prefix.length, -1), first && Array.isArray(value) ? value[0] : value]))',
+    '}',
+    ''
+  )
 }
 
 /**
@@ -730,7 +736,9 @@ function buildRouteHandler(
     if (deepObjectParams.length > 0) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
       for (const q of deepObjectParams) {
-        lines.push(`${indent}  const _deep_${q.name} = ${bracketQueryExpr(q.rawName, 'hono')}`)
+        lines.push(
+          `${indent}  const _deep_${q.name} = _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, true)`
+        )
       }
     }
 
@@ -996,8 +1004,8 @@ function buildExpressRouteHandler(
       .map((q) => {
         if (q.isDeepObject === true) {
           // Express with qs: req.query['filter'] is already { gte: '10', lte: '20' }
-          const fallback = bracketQueryExpr(q.rawName, 'express')
-          return `    ${q.name}: (req.query[${JSON.stringify(q.rawName)}] ?? ${fallback})`
+          const name = JSON.stringify(q.rawName)
+          return `    ${q.name}: (req.query[${name}] ?? _bracketQuery(req.query, ${name}, false))`
         }
         if (q.isArray === true || q.delimiterStyle !== undefined) {
           return `    ${q.name}: ${expressArrayQueryExpr(q, op.queryParams)}`
@@ -1267,6 +1275,7 @@ export function generateExpressRouter(
     }
   }
 
+  emitBracketQueryHelper(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...expressProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Router {`)
@@ -1329,6 +1338,7 @@ export function generateRouter(spec: OpenAPIV3_1.Document, options?: RouterOptio
   lines.push(`import { HttpError } from '${honoErrorsPath}'`)
   lines.push(`export { HttpError } from '${honoErrorsPath}'`)
   lines.push('')
+  emitBracketQueryHelper(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...honoProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Hono {`)

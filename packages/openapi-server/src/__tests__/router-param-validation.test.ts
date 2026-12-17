@@ -1134,8 +1134,8 @@ describe('deepObject query param assembles bracket-notation keys into object', (
   it('Hono: emits c.req.queries() and filter[ prefix assembly', () => {
     const { content } = generateRouter(deepSpec)
     expect(content).toContain('c.req.queries()')
-    expect(content).toContain('startsWith("filter[")')
-    expect(content).toContain('_dq')
+    expect(content).toContain('_bracketQuery(_dq, "filter", true)')
+    expect(content).toContain('key.startsWith(prefix)')
     expect(content).toContain('z.coerce.number()')
     expect(content).toContain('_qv')
   })
@@ -1149,7 +1149,7 @@ describe('deepObject query param assembles bracket-notation keys into object', (
 
   it('Express: emits bracket-notation deepObject access via req.query', () => {
     const { content } = generateExpressRouter(deepSpec)
-    expect(content).toContain('req.query["filter"]')
+    expect(content).toContain('req.query["filter"] ?? _bracketQuery(req.query, "filter", false)')
     expect(content).toContain('z.coerce.number()')
   })
 
@@ -1183,7 +1183,7 @@ describe('deepObject query param assembles bracket-notation keys into object', (
     const { content } = generateRouter(noPropsSpec)
     // Falls back to plain string extraction, no bracket assembly
     expect(content).not.toContain('c.req.queries()')
-    expect(content).not.toContain('startsWith("filter[")')
+    expect(content).not.toContain('_bracketQuery')
   })
 })
 
