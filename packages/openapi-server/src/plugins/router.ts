@@ -154,26 +154,14 @@ function queryKey(name: string): string {
   return /^[a-zA-Z0-9_\[\]-]+$/.test(name) ? "'" + name + "'" : JSON.stringify(name)
 }
 
-/**
- * Build the Hono extraction expression for a plain repeated-key array query param
- * (explode:true). c.req.queries(name) collects every occurrence of the key into
- * string[] | undefined; items are coerced to match queryParamItemExpr's item
- * expression so the extracted value and the Zod validation agree on the runtime type.
- */
-function honoArrayQueryExpr(q: QueryParam): string {
-  const base = `c.req.queries(${queryKey(q.rawName)})`
-  if (q.itemsTsType === 'number' && !q.numericItemsEnum) return `${base}?.map(Number)`
-  if (q.itemsTsType === 'boolean') return `${base}?.map(_toQueryBool)`
-  return base
+/** Serialize the entire wire prefix as data, independently of the generated field name. */
+function bracketQueryExpr(rawName: string, framework: 'hono' | 'express'): string {
+  const prefix = rawName + '['
+  const source = framework === 'hono' ? '_dq' : 'req.query'
+  const value = framework === 'hono' ? 'v[0]' : 'v'
+  return `Object.fromEntries(Object.entries(${source}).filter(([k]) => k.startsWith(${JSON.stringify(prefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefix.length}, -1), ${value}]))`
 }
 
-/**
- * Build the Express extraction expression for a plain repeated-key array query param
- * (explode:true). Express (via qs) gives a REPEATED key (?ids=1&ids=2) as string[], but a
- * SINGLE occurrence (?ids=1) as a bare string and an absent key as undefined; _toQueryArray
- * (emitted once per file, see generateExpressRouter) normalizes all three cases to
- * string[] | undefined before item coercion, mirroring queryParamItemExpr's item expression.
- */
 /**
  * Source of the `_toQueryBool` helper emitted once per Hono/Express router file when any
  * operation declares a scalar or array boolean query param. Query values are strings on the wire:
@@ -209,6 +197,10 @@ function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
   const alias =
     !q.rawName.endsWith('[]') && !params.some((other) => other.rawName.startsWith(q.rawName + '['))
   const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, req.query[${queryKey(q.rawName)}]` : ''})`
+  return arrayQueryExpr(q, base)
+}
+
+function arrayQueryExpr(q: QueryParam, base: string): string {
   if (q.delimiterStyle)
     return `${base}?.flatMap(v => v.split(${JSON.stringify(delimiterChar(q.delimiterStyle))}))`
   if (q.itemsTsType === 'number' && !q.numericItemsEnum) return `${base}?.map(Number)`
@@ -726,13 +718,7 @@ function buildRouteHandler(
     if (deepObjectParams.length > 0) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
       for (const q of deepObjectParams) {
-        const prefixLen = q.rawName.length + 1 // e.g. 'filter['.length
-        const bracketPrefix = q.rawName + '['
-        lines.push(`${indent}  const _deep_${q.name} = Object.fromEntries(`)
-        lines.push(
-          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith(${queryKey(bracketPrefix)}) && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs[0]])`
-        )
-        lines.push(`${indent}  )`)
+        lines.push(`${indent}  const _deep_${q.name} = ${bracketQueryExpr(q.rawName, 'hono')}`)
       }
     }
 
@@ -742,13 +728,9 @@ function buildRouteHandler(
           // Already assembled above as a local variable
           return `    ${q.name}: _deep_${q.name}`
         }
-        if (q.delimiterStyle !== undefined) {
-          // Use rawName to match the actual URL query key (e.g. 'csv', 'ssv', 'psv').
-          const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
-          return `    ${q.name}: c.req.queries(${queryKey(q.rawName)})?.flatMap(v => v.split(${delim}))`
-        }
-        if (q.isArray === true) {
-          return `    ${q.name}: ${honoArrayQueryExpr(q)}`
+        if (q.delimiterStyle || q.isArray) {
+          const base = `c.req.queries(${queryKey(q.rawName)})`
+          return `    ${q.name}: ${arrayQueryExpr(q, base)}`
         }
         if (q.tsType === 'number' && !q.numericEnum) {
           return `    ${q.name}: c.req.query(${queryKey(q.rawName)}) !== undefined ? Number(c.req.query(${queryKey(q.rawName)})) : undefined`
@@ -996,8 +978,8 @@ function buildExpressRouteHandler(
       .map((q) => {
         if (q.isDeepObject === true) {
           // Express with qs: req.query['filter'] is already { gte: '10', lte: '20' }
-          const prefix = JSON.stringify(q.rawName + '[')
-          return `    ${q.name}: (req.query[${queryKey(q.rawName)}] ?? Object.fromEntries(Object.entries(req.query).filter(([k]) => k.startsWith(${prefix}) && k.endsWith(']')).map(([k, v]) => [k.slice(${q.rawName.length + 1}, -1), v])))`
+          const fallback = bracketQueryExpr(q.rawName, 'express')
+          return `    ${q.name}: (req.query[${JSON.stringify(q.rawName)}] ?? ${fallback})`
         }
         if (q.isArray === true || q.delimiterStyle !== undefined) {
           return `    ${q.name}: ${expressArrayQueryExpr(q, op.queryParams)}`

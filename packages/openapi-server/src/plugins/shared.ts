@@ -51,12 +51,25 @@ export function resolveParam(
     const ref = p.$ref
     if (typeof ref !== 'string' || !ref.startsWith(prefix) || seen.has(ref)) return undefined
     seen.add(ref)
-    const key = ref.slice(prefix.length)
-    const params = spec.components?.parameters
-    if (!key || key.includes('/') || !params || !Object.hasOwn(params, key)) return undefined
-    p = params[key]!
+    const target = ownComponent(spec.components?.parameters, ref.slice(prefix.length))
+    if (!target) return undefined
+    p = target
   }
   return validParameter(p, seen.size > 0) ? p : undefined
+}
+
+/** Look up one raw component key, never a generated type name or a nested pointer. */
+function ownComponent<T>(entries: Record<string, T> | undefined, key: string): T | undefined {
+  if (
+    !key ||
+    key.includes('/') ||
+    !entries ||
+    !isObjectNode(entries) ||
+    !Object.hasOwn(entries, key)
+  )
+    return undefined
+  const target = entries[key]
+  return isObjectNode(target) ? target : undefined
 }
 
 function validParameter(p: ParameterObject, component: boolean): boolean {
@@ -207,11 +220,7 @@ function componentSchema(
 ): OpenAPIV3_1.SchemaObject | ReferenceObject | undefined {
   if (typeof refStr !== 'string' || !refStr.startsWith(COMPONENT_SCHEMA_REF_PREFIX))
     return undefined
-  const schemas = spec.components?.schemas
-  const name = refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length)
-  if (!schemas || !Object.hasOwn(schemas, name)) return undefined
-  const target = schemas[name]
-  return isObjectNode(target) ? target : undefined
+  return ownComponent(spec.components?.schemas, refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length))
 }
 
 /**
@@ -536,15 +545,7 @@ function applyArrayStyle(
   param.tsType = `${queryArrayItemTsType(param.itemsTsType)}[]`
 }
 
-/**
- * Copy scalar constraints (enum, numeric, string) from schema onto the param.
- *
- * CRAP note: cyclomatic 11 is intentional — each branch is a one-liner guard for a distinct
- * OpenAPI constraint keyword. All branches are exercised by existing query-param router tests.
- * Elevating to a helper reduced getQueryParams complexity; the CRAP score is a static-only
- * artefact because CI runs fallow audit without coverage data.
- */
-// fallow-ignore-next-line complexity
+/** Copy scalar constraints (enum, numeric, string) from schema onto the param. */
 function applyScalarConstraints(
   param: Partial<QueryParam>,
   schema: OpenAPIV3_1.SchemaObject | undefined
@@ -563,6 +564,13 @@ function applyScalarConstraints(
   // OpenAPI 3.1 uses numeric exclusiveMinimum/exclusiveMaximum; 3.0 uses boolean.
   param.exclusiveMinimum = exclusiveBound(s.minimum, s.exclusiveMinimum)
   param.exclusiveMaximum = exclusiveBound(s.maximum, s.exclusiveMaximum)
+  applyStringConstraints(param, s)
+}
+
+export function applyStringConstraints(
+  param: Pick<QueryParam, 'minLength' | 'maxLength' | 'pattern'>,
+  s: OpenAPIV3_1.SchemaObject
+): void {
   if (typeof s.minLength === 'number') param.minLength = s.minLength
   if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
   if (typeof s.pattern === 'string') param.pattern = s.pattern

@@ -149,6 +149,20 @@ describe('resolveSchemaRef', () => {
     expect(resolveSchemaRef(ref('PetStatus'), spec)).toBe(SCHEMAS.PetStatus)
   })
 
+  it('uses exact own schema keys and rejects non-object targets and containers', () => {
+    const raw = { type: 'integer' }
+    const schemas = { 'pet.id-v2': raw, PetIdV2: {}, bad: [], primitive: 'bad', 'nested/id': {} }
+    const doc = { ...spec, components: { schemas } } as unknown as OpenAPIV3_1.Document
+    expect(resolveSchemaRef(ref('pet.id-v2'), doc)).toBe(raw)
+    for (const key of ['bad', 'primitive', 'nested/id']) {
+      const start = ref(key)
+      expect(resolveSchemaRef(start, doc)).toBe(start)
+    }
+    const index = ref('0')
+    const arrayDoc = { ...spec, components: { schemas: [raw] } } as unknown as OpenAPIV3_1.Document
+    expect(resolveSchemaRef(index, arrayDoc)).toBe(index)
+  })
+
   it('returns an inline schema unchanged', () => {
     const inline: OpenAPIV3_1.SchemaObject = { type: 'string' }
     expect(resolveSchemaRef(inline, spec)).toBe(inline)
@@ -1015,6 +1029,7 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
 })
 
 describe('effective operation parameters', () => {
+  const quotedFilter = `pet's-\\"kind`
   const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
   const spec = withSchemas(
     makeSpec({
@@ -1044,6 +1059,11 @@ describe('effective operation parameters', () => {
           query('enabled', ref('Enabled')),
           query('names', ref('Labels')),
           { ...query('counts', { type: 'array', items: { type: 'integer' } }), explode: false },
+          query('codes', { type: 'array', items: ref('code.v2-id') }),
+          {
+            ...query(quotedFilter, { type: 'object', properties: { tag: { type: 'string' } } }),
+            style: 'deepObject',
+          },
           query('scores', { type: 'array', items: ref('Score') }),
           query('uuids', { type: 'array', items: ref('PetId') }),
           query('multi', { type: ['string', 'number', 'null'], enum: [1, 2, null] }),
@@ -1106,6 +1126,7 @@ describe('effective operation parameters', () => {
       },
     }),
     {
+      'code.v2-id': { type: 'integer', enum: [0, 2] },
       Tier: {
         type: ['string', 'null'],
         enum: ['ok', 'x', 'no', '1x', 1, null],
@@ -1243,8 +1264,14 @@ describe('effective operation parameters', () => {
       toggles: ['false'],
       tier: 'ok',
       filter: {},
+      petsKind: {},
       limit: 2,
       flags: [false],
+    })
+    const key = encodeURIComponent(quotedFilter)
+    expect(await (await get(url + '&' + key + '[tag]=ok&codes=0&codes=2')).json()).toMatchObject({
+      petsKind: { tag: 'ok' },
+      codes: [0, 2],
     })
     expect(await (await get(url + '&flags=true')).json()).toMatchObject({ flags: [false] })
     expect(await (await get(url + '&names[]=aa&names=bb')).json()).toMatchObject({
@@ -1265,6 +1292,8 @@ describe('effective operation parameters', () => {
       url.replace('/1/', '/2/'),
       url.replace('/4/', '/6/'),
       url.replace('true?', 'yes?'),
+      url + '&codes=2&codes=3',
+      url + '&codes=',
       url + '&levels=6',
       url + '&levels=3',
       url + '&window=5',

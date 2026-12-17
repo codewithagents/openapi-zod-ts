@@ -3,6 +3,7 @@ import type { OpenAPIV3_1 } from 'openapi-types'
 import {
   type SupportedMethod,
   isRef,
+  applyStringConstraints,
   parameterType,
   wireDefault,
   numericEnum,
@@ -74,9 +75,7 @@ function applyWireConstraints(param: HeaderParam, s: OpenAPIV3_1.SchemaObject): 
   if (type === 'boolean') param.enum ??= ['true', 'false']
   if (!param.required) param.default = wireDefault(s)
   param.format = s.format
-  if (typeof s.minLength === 'number') param.minLength = s.minLength
-  if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
-  if (typeof s.pattern === 'string') param.pattern = s.pattern
+  applyStringConstraints(param, s)
 }
 
 /** Headers and cookies share string wire constraints, but not name casing. */

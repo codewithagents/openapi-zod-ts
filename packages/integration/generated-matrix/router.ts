@@ -135,11 +135,11 @@ export function createRouter(
         schema: {
           querystring: z.object({
             strParam: z.string().optional(),
-            emailParam: z.string().optional(),
+            emailParam: z.email().optional(),
             uuidParam: z.uuid().optional(),
             dateParam: z.string().optional(),
-            intParam: z.coerce.number().optional(),
-            int32Param: z.coerce.number().optional(),
+            intParam: z.coerce.number().int().optional(),
+            int32Param: z.coerce.number().int().optional(),
             numParam: z.coerce.number().optional(),
             boolParam: z
               .enum(['true', 'false'])
@@ -159,7 +159,13 @@ export function createRouter(
       '/matrix/primitives/:id/:code',
       {
         schema: {
-          params: z.object({ id: z.uuid(), code: z.string() }),
+          params: z.object({
+            id: z.uuid(),
+            code: z
+              .string()
+              .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
+              .refine((v) => z.number().int().safeParse(Number(v)).success),
+          }),
           response: { 200: MxFormatsContainerSchema },
         },
         config: { operationId: 'getPrimitiveByPath' },
@@ -175,7 +181,16 @@ export function createRouter(
         schema: {
           querystring: z.object({
             strEnum: z.enum(['alpha', 'beta', 'gamma']).optional(),
-            intEnum: z.string().optional(),
+            intEnum: z
+              .string()
+              .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
+              .pipe(
+                z.coerce
+                  .number<string>()
+                  .int()
+                  .refine((v) => [1, 2, 3].includes(v))
+              )
+              .optional(),
           }),
           response: { 200: MxEnumConstContainerSchema },
         },
@@ -190,7 +205,7 @@ export function createRouter(
       '/matrix/enums/:pathEnum',
       {
         schema: {
-          params: z.object({ pathEnum: z.string() }),
+          params: z.object({ pathEnum: z.enum(['alpha', 'beta', 'gamma']) }),
           response: { 200: MxIntegerEnumSchema },
         },
         config: { operationId: 'getEnumByPath' },

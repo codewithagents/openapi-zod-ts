@@ -46,7 +46,7 @@ export interface MatrixCoverageSpecService {
   getPrimitiveByPath(input: { params: { id: string; code: string } }): Promise<MxFormatsContainer>
   /** GET /matrix/enums */
   getEnumEcho(input: {
-    query: { strEnum?: string; intEnum?: string }
+    query: { strEnum?: 'alpha' | 'beta' | 'gamma'; intEnum?: number }
   }): Promise<MxEnumConstContainer>
   /** GET /matrix/enums/{pathEnum} */
   getEnumByPath(input: { params: { pathEnum: string } }): Promise<MxIntegerEnum>
