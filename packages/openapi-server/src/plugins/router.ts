@@ -881,7 +881,7 @@ function buildRouteHandler(
   // Query params extraction
   if (op.queryParams.length > 0) {
     // Emit deepObject assembly blocks before the params object.
-    // c.req.queries() returns Record<string, string[]> with raw bracket-notation keys.
+    // Hono 5 allows undefined values in the raw bracket-notation query map.
     const deepObjectParams = op.queryParams.filter((q) => q.isDeepObject === true)
     if (deepObjectParams.length > 0) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
@@ -890,7 +890,7 @@ function buildRouteHandler(
         const bracketPrefix = q.rawName + '['
         lines.push(`${indent}  const ${q.name} = Object.fromEntries(`)
         lines.push(
-          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs[0]])`
+          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs?.[0]])`
         )
         lines.push(`${indent}  )`)
       }
