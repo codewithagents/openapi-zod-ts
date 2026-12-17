@@ -359,8 +359,11 @@ function synthesizePropExpr(
     }
     return `z.string()${stringConstraintSuffix(s as { minLength?: number; maxLength?: number; pattern?: string })}`
   }
-  if (s.type === 'number' || s.type === 'integer')
-    return `z.number()${numberConstraintSuffix(s as { minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number })}`
+  if (s.type === 'number' || s.type === 'integer') {
+    const expr = `z.number()${numberConstraintSuffix(s as { minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number })}`
+    // Zod 4 .int() also imposes safe-integer bounds not declared by the schema.
+    return s.type === 'integer' ? `${expr}.refine(Number.isInteger)` : expr
+  }
   if (s.type === 'boolean') return 'z.boolean()'
   // Array with simple items.
   if (s.type === 'array' && s.items !== undefined && !isRef(s.items)) {
