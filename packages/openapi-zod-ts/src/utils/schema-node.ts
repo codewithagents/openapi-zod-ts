@@ -106,22 +106,52 @@ export function booleanComponents(components: Record<string, SchemaNode>): Set<s
   return names
 }
 
-// Simplify before either renderer chooses between composition and sibling constraints.
-function simplifyAllOf(schema: OpenAPIV3_1.SchemaObject): void {
-  const members = schema.allOf as SchemaNode[] | undefined
-  if (!members) return
-  if (members.includes(false)) {
-    // Nothing can satisfy this intersection. Keep access flags for the read/write split.
-    const { readOnly, writeOnly } = schema
-    for (const key of Object.keys(schema)) Reflect.deleteProperty(schema, key)
-    Object.assign(schema, { readOnly, writeOnly, allOf: [false] })
-  } else if (members.includes(true)) {
-    // Enclosing oneOf still needs exclusive matching after the identity disappears.
-    arrayKeywords(schema)[booleanTuple] = true
-    const constraints = members.filter((member) => member !== true)
-    if (constraints.length) schema.allOf = constraints as typeof schema.allOf
-    else delete schema.allOf
+function impossible(node: SchemaNode): boolean {
+  if (typeof node === 'boolean') return !node
+  return !isRef(node) && (node.allOf as SchemaNode[] | undefined)?.includes(false) === true
+}
+
+function replaceConstraints(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]): void {
+  const { readOnly, writeOnly } = schema
+  for (const key of Object.keys(schema)) Reflect.deleteProperty(schema, key)
+  Object.assign(schema, { readOnly, writeOnly, allOf: members })
+}
+
+// Work from the leaves up so a nested contradiction can rule out its parent.
+export function simplifyComposition(schema: OpenAPIV3_1.SchemaObject): void {
+  const all = schema.allOf as SchemaNode[] | undefined
+  const any = schema.anyOf as SchemaNode[] | undefined
+  if (all?.some(impossible) || (any?.length && any.every(impossible))) {
+    return replaceConstraints(schema, [false])
   }
+  if (all?.includes(true)) {
+    arrayKeywords(schema)[booleanTuple] = true
+    schema.allOf = all.filter((member) => member !== true) as typeof schema.allOf
+    if (!schema.allOf?.length) delete schema.allOf
+  }
+  if (any) simplifyUnion(schema, any)
+  intersectArray(schema)
+}
+
+function simplifyUnion(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]): void {
+  if (!members.includes(true) && !members.some(impossible)) return
+  // Keep provenance: an enclosing oneOf must still check exclusive matching.
+  arrayKeywords(schema)[booleanTuple] = true
+  if (members.includes(true)) delete schema.anyOf
+  else schema.anyOf = members.filter((member) => !impossible(member)) as typeof schema.anyOf
+}
+
+function intersectArray(schema: OpenAPIV3_1.SchemaObject): void {
+  if (schema.type !== 'array' && !(Array.isArray(schema.type) && schema.type.includes('array')))
+    return
+  if (!(schema.allOf || schema.anyOf || schema.oneOf) || !containsBoolean(schema)) return
+  const { allOf, anyOf, oneOf, ...array } = schema
+  // Both renderers dispatch to composition before ordinary tuples. Make the
+  // tuple an explicit operand, preserving its prefix, bounds and closed tail.
+  const members: SchemaNode[] = [array, ...(allOf ?? [])]
+  if (anyOf) members.push({ anyOf })
+  if (oneOf) members.push({ oneOf })
+  replaceConstraints(schema, members)
 }
 
 export function resolveBooleanChildren(
@@ -153,7 +183,6 @@ export function resolveBooleanChildren(
         members[index] = resolve(member)
       })
   }
-  simplifyAllOf(schema)
 }
 
 export function containsBoolean(node: SchemaNode): boolean {

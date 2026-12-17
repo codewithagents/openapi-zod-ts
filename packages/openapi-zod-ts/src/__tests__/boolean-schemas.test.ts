@@ -22,6 +22,7 @@ const innerTuple = {
   prefixItems: [{ $ref: '#/components/schemas/Flagged' }],
   items: false,
 }
+const closed = { type: 'array', prefixItems: [{ type: 'string' }], items: false }
 const schemas = {
   Deep: {
     type: 'object',
@@ -61,7 +62,13 @@ const schemas = {
   FlagDict: { type: 'object', additionalProperties: { $ref: '#/components/schemas/Flagged' } },
   DictTuple: { ...innerTuple, prefixItems: [{ $ref: '#/components/schemas/FlagDict' }] },
   Unsatisfiable: { allOf: [{ anyOf: [{ type: 'string' }, { type: 'number' }] }, false] },
-  Identity: { type: 'array', prefixItems: [{ type: 'string' }], items: false, allOf: [true] },
+  NestedImpossible: {
+    allOf: [{ anyOf: [{ type: 'string' }, { type: 'number' }] }, { allOf: [false] }],
+  },
+  Identity: { ...closed, allOf: [true] },
+  Intersected: { ...closed, allOf: [true, { type: 'array' }] },
+  UnrestrictedUnion: { ...closed, anyOf: [true, false] },
+  EmptyUnion: { ...closed, anyOf: [false, false] },
   FlagAlias: { $ref: '#/components/schemas/Flagged' },
   AliasTuple: {
     type: 'array',
@@ -258,6 +265,13 @@ it('parses boolean schemas and compiles and runs the generated models and valida
         `
       // @ts-expect-error false rules out even the first union alternative
       const impossible: Unsatisfiable = 'no'
+      type Expect<T extends true> = T
+      type NestedRejects = Expect<[NestedImpossible | EmptyUnion] extends [never] ? true : false>
+      type Closed = Intersected | UnrestrictedUnion
+      type RejectsWrongItems = Expect<[1] extends Closed ? false : true>
+      type RejectsRest = Expect<['ok', 2] extends Closed ? false : true>
+      const empty: Intersected & UnrestrictedUnion = []
+      const singleton: Intersected & UnrestrictedUnion = ['ok']
       // @ts-expect-error allOf true preserves the tuple constraint
       const nonArray: Identity = 42
       const valid: Bounded = ['ok', 1, 2]
@@ -282,10 +296,18 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(models).toContain('type DictTupleWritable = [(FlagDictWritable)?]')
     expect(models).toContain('type Identity = [(string)?]')
     expect(generated.UnsatisfiableSchema.safeParse('no').success).toBe(false)
-    for (const validator of [generated.IdentitySchema, generated.ByRefSchema]) {
+    expect(generated.NestedImpossibleSchema.safeParse('no').success).toBe(false)
+    expect(generated.EmptyUnionSchema.safeParse([]).success).toBe(false)
+    for (const validator of [
+      generated.IdentitySchema,
+      generated.ByRefSchema,
+      generated.IntersectedSchema,
+      generated.UnrestrictedUnionSchema,
+    ]) {
       expect(validator.safeParse([]).success).toBe(true)
       expect(validator.safeParse(['ok']).success).toBe(true)
       expect(validator.safeParse(42).success).toBe(false)
+      expect(validator.safeParse([1]).success).toBe(false)
       expect(validator.safeParse(['ok', 1]).success).toBe(false)
     }
     expect(generated.AnythingSchema).toBeInstanceOf(z.ZodUnknown)
@@ -338,6 +360,34 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     rmSync(dir, { recursive: true, force: true })
   }
 }, 30_000)
+
+it.each([false, true])(
+  'rejects impossible inline responses with unrelated component: %s',
+  async (named) => {
+    const dir = mkdtempSync(join(process.cwd(), '.boolean-schemas-'))
+    try {
+      const schema = { type: ['string', 'null'], allOf: [false] }
+      const response = {
+        description: 'result',
+        content: { 'application/json': { schema: schema as never } },
+      }
+      const spec = makeSpec({
+        paths: { '/test': { get: { operationId: 'readTest', responses: { 200: response } } } },
+      })
+      if (named) spec.components = { schemas: { Unrelated: true as never } }
+      else delete spec.components
+      const file = join(dir, 'schemas.mjs')
+      writeFileSync(file, generateZodSchemas(spec).content)
+      const { ReadTestSchema } = await import(pathToFileURL(file).href)
+      expect(ReadTestSchema.safeParse('text').success).toBe(false)
+      expect(ReadTestSchema.safeParse(null).success).toBe(false)
+      expect(schema.allOf).toEqual([false])
+      expect(schema.type).toEqual(['string', 'null'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 it('counts tuple nesting before recursive walks even with boolean leaves', () => {
   let node: unknown = false

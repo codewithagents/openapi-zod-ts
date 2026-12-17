@@ -6,6 +6,7 @@ import {
   resolveBooleanAliases,
   resolveBooleanChildren,
   resolveBooleanReference,
+  simplifyComposition,
   type SchemaNode,
 } from './schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -153,6 +154,7 @@ function walkSchema(schema: AnySchema, walk: Walk): void {
   if (typeof schema === 'boolean' || isRef(schema)) return
   visit(schema)
   for (const child of childSchemas(schema)) walkSchema(child, walk)
+  if (walk.components) simplifyComposition(schema)
 }
 
 /** Walk all schemas declared in `components.schemas`. */
@@ -279,9 +281,18 @@ export function withBooleanReferences(spec: OpenAPIV3_1.Document): OpenAPIV3_1.D
   const schemas = spec.components?.schemas ?? {}
   for (const schema of Object.values(schemas)) assertBoundedDepth(schema)
   const names = booleanComponents(schemas)
-  if (!names.size) return spec
+  if (!names.size) {
+    let inline = false
+    walkPathSchemas(spec, {
+      visited: new Set(),
+      visit(schema) {
+        inline ||= childSchemas(schema).some((child) => typeof child === 'boolean')
+      },
+    })
+    if (!inline) return spec
+  }
   const copy = structuredClone(spec)
-  const components = copy.components!.schemas!
+  const components = copy.components?.schemas ?? {}
   resolveBooleanAliases(components)
   walkDocument(copy, (schema) => resolveBooleanChildren(schema, components, names), components)
   return copy

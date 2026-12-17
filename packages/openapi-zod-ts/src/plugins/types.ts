@@ -15,7 +15,6 @@ import {
   readShapeProperties,
   filterAllOfMembersForRead,
   effectiveWriteProperties,
-  rawSchemaNameFromRef,
   schemaHasSplitProperties,
 } from '../utils/writable-variants.js'
 
@@ -204,6 +203,9 @@ function schemaToTypeString(
       parts.push(inlineObjectType(schema, renameMap, spec, visited))
     }
     if (parts.length === 1) return parts[0]!
+    if (containsBoolean(schema)) {
+      return parts.map((part) => (part.includes(' | ') ? `(${part})` : part)).join(' & ')
+    }
     return parts.join(' & ')
   }
 
@@ -254,16 +256,10 @@ function schemaToWritableTypeString(
   spec?: OpenAPIV3_1.Document,
   visited?: Set<string>
 ): string {
-  if (typeof schema === 'boolean') return schemaToTypeString(schema)
-  if (isRef(schema)) {
-    const raw = rawSchemaNameFromRef(schema.$ref)
-    if (raw !== undefined)
-      return writableVariantMap.get(raw) ?? schemaToTypeString(schema, renameMap, spec, visited)
-    return schemaToTypeString(schema, renameMap, spec, visited)
-  }
   const names = new Map([...(renameMap ?? []), ...writableVariantMap])
   // Preserve the legacy projection for ordinary inline arrays and dictionaries.
-  if (containsBoolean(schema)) return schemaToTypeString(schema, names, spec, visited)
+  if (typeof schema === 'boolean' || isRef(schema) || containsBoolean(schema))
+    return schemaToTypeString(schema, names, spec, visited)
   if (schema.type === 'array')
     return arrayTypeString(schema, (node) => schemaToTypeString(node, names, spec, visited), true)
   if (schema.additionalProperties !== undefined && !schema.properties)
