@@ -544,7 +544,16 @@ function generateSchemaDeclaration(
         renameMap,
         spec
       )
-      return `export type ${safeName} = Record<string, ${valType}>`
+      const readDecl = `export type ${safeName} = Record<string, ${valType}>`
+      const writableName = writableVariantMap?.get(name)
+      if (!writableName || !writableVariantMap) return readDecl
+      const writeValue = schemaToWritableTypeString(
+        schema.additionalProperties,
+        writableVariantMap,
+        renameMap,
+        spec
+      )
+      return `${readDecl}\n\nexport type ${writableName} = Record<string, ${writeValue}>`
     }
 
     // Check if this schema has a writable variant (readOnly/writeOnly properties present)

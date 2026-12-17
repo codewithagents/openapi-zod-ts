@@ -58,6 +58,10 @@ const schemas = {
     type: 'object',
     additionalProperties: { $ref: '#/components/schemas/Anything', type: 'string' },
   },
+  FlagDict: { type: 'object', additionalProperties: { $ref: '#/components/schemas/Flagged' } },
+  DictTuple: { ...innerTuple, prefixItems: [{ $ref: '#/components/schemas/FlagDict' }] },
+  Unsatisfiable: { allOf: [{ anyOf: [{ type: 'string' }, { type: 'number' }] }, false] },
+  Identity: { type: 'array', prefixItems: [{ type: 'string' }], items: false, allOf: [true] },
   FlagAlias: { $ref: '#/components/schemas/Flagged' },
   AliasTuple: {
     type: 'array',
@@ -89,6 +93,7 @@ const schemas = {
   NonemptyImpossible: { type: 'array', items: false, minItems: 1 },
   Either: { anyOf: [true, false] },
   NestedExclusive: { oneOf: [{ anyOf: [true, false] }, { type: 'string' }] },
+  IdentityExclusive: { oneOf: [{ allOf: [true] }, { type: 'string' }] },
   ReferencedExclusive: { oneOf: [{ $ref: '#/components/schemas/Either' }, { type: 'string' }] },
   Exclusive: { oneOf: [true, { type: 'string' }] },
   NestedHolder: {
@@ -251,6 +256,10 @@ it('parses boolean schemas and compiles and runs the generated models and valida
       paths[0]!,
       models +
         `
+      // @ts-expect-error false rules out even the first union alternative
+      const impossible: Unsatisfiable = 'no'
+      // @ts-expect-error allOf true preserves the tuple constraint
+      const nonArray: Identity = 42
       const valid: Bounded = ['ok', 1, 2]
       // @ts-expect-error below minItems
       const short: Bounded = ['ok', 1]
@@ -269,6 +278,16 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(ts.getPreEmitDiagnostics(program).map((d) => d.messageText)).toEqual([])
     expect(program.emit().emitSkipped).toBe(false)
     const generated = await import(pathToFileURL(join(dir, 'schemas.js')).href)
+    expect(models).toContain('type FlagDictWritable = Record<string, FlaggedWritable>')
+    expect(models).toContain('type DictTupleWritable = [(FlagDictWritable)?]')
+    expect(models).toContain('type Identity = [(string)?]')
+    expect(generated.UnsatisfiableSchema.safeParse('no').success).toBe(false)
+    for (const validator of [generated.IdentitySchema, generated.ByRefSchema]) {
+      expect(validator.safeParse([]).success).toBe(true)
+      expect(validator.safeParse(['ok']).success).toBe(true)
+      expect(validator.safeParse(42).success).toBe(false)
+      expect(validator.safeParse(['ok', 1]).success).toBe(false)
+    }
     expect(generated.AnythingSchema).toBeInstanceOf(z.ZodUnknown)
     expect(generated.NothingSchema).toBeInstanceOf(z.ZodNever)
     expect(generated.SingleSchema.safeParse([]).success).toBe(true)
@@ -285,6 +304,7 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     for (const validator of [
       generated.ExclusiveSchema,
       generated.NestedExclusiveSchema,
+      generated.IdentityExclusiveSchema,
       generated.ReferencedExclusiveSchema,
     ]) {
       expect(validator.safeParse('overlap').success).toBe(false)

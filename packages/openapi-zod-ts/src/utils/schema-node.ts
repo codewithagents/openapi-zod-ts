@@ -106,6 +106,24 @@ export function booleanComponents(components: Record<string, SchemaNode>): Set<s
   return names
 }
 
+// Simplify before either renderer chooses between composition and sibling constraints.
+function simplifyAllOf(schema: OpenAPIV3_1.SchemaObject): void {
+  const members = schema.allOf as SchemaNode[] | undefined
+  if (!members) return
+  if (members.includes(false)) {
+    // Nothing can satisfy this intersection. Keep access flags for the read/write split.
+    const { readOnly, writeOnly } = schema
+    for (const key of Object.keys(schema)) Reflect.deleteProperty(schema, key)
+    Object.assign(schema, { readOnly, writeOnly, allOf: [false] })
+  } else if (members.includes(true)) {
+    // Enclosing oneOf still needs exclusive matching after the identity disappears.
+    arrayKeywords(schema)[booleanTuple] = true
+    const constraints = members.filter((member) => member !== true)
+    if (constraints.length) schema.allOf = constraints as typeof schema.allOf
+    else delete schema.allOf
+  }
+}
+
 export function resolveBooleanChildren(
   schema: OpenAPIV3_1.SchemaObject,
   components: Record<string, SchemaNode>,
@@ -135,6 +153,7 @@ export function resolveBooleanChildren(
         members[index] = resolve(member)
       })
   }
+  simplifyAllOf(schema)
 }
 
 export function containsBoolean(node: SchemaNode): boolean {
