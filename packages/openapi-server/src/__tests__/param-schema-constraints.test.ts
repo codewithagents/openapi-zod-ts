@@ -1186,10 +1186,16 @@ describe('bounded reference chains and mixed deepObject queries', () => {
     {
       Score: { type: 'number', exclusiveMinimum: 5, exclusiveMaximum: 9 },
       Alias: { ...ref('Score'), exclusiveMinimum: 2, exclusiveMaximum: 8 },
+      Enabled: { type: 'boolean' },
+      Tags: { type: 'array', items: { type: 'string' } },
+      Status: { type: 'string', enum: ['open', 'closed'] },
       Filter: {
         type: 'object',
         properties: {
           score,
+          active: ref('Enabled'),
+          labels: ref('Tags'),
+          state: ref('Status'),
           enabled: { type: 'boolean' },
           tags: { type: 'array', items: { type: 'string' } },
           status: { type: 'string', enum: ['open', 'closed'] },
@@ -1221,18 +1227,31 @@ describe('bounded reference chains and mixed deepObject queries', () => {
   })
 
   const valid =
-    '/pets/6?score=7&scores=6&csv=6,7&filter[score]=6&filter[enabled]=false&filter[tags]=a&filter[tags]=b&filter[status]=open'
+    '/pets/6?score=7&scores=6&csv=6,7&filter[score]=6&filter[enabled]=false&filter[tags]=a&filter[tags]=b&filter[status]=open&filter[active]=false&filter[labels]=a&filter[state]=closed'
   const queryData = {
     score: 7,
     scores: [6],
     csv: ['6', '7'],
-    filter: { score: 6, enabled: false, tags: ['a', 'b'], status: 'open' },
+    filter: {
+      score: 6,
+      active: false,
+      labels: ['a'],
+      state: 'closed',
+      enabled: false,
+      tags: ['a', 'b'],
+      status: 'open',
+    },
   }
   const invalid = [5, 8].flatMap((n) => [
     `/pets/${n}`,
     ...['score', 'scores', 'csv', 'filter[score]'].map((key) => `/pets/6?${key}=${n}`),
   ])
-  invalid.push('/pets/6?filter[enabled]=maybe', '/pets/6?filter[status]=unknown')
+  invalid.push(
+    '/pets/6?filter[active]=maybe',
+    '/pets/6?filter[state]=unknown',
+    '/pets/6?filter[enabled]=maybe',
+    '/pets/6?filter[status]=unknown'
+  )
 
   it('rejects a score allowed only by the outer sibling', async () => {
     expect((await call(spec, 'GET', '/pets/6?score=3')).status).toBe(400)
@@ -1279,4 +1298,62 @@ describe('bounded reference chains and mixed deepObject queries', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   })
+})
+
+describe('bounded referenced filters', () => {
+  it.each([true, false])('enforces required=%s on the bracket group', async (required) => {
+    const spec = withSchemas(
+      listPetsSpec([{ ...query('filter', ref('Filter')), style: 'deepObject', required }]),
+      {
+        Filter: { type: 'object', properties: { score: { type: 'number', exclusiveMinimum: 0 } } },
+      }
+    )
+    const mod = await loadGeneratedModule<{
+      createRouter(service: unknown): { request(url: string): Promise<Response> }
+    }>({ 'router.ts': generateRouter(spec).content })
+    const app = mod.createRouter(echoService)
+    expect((await app.request('/pets')).status).toBe(required ? 422 : 200)
+    expect((await app.request('/pets?filter[score]=1')).status).toBe(200)
+    expect((await call(spec, 'GET', '/pets')).status).toBe(required ? 400 : 200)
+    expect((await call(spec, 'GET', '/pets?filter[score]=1')).status).toBe(200)
+    assertNoTsDiagnostics(compileFastify(spec), 'required deepObject')
+  })
+
+  it.each(['3.1.0', '3.0.3'])(
+    'keeps generated components and query validators consistent under %s',
+    async (openapi) => {
+      const spec = {
+        ...listPetsSpec([query('score', ref('Alias'))]),
+        openapi,
+        components: {
+          schemas: {
+            Score: {
+              type: 'number' as const,
+              ...(openapi === '3.1.0'
+                ? { exclusiveMaximum: 9 }
+                : { maximum: 9, exclusiveMaximum: true }),
+            },
+            Alias: { ...ref('Score'), exclusiveMaximum: 8 },
+            Filter: {
+              type: 'object' as const,
+              properties: { score: { ...ref('Score'), exclusiveMaximum: 8 } },
+            },
+          },
+        },
+      }
+      const files = { 'schemas.ts': generateZodSchemas(spec).content }
+      assertNoTsDiagnostics(compileGeneratedFiles(files), 'ref sibling numeric bounds')
+      type Validator = { safeParse(value: unknown): { success: boolean } }
+      const { AliasSchema, FilterSchema } = await loadGeneratedModule<{
+        AliasSchema: Validator
+        FilterSchema: Validator
+      }>(files, 'schemas.ts')
+      for (const n of [7, 8, 9]) {
+        const valid = n < (openapi === '3.1.0' ? 8 : 9)
+        expect(AliasSchema.safeParse(n).success).toBe(valid)
+        expect(FilterSchema.safeParse({ score: n }).success).toBe(valid)
+        expect((await call(spec, 'GET', `/pets?score=${n}`)).status).toBe(valid ? 200 : 400)
+      }
+    }
+  )
 })

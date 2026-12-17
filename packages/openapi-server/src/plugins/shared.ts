@@ -365,18 +365,28 @@ function applyDeepObjectStyle(
   spec: OpenAPIV3_1.Document
 ): void {
   if (parameter.style !== 'deepObject' || schema.type !== 'object' || !schema.properties) return
-  const properties = Object.entries(schema.properties).map(([key, propSchema]) => {
-    const numberBounds = numericBounds(resolveSchemaRef(propSchema, spec))
-    const propertyKey = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key)
-    const tsType = numberBounds ? 'number' : schemaToTsType(propSchema)
-    const expr = deepPropertyExpr(tsType, numberBounds, propSchema)
-    return { propertyKey, numberBounds, tsType, expr }
+  const fields = Object.entries(schema.properties).map(([key, original]) => {
+    const resolved = resolveSchemaRef(original, spec) ?? original
+    return { key, original, resolved, bounds: numericBounds(resolved) }
   })
-  // Preserve the existing string contract for references without numeric constraints.
-  if (isRef(parameter.schema) && !properties.some((p) => p.numberBounds)) return
+  // Leave existing unbounded service inputs alone. For a bounded object use
+  // the same resolved field schemas for validation and service types.
+  const bounded = fields.some((field) => field.bounds)
+  if (isRef(parameter.schema) && !bounded) return
+  const properties = fields.map(({ key, original, resolved, bounds }) => {
+    const propertyKey = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key)
+    const field = bounded ? resolved : original
+    const tsType = schemaToTsType(field)
+    return { propertyKey, tsType, expr: deepPropertyExpr(tsType, bounds, field) }
+  })
   param.isDeepObject = true
   const validators = properties.map((p) => `${p.propertyKey}: ${p.expr}.optional()`)
-  param.deepObjectExpr = `z.object({ ${validators.join(', ')} })`
+  const object = `z.object({ ${validators.join(', ')} })`
+  // Extraction produces {} for an absent bracket group. Keep optional service
+  // inputs unchanged, but never let that placeholder satisfy a required group.
+  param.deepObjectExpr = param.required
+    ? `z.preprocess(v => v && typeof v === 'object' && !Object.keys(v).length ? undefined : v, ${object})`
+    : object
   const propFields = properties.map((p) => `${p.propertyKey}?: ${p.tsType}`).join('; ')
   param.tsType = `{ ${propFields} }`
 }

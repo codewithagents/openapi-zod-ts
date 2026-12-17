@@ -125,9 +125,22 @@ function applyNumberConstraints(base: string, schema: SchemaObject): string {
   return s
 }
 
-/** Handle a $ref schema by returning the referenced schema variable name. */
-function refToZod(schema: ReferenceObject): string {
-  return refToSchemaName(schema.$ref)
+type RenderSchema = (schema: SchemaObject | ReferenceObject) => string
+
+/** Keep version handling local to one generation, including nested references. */
+function createSchemaRenderer(spec: OpenAPIV3_1.Document): RenderSchema {
+  const [major, minor] = spec.openapi.split('.').map(Number)
+  const siblings = (major ?? 0) > 3 || (major === 3 && (minor ?? 0) >= 1)
+  const render: RenderSchema = (schema) => {
+    if (!isRef(schema)) return schemaToZod(schema, render)
+    const ref = refToSchemaName(schema.$ref)
+    const bounds = siblings ? zodNumberBounds(schema as SchemaObject) : ''
+    // Numeric keywords constrain numbers only; preserve nullable and union targets.
+    return bounds
+      ? `${ref}.refine(value => typeof value !== 'number' || z.number()${bounds}.safeParse(value).success)`
+      : ref
+  }
+  return render
 }
 
 /**
@@ -146,7 +159,7 @@ function constToZod(schema: SchemaObject): string | null {
  * Single non-null type becomes base.nullable() when null is in the array.
  * Multiple types produce z.union([...]).
  */
-function arrayTypeToZod(schema: SchemaObject): string {
+function arrayTypeToZod(schema: SchemaObject, render: RenderSchema): string {
   const types = schema.type as string[]
   const isNullable = types.includes('null')
   const nonNull = types.filter((t) => t !== 'null')
@@ -161,9 +174,9 @@ function arrayTypeToZod(schema: SchemaObject): string {
       base = primitiveToZod('number')
       base = applyNumberConstraints(base, schema)
     } else if (nonNull[0] === 'array') {
-      base = arraySchemaToZodBase(schema)
+      base = arraySchemaToZodBase(schema, render)
     } else if (nonNull[0] === 'object') {
-      base = objectSchemaToZodBase(schema)
+      base = objectSchemaToZodBase(schema, render)
     } else {
       base = primitiveToZod(nonNull[0]!)
     }
@@ -172,8 +185,8 @@ function arrayTypeToZod(schema: SchemaObject): string {
   }
   const parts = types.map((t) => {
     if (t === 'null') return 'z.null()'
-    if (t === 'array') return arraySchemaToZodBase(schema)
-    if (t === 'object') return objectSchemaToZodBase(schema)
+    if (t === 'array') return arraySchemaToZodBase(schema, render)
+    if (t === 'object') return objectSchemaToZodBase(schema, render)
     return primitiveToZod(t)
   })
   return applyDefault(`z.union([${parts.join(', ')}])`, schema)
@@ -211,24 +224,24 @@ function enumToZod(schema: SchemaObject): string {
  * allOf chains members with .and(), merging any sibling properties as an extra intersection member.
  * anyOf and oneOf both produce z.union([...]).
  */
-function compositeToZod(schema: SchemaObject): string {
+function compositeToZod(schema: SchemaObject, render: RenderSchema): string {
   if (schema.allOf !== undefined && schema.allOf.length > 0) {
-    const parts = (schema.allOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
+    const parts = (schema.allOf as (SchemaObject | ReferenceObject)[]).map(render)
     // Sibling properties outside the allOf array must be merged in as an extra intersection member
     const siblingProps = schema.properties as
       Record<string, SchemaObject | ReferenceObject> | undefined
     if (siblingProps !== undefined && Object.keys(siblingProps).length > 0) {
-      parts.push(inlineObjectZod(schema))
+      parts.push(inlineObjectZod(schema, render))
     }
     if (parts.length === 1) return parts[0]!
     return parts.slice(1).reduce((acc, part) => `${acc}.and(${part})`, parts[0]!)
   }
   if (schema.anyOf !== undefined && schema.anyOf.length > 0) {
-    const parts = (schema.anyOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
+    const parts = (schema.anyOf as (SchemaObject | ReferenceObject)[]).map(render)
     return `z.union([${parts.join(', ')}])`
   }
   // oneOf -> z.union([...])
-  const parts = (schema.oneOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
+  const parts = (schema.oneOf as (SchemaObject | ReferenceObject)[]).map(render)
   return `z.union([${parts.join(', ')}])`
 }
 
@@ -237,7 +250,7 @@ function compositeToZod(schema: SchemaObject): string {
  * Called by both arraySchemaToZod (which applies default) and arrayTypeToZod (which
  * applies nullable + default itself, so default must not be applied here).
  */
-function arraySchemaToZodBase(schema: SchemaObject): string {
+function arraySchemaToZodBase(schema: SchemaObject, render: RenderSchema): string {
   const arraySchema = schema as unknown as ArraySchemaObject
 
   // prefixItems (OpenAPI 3.1 / JSON Schema 2020-12): fixed-position tuple elements
@@ -245,12 +258,12 @@ function arraySchemaToZodBase(schema: SchemaObject): string {
     schema as SchemaObject & { prefixItems?: (SchemaObject | ReferenceObject)[] }
   ).prefixItems
   if (prefixItems !== undefined && prefixItems.length > 0) {
-    const tupleElements = prefixItems.map((item) => schemaToZod(item))
+    const tupleElements = prefixItems.map((item) => render(item))
     let base = `z.tuple([${tupleElements.join(', ')}])`
     // items after prefixItems is the rest type in JSON Schema 2020-12
     const restItems = arraySchema.items as SchemaObject | ReferenceObject | undefined
     if (restItems !== undefined) {
-      base += `.rest(${schemaToZod(restItems)})`
+      base += `.rest(${render(restItems)})`
     }
     return base
   }
@@ -258,7 +271,7 @@ function arraySchemaToZodBase(schema: SchemaObject): string {
   const items = arraySchema.items as SchemaObject | ReferenceObject | undefined
   let base: string
   if (items !== undefined) {
-    base = `z.array(${schemaToZod(items)})`
+    base = `z.array(${render(items)})`
   } else {
     base = 'z.array(z.unknown())'
   }
@@ -276,8 +289,8 @@ function arraySchemaToZodBase(schema: SchemaObject): string {
  * Supports prefixItems (OpenAPI 3.1 / JSON Schema 2020-12 tuples), plain arrays,
  * and array constraints (minItems, maxItems, uniqueItems).
  */
-function arraySchemaToZod(schema: SchemaObject): string {
-  return applyDefault(arraySchemaToZodBase(schema), schema)
+function arraySchemaToZod(schema: SchemaObject, render: RenderSchema): string {
+  return applyDefault(arraySchemaToZodBase(schema, render), schema)
 }
 
 /**
@@ -285,7 +298,7 @@ function arraySchemaToZod(schema: SchemaObject): string {
  * Called by both objectSchemaToZod (which applies default) and arrayTypeToZod (which
  * applies nullable + default itself, so default must not be applied here).
  */
-function objectSchemaToZodBase(schema: SchemaObject): string {
+function objectSchemaToZodBase(schema: SchemaObject, render: RenderSchema): string {
   // additionalProperties only (no explicit properties) -> z.record()
   if (
     schema.additionalProperties !== undefined &&
@@ -293,12 +306,12 @@ function objectSchemaToZodBase(schema: SchemaObject): string {
     schema.additionalProperties !== true &&
     (schema.properties === undefined || Object.keys(schema.properties).length === 0)
   ) {
-    const valZod = schemaToZod(schema.additionalProperties as SchemaObject | ReferenceObject)
+    const valZod = render(schema.additionalProperties as SchemaObject | ReferenceObject)
     return `z.record(z.string(), ${valZod})`
   }
 
   if (schema.properties !== undefined && Object.keys(schema.properties).length > 0) {
-    return inlineObjectZod(schema)
+    return inlineObjectZod(schema, render)
   }
 
   return 'z.record(z.string(), z.unknown())'
@@ -310,8 +323,8 @@ function objectSchemaToZodBase(schema: SchemaObject): string {
  * inlineObjectZod() for objects with explicit properties,
  * and z.record(z.string(), z.unknown()) as the open-object fallback.
  */
-function objectSchemaToZod(schema: SchemaObject): string {
-  return applyDefault(objectSchemaToZodBase(schema), schema)
+function objectSchemaToZod(schema: SchemaObject, render: RenderSchema): string {
+  return applyDefault(objectSchemaToZodBase(schema, render), schema)
 }
 
 /**
@@ -337,15 +350,13 @@ function primitiveTypeToZod(schema: SchemaObject): string {
 }
 
 // fallow-ignore-next-line complexity
-function schemaToZod(schema: SchemaObject | ReferenceObject): string {
-  if (isRef(schema)) return refToZod(schema)
-
+function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
   // const keyword must be checked before type/enum handling (const overrides type in JSON Schema)
   const constExpr = constToZod(schema)
   if (constExpr !== null) return constExpr
 
   // OpenAPI 3.1 array-of-types: type: ['string', 'null']
-  if (Array.isArray(schema.type)) return arrayTypeToZod(schema)
+  if (Array.isArray(schema.type)) return arrayTypeToZod(schema, render)
 
   // enum handling (string enum first, then mixed)
   if (schema.enum !== undefined && schema.enum.length > 0) return enumToZod(schema)
@@ -356,12 +367,12 @@ function schemaToZod(schema: SchemaObject | ReferenceObject): string {
     (schema.anyOf !== undefined && schema.anyOf.length > 0) ||
     (schema.oneOf !== undefined && schema.oneOf.length > 0)
   ) {
-    return compositeToZod(schema)
+    return compositeToZod(schema, render)
   }
 
   const type = schema.type as string | undefined
-  if (type === 'array') return arraySchemaToZod(schema)
-  if (type === 'object') return objectSchemaToZod(schema)
+  if (type === 'array') return arraySchemaToZod(schema, render)
+  if (type === 'object') return objectSchemaToZod(schema, render)
   if (type !== undefined) return primitiveTypeToZod(schema)
 
   return 'z.unknown()'
@@ -376,12 +387,12 @@ function applyDefault(expr: string, schema: SchemaObject): string {
   return `${expr}.default(${serializeLiteral(schema.default)})`
 }
 
-function inlineObjectZod(schema: SchemaObject): string {
+function inlineObjectZod(schema: SchemaObject, render: RenderSchema): string {
   const required = new Set<string>(schema.required ?? [])
   const props = schema.properties as Record<string, SchemaObject | ReferenceObject>
   const lines = Object.entries(props).map(([key, propSchema]) => {
     const propKey = toPropertyKey(key)
-    const zodStr = schemaToZod(propSchema)
+    const zodStr = render(propSchema)
     const suffix = required.has(key) ? '' : '.optional()'
     return `  ${propKey}: ${zodStr}${suffix}`
   })
@@ -488,6 +499,7 @@ function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>
 function generateSchemaDeclaration(
   name: string,
   schema: SchemaObject | ReferenceObject,
+  render: RenderSchema,
   modelTypeName?: string
 ): string {
   // Sanitize schema name to a valid TS identifier (e.g. 'Foo-bar' -> 'FooBar')
@@ -506,10 +518,10 @@ function generateSchemaDeclaration(
     // passthrough object infers an index signature ({ [x: string]: unknown }) that TS cannot
     // always prove assignable to the strict generated model interface in those toolchains.
     // The assertion form bypasses that check while keeping z.infer concrete and exact.
-    return `export const ${safeName}Schema = z.lazy(() => ${schemaToZod(schema)}) as z.ZodType<${modelTypeName}>`
+    return `export const ${safeName}Schema = z.lazy(() => ${render(schema)}) as z.ZodType<${modelTypeName}>`
   }
 
-  return `export const ${safeName}Schema = ${schemaToZod(schema)}`
+  return `export const ${safeName}Schema = ${render(schema)}`
 }
 
 // ── Inline response schema synthesis ─────────────────────────────────────────
@@ -572,6 +584,7 @@ function synthesizeInlineResponseSchemas(spec: OpenAPIV3_1.Document): InlineResp
   const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
   if (paths === undefined) return []
 
+  const render = createSchemaRenderer(spec)
   const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const
   const result: InlineResponseSchema[] = []
 
@@ -608,14 +621,14 @@ function synthesizeInlineResponseSchemas(spec: OpenAPIV3_1.Document): InlineResp
 
       if (inlineResps.length === 1) {
         // Single inline response: emit a plain schema.
-        const zodExpr = schemaToZod(inlineResps[0]!.schema)
+        const zodExpr = render(inlineResps[0]!.schema)
         result.push({
           name: baseName,
           zodDecl: `${baseName}Schema = ${zodExpr}`,
         })
       } else {
         // Multiple 2xx inline responses: emit z.union([...]).
-        const variants = inlineResps.map((r) => schemaToZod(r.schema))
+        const variants = inlineResps.map((r) => render(r.schema))
         result.push({
           name: baseName,
           zodDecl: `${baseName}Schema = z.union([${variants.join(', ')}])`,
@@ -672,7 +685,8 @@ const SCHEMAS_FILE_HEADER: readonly string[] = [
  */
 function emitComponentSchemas(
   schemas: Record<string, SchemaObject | ReferenceObject>,
-  recursive: Set<string>
+  recursive: Set<string>,
+  render: RenderSchema
 ): string[] {
   const sanitizedSchemas: Record<string, SchemaObject | ReferenceObject> = {}
   for (const [name, schema] of Object.entries(schemas)) {
@@ -690,7 +704,9 @@ function emitComponentSchemas(
 
   for (const name of sorted) {
     const schema = sanitizedSchemas[name]!
-    lines.push(generateSchemaDeclaration(name, schema, recursive.has(name) ? name : undefined))
+    lines.push(
+      generateSchemaDeclaration(name, schema, render, recursive.has(name) ? name : undefined)
+    )
     lines.push('')
   }
   return lines
@@ -725,7 +741,11 @@ export function generateZodSchemas(spec: OpenAPIV3_1.Document): GeneratedFile {
   const recursive = findRecursiveSchemaNames(spec)
 
   const lines: string[] = [...SCHEMAS_FILE_HEADER, '', "import { z } from 'zod'"]
-  lines.push(...(schemas !== undefined ? emitComponentSchemas(schemas, recursive) : ['']))
+  lines.push(
+    ...(schemas !== undefined
+      ? emitComponentSchemas(schemas, recursive, createSchemaRenderer(spec))
+      : [''])
+  )
   lines.push(...emitSynthesizedResponseSchemas(spec))
 
   return {
