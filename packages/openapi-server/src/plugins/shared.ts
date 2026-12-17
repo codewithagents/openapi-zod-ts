@@ -95,10 +95,25 @@ function componentSchema(
   return isObjectNode(target) ? target : undefined
 }
 
+/** Assertions on both sides of a 3.1 schema ref apply. Intersect like bounds;
+ * zodNumberBounds emits inclusive and exclusive keywords independently. */
+function mergeSchemaKeywords(inner: Record<string, unknown>, outer: Record<string, unknown>) {
+  const merged = { ...inner, ...outer }
+  for (const key of ['minimum', 'exclusiveMinimum', 'maximum', 'exclusiveMaximum']) {
+    const a = inner[key]
+    const b = outer[key]
+    if (typeof a === 'number' && typeof b === 'number') {
+      merged[key] =
+        key === 'minimum' || key === 'exclusiveMinimum' ? Math.max(a, b) : Math.min(a, b)
+    }
+  }
+  return merged
+}
+
 /**
  * Resolve a schema that is a `$ref` to `#/components/schemas/<Name>` to that component schema,
  * following `$ref` to `$ref` chains. In OpenAPI 3.1 and later, keywords written next to a `$ref`
- * override the target's, the outermost ref winning, and the result is a new merged object; in 3.0.x
+ * intersect numeric bounds and otherwise prefer the outermost ref, and the result is a new merged object; in 3.0.x
  * they are ignored. Without keywords to merge the result is the component schema itself.
  *
  * Anything that does not resolve is returned unchanged, as the original `$ref`: an inline schema,
@@ -120,10 +135,12 @@ export function resolveSchemaRef(
     visited.add(refStr)
     const target = componentSchema(spec, refStr)
     if (target === undefined) return schema
-    if (keepSiblings) overrides = { ...siblingKeywords(current), ...overrides }
+    if (keepSiblings) overrides = mergeSchemaKeywords(siblingKeywords(current), overrides)
     current = target
   }
-  return Object.keys(overrides).length === 0 ? current : { ...current, ...overrides }
+  return Object.keys(overrides).length === 0
+    ? current
+    : mergeSchemaKeywords({ ...current }, overrides)
 }
 
 // ── Service name ──────────────────────────────────────────────────────────────
@@ -280,11 +297,8 @@ export interface QueryParam {
    * nested object before Zod validation.
    */
   isDeepObject?: boolean
-  /**
-   * For deepObject params: property names and their types from the schema object.
-   * Used to emit typed coercion (e.g. z.coerce.number()) per property.
-   */
-  deepObjectProperties?: Array<{ propertyKey: string; tsType: string; numberBounds: string }>
+  /** Shared Zod expression matching the deepObject service fields. */
+  deepObjectExpr?: string
   /**
    * When true, this param is a plain repeated-key array (type:array, explode:true which is
    * the default for arrays). The router must emit z.array(<itemExpr>) for the querystring
@@ -328,6 +342,21 @@ function numericBounds(schema: OpenAPIV3_1.SchemaObject | ReferenceObject | unde
   return schema.type === 'number' || schema.type === 'integer' ? zodNumberBounds(schema) : ''
 }
 
+export const QUERY_BOOL_EXPR = "z.enum(['true', 'false']).transform((v) => v === 'true')"
+
+function deepPropertyExpr(
+  tsType: string,
+  bounds: string,
+  schema: OpenAPIV3_1.SchemaObject | ReferenceObject
+) {
+  if (tsType === 'number') return 'z.coerce.number()' + bounds
+  if (tsType === 'boolean') return QUERY_BOOL_EXPR
+  if (tsType === 'string[]') return 'z.union([z.string().transform(v => [v]), z.array(z.string())])'
+  if (!isRef(schema) && isStringEnum(schema.enum))
+    return 'z.enum(' + JSON.stringify(schema.enum) + ')'
+  return 'z.string()'
+}
+
 /** Apply deepObject classification to a query param, mutating it in place. */
 function applyDeepObjectStyle(
   param: QueryParam,
@@ -339,16 +368,15 @@ function applyDeepObjectStyle(
   const properties = Object.entries(schema.properties).map(([key, propSchema]) => {
     const numberBounds = numericBounds(resolveSchemaRef(propSchema, spec))
     const propertyKey = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key)
-    return {
-      propertyKey,
-      numberBounds,
-      tsType: numberBounds ? 'number' : schemaToTsType(propSchema),
-    }
+    const tsType = numberBounds ? 'number' : schemaToTsType(propSchema)
+    const expr = deepPropertyExpr(tsType, numberBounds, propSchema)
+    return { propertyKey, numberBounds, tsType, expr }
   })
   // Preserve the existing string contract for references without numeric constraints.
   if (isRef(parameter.schema) && !properties.some((p) => p.numberBounds)) return
   param.isDeepObject = true
-  param.deepObjectProperties = properties
+  const validators = properties.map((p) => `${p.propertyKey}: ${p.expr}.optional()`)
+  param.deepObjectExpr = `z.object({ ${validators.join(', ')} })`
   const propFields = properties.map((p) => `${p.propertyKey}?: ${p.tsType}`).join('; ')
   param.tsType = `{ ${propFields} }`
 }

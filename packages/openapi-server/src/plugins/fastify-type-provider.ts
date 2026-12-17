@@ -29,6 +29,7 @@ import {
   deriveMethodName,
   type QueryParam,
   boundedStringExpr,
+  QUERY_BOOL_EXPR,
   getQueryParams,
   type BodyInfo,
   getBodyInfo,
@@ -409,8 +410,6 @@ export function synthesizeResponseSchemaExpr(
   return synthesizePropExpr(s)
 }
 
-const QUERY_BOOL_EXPR = "z.enum(['true', 'false']).transform((v) => v === 'true')"
-
 /**
  * Return the JSON schema of the operation's primary 2xx response: the first of 200, 201, then
  * the other 2xx codes (204 excluded) that declares `application/json` content with a schema.
@@ -456,13 +455,7 @@ function queryParamItemExpr({ itemsTsType, itemsEnum, itemBounds }: QueryParam):
 
 function queryParamBaseExpr(param: QueryParam): string {
   if (param.delimiterStyle !== undefined) return `z.array(${boundedStringExpr(param.itemBounds)})`
-  if (param.isDeepObject === true && param.deepObjectProperties !== undefined) {
-    const propFields = param.deepObjectProperties.map((p) => {
-      const coerced = p.tsType === 'number' ? 'z.coerce.number()' + p.numberBounds : 'z.string()'
-      return `${p.propertyKey}: ${coerced}.optional()`
-    })
-    return `z.object({ ${propFields.join(', ')} })`
-  }
+  if (param.deepObjectExpr !== undefined) return param.deepObjectExpr
   // Plain repeated-key array (type:array, explode:true). Emit z.array(<itemExpr>) so the
   // querystring schema matches the service T[] signature. Item coercion mirrors the scalar path.
   if (param.isArray === true) {

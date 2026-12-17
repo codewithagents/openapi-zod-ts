@@ -119,19 +119,6 @@ function queryParamDelimitedZodBase(param: QueryParam): string {
   return `z.array(${boundedStringExpr(param.itemBounds)})`
 }
 
-/**
- * DeepObject param: assembled into Record<string, string>.
- * Emits z.object({...}) with per-property coercion; all properties are .optional()
- * because their presence is governed by the outer object's required flag.
- */
-function queryParamDeepObjectZodBase(param: QueryParam): string {
-  const propFields = (param.deepObjectProperties ?? []).map((p) => {
-    const coerced = p.tsType === 'number' ? 'z.coerce.number()' + p.numberBounds : 'z.string()'
-    return `${p.propertyKey}: ${coerced}.optional()`
-  })
-  return `z.object({ ${propFields.join(', ')} })`
-}
-
 /** Coerce a single array item's Zod expression based on its item type. Mirrors the
  * Fastify emitter's queryParamItemExpr so hono/express validate the same shape. */
 function queryParamItemZodExpr({ itemsTsType, itemBounds }: QueryParam): string {
@@ -182,8 +169,8 @@ function queryParamZodExpr(param: QueryParam): string {
   let base: string
   if (param.delimiterStyle !== undefined) {
     base = queryParamDelimitedZodBase(param)
-  } else if (param.isDeepObject === true && param.deepObjectProperties !== undefined) {
-    base = queryParamDeepObjectZodBase(param)
+  } else if (param.deepObjectExpr !== undefined) {
+    base = param.deepObjectExpr
   } else if (param.isArray === true) {
     base = queryParamArrayZodBase(param)
   } else if (param.tsType === 'number') {
@@ -866,7 +853,7 @@ function buildRouteHandler(
         const bracketPrefix = q.rawName + '['
         lines.push(`${indent}  const ${q.name} = Object.fromEntries(`)
         lines.push(
-          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs[0]])`
+          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs.length === 1 ? vs[0] : vs])`
         )
         lines.push(`${indent}  )`)
       }

@@ -1164,3 +1164,119 @@ describe('exclusive numeric bounds', () => {
     ).toHaveLength(2)
   })
 })
+
+describe('bounded reference chains and mixed deepObject queries', () => {
+  const score = { ...ref('Alias'), exclusiveMinimum: 0, exclusiveMaximum: 10 }
+  const spec = withSchemas(
+    makeSpec({
+      '/pets/{id}': {
+        get: {
+          operationId: 'getPet',
+          responses: JSON_OK,
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: score },
+            query('score', score),
+            query('scores', { type: 'array', items: score }),
+            { ...query('csv', { type: 'array', items: score }), explode: false },
+            { ...query('filter', ref('Filter')), style: 'deepObject' },
+          ],
+        },
+      },
+    }),
+    {
+      Score: { type: 'number', exclusiveMinimum: 5, exclusiveMaximum: 9 },
+      Alias: { ...ref('Score'), exclusiveMinimum: 2, exclusiveMaximum: 8 },
+      Filter: {
+        type: 'object',
+        properties: {
+          score,
+          enabled: { type: 'boolean' },
+          tags: { type: 'array', items: { type: 'string' } },
+          status: { type: 'string', enum: ['open', 'closed'] },
+        },
+      },
+    }
+  )
+
+  it('intersects inclusive assertions too and ignores 3.0 ref siblings', () => {
+    const base = { type: 'number' as const, minimum: 4, maximum: 10 }
+    const doc = withSchemas(spec, { Range: base })
+    const sibling = { ...ref('Range'), minimum: 1, maximum: 7 }
+    expect(resolveSchemaRef(sibling, doc)).toEqual({ ...base, maximum: 7 })
+    expect(resolveSchemaRef(sibling, { ...doc, openapi: '3.0.3' })).toBe(base)
+  })
+
+  it('compiles all three generated routers against their services', () => {
+    assertNoTsDiagnostics(compileFastify(spec), 'Fastify mixed filter')
+    for (const generate of [generateRouter, generateExpressRouter]) {
+      assertNoTsDiagnostics(
+        compileGeneratedFiles({
+          'service.ts': generateService(spec).content,
+          'router.ts': generate(spec).content,
+          '_shared/errors.ts': emitSharedErrorsFile().content,
+        }),
+        'mixed filter'
+      )
+    }
+  })
+
+  const valid =
+    '/pets/6?score=7&scores=6&csv=6,7&filter[score]=6&filter[enabled]=false&filter[tags]=a&filter[tags]=b&filter[status]=open'
+  const queryData = {
+    score: 7,
+    scores: [6],
+    csv: ['6', '7'],
+    filter: { score: 6, enabled: false, tags: ['a', 'b'], status: 'open' },
+  }
+  const invalid = [5, 8].flatMap((n) => [
+    `/pets/${n}`,
+    ...['score', 'scores', 'csv', 'filter[score]'].map((key) => `/pets/6?${key}=${n}`),
+  ])
+  invalid.push('/pets/6?filter[enabled]=maybe', '/pets/6?filter[status]=unknown')
+
+  it('rejects a score allowed only by the outer sibling', async () => {
+    expect((await call(spec, 'GET', '/pets/6?score=3')).status).toBe(400)
+  })
+
+  it('Fastify forwards typed mixed properties and rejects invalid members and endpoints', async () => {
+    expect(await call(spec, 'GET', valid)).toEqual({
+      status: 200,
+      body: { params: { id: '6' }, query: queryData },
+    })
+    for (const path of invalid) expect((await call(spec, 'GET', path)).status, path).toBe(400)
+  })
+
+  const service = { getPet: async (id: string, query: unknown) => ({ id, query }) }
+  async function checkRequests(get: (path: string) => Promise<Response>) {
+    expect(await (await get(valid)).json()).toEqual({ id: '6', query: queryData })
+    expect(await (await get('/pets/6?filter[tags]=one&filter[enabled]=true')).json()).toMatchObject(
+      { query: { filter: { tags: ['one'], enabled: true } } }
+    )
+    for (const path of invalid) expect((await get(path)).status, path).toBe(422)
+  }
+
+  it('Hono validates each location and preserves repeated bracket keys', async () => {
+    const mod = await loadGeneratedModule<{
+      createRouter(service: unknown): { request(url: string): Promise<Response> }
+    }>({ 'router.ts': generateRouter(spec).content })
+    const app = mod.createRouter(service)
+    await checkRequests((path) => app.request(path))
+  })
+
+  it('Express validates each location and preserves repeated bracket keys', async () => {
+    const mod = await loadGeneratedModule<{ createRouter(service: unknown): express.Router }>({
+      'router.ts': generateExpressRouter(spec).content,
+    })
+    const app = express()
+    app.set('query parser', 'extended')
+    app.use(mod.createRouter(service))
+    const server = app.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()))
+    try {
+      const { port } = server.address() as AddressInfo
+      await checkRequests((path) => fetch(`http://127.0.0.1:${port}${path}`))
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+})
