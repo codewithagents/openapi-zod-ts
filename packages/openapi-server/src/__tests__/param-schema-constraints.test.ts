@@ -11,11 +11,10 @@
  * Every guard in resolveParam, resolveSchemaRef, the readers that apply a $ref'd schema to a query
  * param (applyResolvedConstraints and what it calls), queryParamItemExpr, queryParamZodExpr,
  * pathParamSchemaExpr and buildParamsSchemaExpr was deleted in turn, and every deletion turns a
- * test here red except four equivalent mutants: the early return for an inline schema in
+ * test here red except three equivalent mutants: the early return for an inline schema in
  * resolveSchemaRef (the loop then returns the schema anyway), the `isArray` check in
  * applyEnumConstraint (only a plain array param reads `itemsEnum`), the length check in
- * queryParamItemExpr (`itemsEnum` is never an empty list) and the numeric branch of
- * pathParamSchemaExpr (a non-string type returns z.string() anyway).
+ * queryParamItemExpr (`itemsEnum` is never an empty list).
  *
  * Cycle tests run against a lookup budget, so a resolver without a visited set fails at once
  * instead of looping.
@@ -24,10 +23,11 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
-import { parseSpec } from 'openapi-zod-ts'
+import { generateZodSchemas, parseSpec } from 'openapi-zod-ts'
 import express from 'express'
 import Fastify, { type FastifyPluginAsync } from 'fastify'
 import { generateFastifyRouter, generateRouter, generateExpressRouter } from '../plugins/router.js'
+import { synthesizeResponseSchemaExpr } from '../plugins/fastify-type-provider.js'
 import { generateFastifyTypedService } from '../plugins/fastify-service.js'
 import { generateService } from '../plugins/service.js'
 import { emitSharedErrorsFile } from '../plugins/errors-emitter.js'
@@ -908,9 +908,7 @@ describe('Fastify router: constraints the emitted schema cannot carry are left o
   })
 
   it('keeps a string default on a deepObject param that is emitted as a string', () => {
-    // Only an inline object schema with properties becomes an object. A deepObject param whose
-    // schema is a $ref, or has no properties, is a z.string() like any other param, and its
-    // string default fits.
+    // A reference to a string or a schema with no properties stays a string.
     const asString = listPetsSpec([
       {
         ...query('byRef', { ...ref('PetName'), default: 'none' } as OpenAPIV3_1.SchemaObject),
@@ -1011,5 +1009,158 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
       }),
       `${label} $ref enum query param`
     )
+  })
+})
+
+describe('exclusive numeric bounds', () => {
+  it.each([
+    {
+      version: '3.1.0',
+      bounds: { minimum: -1, maximum: 2, exclusiveMinimum: 0, exclusiveMaximum: 3 },
+      accepted: [1, 2],
+    },
+    {
+      version: '3.1.0',
+      bounds: { minimum: -2, maximum: 1, exclusiveMinimum: -3, exclusiveMaximum: 0 },
+      accepted: [-2, -1],
+    },
+    {
+      version: '3.0.3',
+      bounds: { minimum: 0, maximum: 2, exclusiveMinimum: true, exclusiveMaximum: false },
+      accepted: [1, 2],
+    },
+    {
+      version: '3.0.3',
+      bounds: { minimum: -2, maximum: 0, exclusiveMinimum: false, exclusiveMaximum: true },
+      accepted: [-2, -1],
+    },
+  ])(
+    'executes $version component and inline response validators for $bounds',
+    async ({ version, bounds, accepted }) => {
+      const schema = { type: 'number' as const, ...bounds }
+      const spec = { ...makeSpec({}), openapi: version, components: { schemas: { Score: schema } } }
+      type Validator = { safeParse(value: number): { success: boolean } }
+      const { ScoreSchema, response } = await loadGeneratedModule<{
+        ScoreSchema: Validator
+        response: Validator
+      }>(
+        {
+          'schemas.ts':
+            generateZodSchemas(spec).content +
+            `\nexport const response = ${synthesizeResponseSchemaExpr(schema)}`,
+        },
+        'schemas.ts'
+      )
+      for (const validator of [ScoreSchema, response]) {
+        expect([-3, -2, -1, 0, 1, 2, 3].filter((n) => validator.safeParse(n).success)).toEqual(
+          accepted
+        )
+      }
+    }
+  )
+
+  it('leaves unrelated component query contracts as strings', async () => {
+    const spec = withSchemas(
+      listPetsSpec([
+        query('tags', ref('Tags')),
+        { ...query('filter', ref('Filter')), style: 'deepObject' },
+      ]),
+      {
+        Tags: { type: 'array', items: { type: 'string' } },
+        Filter: { type: 'object', properties: { tag: { type: 'string' } } },
+      }
+    )
+    expect(await call(spec, 'GET', '/pets?tags=cat&filter=dog')).toEqual({
+      status: 200,
+      body: { query: { tags: 'cat', filter: 'dog' } },
+    })
+  })
+
+  it('validates repeated values when the array itself is a component reference', async () => {
+    const spec = withSchemas(listPetsSpec([query('scores', ref('Scores'))]), {
+      Scores: { type: 'array', items: { type: 'number', exclusiveMinimum: 0 } },
+    })
+    expect(await call(spec, 'GET', '/pets?scores=1&scores=2')).toEqual({
+      status: 200,
+      body: { query: { scores: [1, 2] } },
+    })
+    expect((await call(spec, 'GET', '/pets?scores=1&scores=0')).status).toBe(400)
+    for (const generate of [generateRouter, generateExpressRouter]) {
+      expect(generate(spec).content).toContain('z.array(z.coerce.number().gt(0))')
+    }
+  })
+
+  it('checks each repeated, delimited and deepObject numeric value', async () => {
+    const item = { type: 'number' as const, exclusiveMinimum: 0 }
+    const spec = listPetsSpec([
+      query('scores', { type: 'array', items: item }),
+      { ...query('csv', { type: 'array', items: ref('Score') }), explode: false },
+      { ...query('filter', ref('Filter')), style: 'deepObject' },
+    ])
+    spec.components = {
+      schemas: { Score: item, Filter: { type: 'object', properties: { 'min-score': item } } },
+    }
+    assertNoTsDiagnostics(compileFastify(spec), 'bounded numeric collection params')
+    for (const qs of ['scores=1&scores=0', 'csv=1,0', 'filter[min-score]=0']) {
+      expect((await call(spec, 'GET', '/pets?' + qs)).status).toBe(400)
+    }
+    expect(
+      (await call(spec, 'GET', '/pets?scores=1&scores=2&csv=1,2&filter[min-score]=1')).body
+    ).toEqual({ query: { scores: [1, 2], csv: ['1', '2'], filter: { 'min-score': 1 } } })
+    for (const generate of [generateRouter, generateExpressRouter]) {
+      expect(generate(spec).content).toContain('"min-score": z.coerce.number().gt(0)')
+      expect(generate(spec).content.match(/z\.coerce\.number\(\)\.gt\(0\)/g)).toHaveLength(3)
+    }
+  })
+
+  it('enforces simultaneous 3.1 bounds through numeric parameter references', async () => {
+    const spec = withSchemas(listPetsSpec([query('score', ref('Score'))]), {
+      Score: { type: 'number', minimum: -1, exclusiveMinimum: 0, maximum: 2, exclusiveMaximum: 3 },
+    })
+    expect((await call(spec, 'GET', '/pets?score=0')).status).toBe(400)
+    expect((await call(spec, 'GET', '/pets?score=3')).status).toBe(400)
+    expect((await call(spec, 'GET', '/pets?score=2')).body).toEqual({ query: { score: 2 } })
+    assertNoTsDiagnostics(compileFastify(spec), 'bounded numeric query reference')
+  })
+
+  it('validates 3.0 query and path bounds without converting path strings in the service', async () => {
+    const schema = {
+      type: 'integer' as const,
+      minimum: 0,
+      maximum: 2,
+      exclusiveMinimum: true,
+      exclusiveMaximum: false,
+    }
+    const spec = makeSpec({
+      '/pets/{score}': {
+        get: {
+          operationId: 'getPet',
+          parameters: [
+            { name: 'score', in: 'path', required: true, schema },
+            query('limit', schema),
+          ],
+          responses: JSON_OK,
+        },
+      },
+    })
+    spec.openapi = '3.0.3'
+    assertNoTsDiagnostics(compileFastify(spec), 'bounded numeric path and query')
+    const mod = await loadGeneratedModule<{
+      createRouter(service: unknown): { request(url: string): Promise<Response> }
+    }>({ 'router.ts': generateRouter(spec).content })
+    const app = mod.createRouter(echoService)
+    for (const url of ['/pets/0?limit=1', '/pets/1?limit=0', '/pets/1?limit=3']) {
+      expect((await app.request(url)).status).toBe(422)
+      expect((await call(spec, 'GET', url)).status).toBe(400)
+    }
+    const url = '/pets/2?limit=2'
+    expect((await app.request(url)).status).toBe(200)
+    expect(await call(spec, 'GET', url)).toEqual({
+      status: 200,
+      body: { params: { score: '2' }, query: { limit: 2 } },
+    })
+    expect(
+      generateExpressRouter(spec).content.match(/z\.coerce\.number\(\)\.gt\(0\)\.max\(2\)/g)
+    ).toHaveLength(2)
   })
 })

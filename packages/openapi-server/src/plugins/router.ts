@@ -1,6 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { buildWritableVariantMap } from 'openapi-zod-ts'
+import { buildWritableVariantMap, zodNumberBounds } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -8,9 +8,11 @@ import {
   refToName,
   extractPathParamsFromPath,
   resolveParam,
+  resolveSchemaRef,
   deriveServiceName,
   deriveMethodName,
   type QueryParam,
+  boundedStringExpr,
   getQueryParams,
   type BodyInfo,
   getBodyInfo,
@@ -94,45 +96,27 @@ function formatToZodModifier(format: string): string | undefined {
  * z.coerce.number() is used for path params because c.req.param() always returns a string;
  * coercion converts the URL string to a number before the min/max check.
  */
-// fallow-ignore-next-line complexity
 function pathParamZodExpr(
-  schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
+  schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
 ): string | undefined {
-  if (schema === undefined || isRef(schema)) return undefined
-  const s = schema as OpenAPIV3_1.SchemaObject & {
-    exclusiveMinimum?: number | boolean
-    exclusiveMaximum?: number | boolean
-  }
-
-  // Integer / number path params with range constraints
+  const s = resolveSchemaRef(schema, spec)
+  if (s === undefined || isRef(s)) return undefined
   if (s.type === 'integer' || s.type === 'number') {
-    const hasMin = typeof s.minimum === 'number'
-    const hasMax = typeof s.maximum === 'number'
-    const hasExcMin = typeof s.exclusiveMinimum === 'number'
-    const hasExcMax = typeof s.exclusiveMaximum === 'number'
-    if (hasMin || hasMax || hasExcMin || hasExcMax) {
-      let expr = 'z.coerce.number()'
-      if (hasMin) expr += `.min(${s.minimum})`
-      if (hasMax) expr += `.max(${s.maximum})`
-      if (hasExcMin) expr += `.gt(${s.exclusiveMinimum})`
-      if (hasExcMax) expr += `.lt(${s.exclusiveMaximum})`
-      return expr
-    }
-    return undefined
+    const bounds = zodNumberBounds(s)
+    return bounds ? 'z.coerce.number()' + bounds : undefined
   }
 
-  // String path params: only validated when a known format expression exists
-  if (s.type !== 'string') return undefined
-  const format = s.format as string | undefined
-  if (format === undefined) return undefined
-  return formatToZodModifier(format)
+  // Keep string format validation limited to inline declarations.
+  if (isRef(schema) || s.type !== 'string' || typeof s.format !== 'string') return undefined
+  return formatToZodModifier(s.format)
 }
 
 // ── queryParamZodExpr helpers (one per param kind) ───────────────────────────
 
 /** Delimited array param: value has been split into string[] by the extraction layer. */
-function queryParamDelimitedZodBase(_param: QueryParam): string {
-  return 'z.array(z.string())'
+function queryParamDelimitedZodBase(param: QueryParam): string {
+  return `z.array(${boundedStringExpr(param.itemBounds)})`
 }
 
 /**
@@ -142,16 +126,16 @@ function queryParamDelimitedZodBase(_param: QueryParam): string {
  */
 function queryParamDeepObjectZodBase(param: QueryParam): string {
   const propFields = (param.deepObjectProperties ?? []).map((p) => {
-    const coerced = p.tsType === 'number' ? 'z.coerce.number()' : 'z.string()'
-    return `${p.key}: ${coerced}.optional()`
+    const coerced = p.tsType === 'number' ? 'z.coerce.number()' + p.numberBounds : 'z.string()'
+    return `${p.propertyKey}: ${coerced}.optional()`
   })
   return `z.object({ ${propFields.join(', ')} })`
 }
 
 /** Coerce a single array item's Zod expression based on its item type. Mirrors the
  * Fastify emitter's queryParamItemExpr so hono/express validate the same shape. */
-function queryParamItemZodExpr(itemsTsType: string | undefined): string {
-  if (itemsTsType === 'number') return 'z.coerce.number()'
+function queryParamItemZodExpr({ itemsTsType, itemBounds }: QueryParam): string {
+  if (itemsTsType === 'number') return 'z.coerce.number()' + (itemBounds ?? '')
   if (itemsTsType === 'boolean') return 'z.boolean()'
   return 'z.string()'
 }
@@ -160,19 +144,14 @@ function queryParamItemZodExpr(itemsTsType: string | undefined): string {
  * into an array by the extraction layer; emits z.array(<itemExpr>) so the querystring
  * schema matches the service T[] signature instead of falling through to z.string(). */
 function queryParamArrayZodBase(param: QueryParam): string {
-  return `z.array(${queryParamItemZodExpr(param.itemsTsType)})`
+  return `z.array(${queryParamItemZodExpr(param)})`
 }
 
 /** Number/integer param: z.coerce.number() with optional range modifiers.
  * Uses coerce so that Fastify's raw string values (fast-querystring never converts types)
  * are accepted alongside the already-coerced numbers from Express/Hono extraction. */
 function queryParamNumberZodBase(param: QueryParam): string {
-  let base = 'z.coerce.number()'
-  if (param.minimum !== undefined) base += `.min(${param.minimum})`
-  if (param.maximum !== undefined) base += `.max(${param.maximum})`
-  if (param.exclusiveMinimum !== undefined) base += `.gt(${param.exclusiveMinimum})`
-  if (param.exclusiveMaximum !== undefined) base += `.lt(${param.exclusiveMaximum})`
-  return base
+  return 'z.coerce.number()' + (param.numberBounds ?? '')
 }
 
 /** String param: z.string() or z.enum([...]) with optional length/pattern modifiers. */
@@ -255,7 +234,7 @@ function getPathParamValidations(
     const resolved = resolveParam(p, spec)
     if (resolved === undefined || resolved.in !== 'path') continue
     const schema = resolved.schema as OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
-    const zodExpr = pathParamZodExpr(schema)
+    const zodExpr = pathParamZodExpr(schema, spec)
     if (zodExpr !== undefined) zodByName.set(resolved.name, zodExpr)
   }
 
@@ -294,10 +273,7 @@ function queryParamHasConstraints(q: QueryParam): boolean {
   // Fields that, when defined, indicate schema constraints are present.
   const constraintFields: unknown[] = [
     q.enum,
-    q.minimum,
-    q.maximum,
-    q.exclusiveMinimum,
-    q.exclusiveMaximum,
+    q.numberBounds,
     q.minLength,
     q.maxLength,
     q.pattern,

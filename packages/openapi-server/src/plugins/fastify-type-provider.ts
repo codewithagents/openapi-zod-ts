@@ -16,7 +16,7 @@
  */
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { toTypeName } from 'openapi-zod-ts'
+import { toTypeName, zodNumberBounds } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -28,6 +28,7 @@ import {
   deriveServiceName,
   deriveMethodName,
   type QueryParam,
+  boundedStringExpr,
   getQueryParams,
   type BodyInfo,
   getBodyInfo,
@@ -298,21 +299,6 @@ function stringConstraintSuffix(p: {
   return s
 }
 
-/** Append .min/.max/.gt/.lt numeric constraints in a stable order. */
-function numberConstraintSuffix(p: {
-  minimum?: number
-  maximum?: number
-  exclusiveMinimum?: number
-  exclusiveMaximum?: number
-}): string {
-  let s = ''
-  if (p.minimum !== undefined) s += `.min(${p.minimum})`
-  if (p.maximum !== undefined) s += `.max(${p.maximum})`
-  if (p.exclusiveMinimum !== undefined) s += `.gt(${p.exclusiveMinimum})`
-  if (p.exclusiveMaximum !== undefined) s += `.lt(${p.exclusiveMaximum})`
-  return s
-}
-
 /** z.enum([...]) for an enum, z.uuid() for format uuid, else z.string(), plus string constraints. */
 function enumOrStringExpr(p: {
   enum?: string[]
@@ -359,8 +345,7 @@ function synthesizePropExpr(
     }
     return `z.string()${stringConstraintSuffix(s as { minLength?: number; maxLength?: number; pattern?: string })}`
   }
-  if (s.type === 'number' || s.type === 'integer')
-    return `z.number()${numberConstraintSuffix(s as { minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number })}`
+  if (s.type === 'number' || s.type === 'integer') return `z.number()${zodNumberBounds(s)}`
   if (s.type === 'boolean') return 'z.boolean()'
   // Array with simple items.
   if (s.type === 'array' && s.items !== undefined && !isRef(s.items)) {
@@ -459,35 +444,31 @@ export function findPrimaryJsonResponseSchema(
   return undefined
 }
 
-function queryParamItemExpr(
-  itemsTsType: string | undefined,
-  itemsEnum: string[] | undefined
-): string {
+function queryParamItemExpr({ itemsTsType, itemsEnum, itemBounds }: QueryParam): string {
   if (itemsEnum !== undefined && itemsEnum.length > 0) {
     return `z.enum([${itemsEnum.map((v) => JSON.stringify(v)).join(', ')}])`
   }
-  if (itemsTsType === 'number') return 'z.coerce.number()'
+  if (itemsTsType === 'number') return 'z.coerce.number()' + (itemBounds ?? '')
   // Items arrive as the strings 'true' / 'false', exactly like a scalar boolean.
   if (itemsTsType === 'boolean') return QUERY_BOOL_EXPR
   return 'z.string()'
 }
 
 function queryParamBaseExpr(param: QueryParam): string {
-  if (param.delimiterStyle !== undefined) return 'z.array(z.string())'
+  if (param.delimiterStyle !== undefined) return `z.array(${boundedStringExpr(param.itemBounds)})`
   if (param.isDeepObject === true && param.deepObjectProperties !== undefined) {
     const propFields = param.deepObjectProperties.map((p) => {
-      const coerced = p.tsType === 'number' ? 'z.coerce.number()' : 'z.string()'
-      const key = /[^a-zA-Z0-9_$]/.test(p.key) ? JSON.stringify(p.key) : p.key
-      return `${key}: ${coerced}.optional()`
+      const coerced = p.tsType === 'number' ? 'z.coerce.number()' + p.numberBounds : 'z.string()'
+      return `${p.propertyKey}: ${coerced}.optional()`
     })
     return `z.object({ ${propFields.join(', ')} })`
   }
   // Plain repeated-key array (type:array, explode:true). Emit z.array(<itemExpr>) so the
   // querystring schema matches the service T[] signature. Item coercion mirrors the scalar path.
   if (param.isArray === true) {
-    return `z.array(${queryParamItemExpr(param.itemsTsType, param.itemsEnum)})`
+    return `z.array(${queryParamItemExpr(param)})`
   }
-  if (param.tsType === 'number') return `z.coerce.number()${numberConstraintSuffix(param)}`
+  if (param.tsType === 'number') return 'z.coerce.number()' + (param.numberBounds ?? '')
   // Fastify's querystring parser never converts types, so a scalar boolean arrives as the
   // string 'true'/'false'. Accept exactly those two and transform to a boolean; anything
   // else is rejected with 400 by the validatorCompiler.
@@ -519,14 +500,9 @@ function cookieParamZodExpr(param: CookieParam): string {
 function pathParamSchemaExpr(resolved: ParameterObject, spec: OpenAPIV3_1.Document): string {
   const schema = resolveSchemaRef(resolved.schema, spec)
   if (schema === undefined || isRef(schema)) return 'z.string()'
-  const s = schema as OpenAPIV3_1.SchemaObject & {
-    exclusiveMinimum?: number
-    exclusiveMaximum?: number
-  }
+  const s = schema
   if (s.type === 'integer' || s.type === 'number') {
-    // Path params are always HTTP string segments. Keeping the type as string avoids
-    // mismatches with the generated service interface (which always types path params as string).
-    return 'z.string()'
+    return boundedStringExpr(zodNumberBounds(s))
   }
   if (s.type !== 'string') return 'z.string()'
   const format = s.format as string | undefined

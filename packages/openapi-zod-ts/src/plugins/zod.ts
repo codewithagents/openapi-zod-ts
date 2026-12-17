@@ -102,17 +102,25 @@ function stringSchemaExpr(schema: SchemaObject): string {
   return applyStringConstraints(base, schema)
 }
 
-/** Chain OpenAPI numeric range constraints and multipleOf onto a Zod number expression. */
+/** OpenAPI 3.0 flags modify a bound; 3.1 numeric exclusives are independent constraints. */
+export function zodNumberBounds({
+  minimum,
+  maximum,
+  exclusiveMinimum,
+  exclusiveMaximum,
+}: Pick<SchemaObject, 'minimum' | 'maximum' | 'exclusiveMinimum' | 'exclusiveMaximum'>): string {
+  let s = ''
+  if (typeof minimum === 'number')
+    s += exclusiveMinimum === true ? `.gt(${minimum})` : `.min(${minimum})`
+  if (typeof maximum === 'number')
+    s += exclusiveMaximum === true ? `.lt(${maximum})` : `.max(${maximum})`
+  if (typeof exclusiveMinimum === 'number') s += `.gt(${exclusiveMinimum})`
+  if (typeof exclusiveMaximum === 'number') s += `.lt(${exclusiveMaximum})`
+  return s
+}
+
 function applyNumberConstraints(base: string, schema: SchemaObject): string {
-  let s = base
-  const min =
-    schema.minimum ??
-    (typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : undefined)
-  const max =
-    schema.maximum ??
-    (typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : undefined)
-  if (typeof min === 'number') s += `.min(${min})`
-  if (typeof max === 'number') s += `.max(${max})`
+  let s = base + zodNumberBounds(schema)
   if (typeof schema.multipleOf === 'number') s += `.multipleOf(${schema.multipleOf})`
   return s
 }
