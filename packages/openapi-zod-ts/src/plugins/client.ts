@@ -363,10 +363,50 @@ function pickResponseContent(
   return null
 }
 
+function resolveSuccessResponse(
+  response: ResponseObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
+): ResponseObject | undefined {
+  const seen = new Set<string>()
+  while (isRef(response)) {
+    if (seen.has(response.$ref)) return undefined
+    seen.add(response.$ref)
+    response = resolveJsonPointer(spec, response.$ref) as
+      ResponseObject | ReferenceObject | undefined
+  }
+  return response
+}
+
+/** Collect every empty alternative before choosing the first usable body (200, 201, ...). */
+function collectSuccessResponses(
+  responses: Record<string, ResponseObject | ReferenceObject>,
+  spec: OpenAPIV3_1.Document
+) {
+  const emptyStatuses: string[] = []
+  const bodies: NonNullable<ResponseObject['content']>[] = []
+  const successes = Object.keys(responses)
+    .filter((code) => /^2\d\d$/.test(code))
+    .sort()
+  for (const code of successes) {
+    if (code === '204' || code === '205') {
+      emptyStatuses.push(code)
+      continue
+    }
+    const response = resolveSuccessResponse(responses[code], spec)
+    if (response === undefined) continue
+    const { content } = response
+    if (content === undefined || Object.keys(content).length === 0) emptyStatuses.push(code)
+    // Keep body selection limited to inline Response Objects as before. A local
+    // reference still tells us when the selected decoder must be skipped.
+    else if (!isRef(responses[code])) bodies.push(content)
+  }
+  return { emptyStatuses, bodies }
+}
+
 // fallow-ignore-next-line complexity
 function getReturnType(
   operation: OperationObject,
-  spec?: OpenAPIV3_1.Document,
+  spec: OpenAPIV3_1.Document,
   importsOut?: Set<string>
 ): {
   typeName: string
@@ -387,23 +427,8 @@ function getReturnType(
       emptyStatuses: [],
     }
 
-  // Both No Content and Reset Content forbid a response body.
-  const emptyStatuses = ['204', '205'].filter((code) => responses[code] !== undefined)
-
-  // Keep the first usable body (200, then 201, then other concrete successes).
-  const bodyStatuses = Object.keys(responses)
-    .filter((code) => /^2\d\d$/.test(code) && !emptyStatuses.includes(code))
-    .sort()
-  for (const code of bodyStatuses) {
-    const response = responses[code]
-    if (response === undefined) continue
-    if (isRef(response)) continue
-
-    const resp = response as ResponseObject
-    const content = resp.content as
-      Record<string, { schema?: SchemaObject | ReferenceObject }> | undefined
-    if (content === undefined) continue
-
+  const { emptyStatuses, bodies } = collectSuccessResponses(responses, spec)
+  for (const content of bodies) {
     const picked = pickResponseContent(content)
     if (picked === null) continue
 
@@ -411,7 +436,7 @@ function getReturnType(
       if (picked.entry.schema === undefined) continue
       // Collect component schema names referenced anywhere in the response type so
       // inline-expanded objects/arrays (e.g. { data: User[] }) import their members.
-      if (importsOut !== undefined && spec !== undefined) {
+      if (importsOut !== undefined) {
         collectComponentRefNames(picked.entry.schema, spec, importsOut)
       }
       const resolved = resolveSchema(picked.entry.schema, spec)

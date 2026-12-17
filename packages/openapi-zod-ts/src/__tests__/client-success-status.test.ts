@@ -16,6 +16,7 @@ const accepted = {
 
 const spec = makeSpec({
   components: {
+    responses: { Empty: { description: 'Already done' } },
     schemas: {
       Receipt: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
     },
@@ -26,6 +27,14 @@ const spec = makeSpec({
         operationId: 'startExport',
         responses: {
           '202': accepted,
+        },
+      },
+      put: {
+        operationId: 'retryExport',
+        responses: {
+          '200': { $ref: '#/components/responses/Empty' },
+          '202': accepted,
+          '203': { description: 'No update', content: {} },
         },
       },
       get: {
@@ -59,7 +68,7 @@ const respond = (response: Response) => ({
   fetch: async () => response,
 })
 type Operation = (config: ReturnType<typeof respond>) => Promise<unknown>
-let api: { startExport: Operation; downloadPart: Operation }
+let api: { startExport: Operation; retryExport: Operation; downloadPart: Operation }
 
 beforeAll(async () => {
   const dir = await mkdtemp(join(tmpdir(), '.ozt-success-'))
@@ -141,4 +150,20 @@ it('keeps the first usable body and does not borrow validation from later status
   expect(content).toMatch(/function updateJob\(.*\): Promise<string \| undefined>/)
   expect(content).toMatch(/function deleteJob\(.*\): Promise<void>/)
   expect(content).not.toContain('ReceiptSchema')
+})
+
+it('skips empty alternatives before and after the JSON receipt', async () => {
+  for (const status of [200, 203]) {
+    await expect(api.retryExport(respond(new Response(null, { status })))).resolves.toBeUndefined()
+  }
+  await expect(api.retryExport(respond(Response.json({ id: 7 }, { status: 202 })))).rejects.toThrow(
+    'Invalid receipt id'
+  )
+  const receipt = { id: 'retry-7' }
+  await expect(api.retryExport(respond(Response.json(receipt, { status: 202 })))).resolves.toEqual(
+    receipt
+  )
+  expect(generateClient(spec).content).toMatch(
+    /function retryExport\(.*\): Promise<Receipt \| undefined>/
+  )
 })
