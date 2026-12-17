@@ -372,7 +372,7 @@ function getReturnType(
   isArray: boolean
   isVoid: boolean
   bodyKind: ResponseBodyKind
-  mayBeEmpty: boolean
+  emptyStatuses: string[]
 } {
   const responses = operation.responses as
     Record<string, ResponseObject | ReferenceObject> | undefined
@@ -382,13 +382,11 @@ function getReturnType(
       isArray: false,
       isVoid: false,
       bodyKind: 'json',
-      mayBeEmpty: false,
+      emptyStatuses: [],
     }
 
-  // When a 204 response is also present alongside a 200/201 body response, the
-  // operation can return an empty body at runtime. Flag this so callers can emit
-  // a no-content guard before parsing JSON.
-  const has204 = responses['204'] !== undefined
+  // Both No Content and Reset Content forbid a response body.
+  const emptyStatuses = ['204', '205'].filter((code) => responses[code] !== undefined)
 
   // Check 200 first, then 201
   for (const code of ['200', '201']) {
@@ -412,7 +410,7 @@ function getReturnType(
         collectComponentRefNames(picked.entry.schema, spec, importsOut)
       }
       const resolved = resolveSchema(picked.entry.schema, spec)
-      return { ...resolved, isVoid: false, bodyKind: 'json', mayBeEmpty: has204 }
+      return { ...resolved, isVoid: false, bodyKind: 'json', emptyStatuses }
     }
 
     if (picked.kind === 'text') {
@@ -421,7 +419,7 @@ function getReturnType(
         isArray: false,
         isVoid: false,
         bodyKind: 'text',
-        mayBeEmpty: has204,
+        emptyStatuses,
       }
     }
 
@@ -431,7 +429,7 @@ function getReturnType(
         isArray: false,
         isVoid: false,
         bodyKind: 'event-stream',
-        mayBeEmpty: has204,
+        emptyStatuses,
       }
     }
 
@@ -441,17 +439,12 @@ function getReturnType(
       isArray: false,
       isVoid: false,
       bodyKind: 'binary',
-      mayBeEmpty: has204,
+      emptyStatuses,
     }
   }
 
-  // Check for 204 (no content) or no successful response
-  if (has204 || Object.keys(responses).length === 0) {
-    return { typeName: 'void', isArray: false, isVoid: true, bodyKind: 'void', mayBeEmpty: false }
-  }
-
   // No recognized success response body
-  return { typeName: 'void', isArray: false, isVoid: true, bodyKind: 'void', mayBeEmpty: false }
+  return { typeName: 'void', isArray: false, isVoid: true, bodyKind: 'void', emptyStatuses: [] }
 }
 
 function resolveParamRef(
@@ -1603,13 +1596,7 @@ function generateFunctionCode(
   queryParams: QueryParam[],
   headerParams: HeaderParam[],
   bodyInfo: RequestBodyInfo | undefined,
-  returnType: {
-    typeName: string
-    isArray: boolean
-    isVoid: boolean
-    bodyKind: ResponseBodyKind
-    mayBeEmpty: boolean
-  },
+  returnType: ReturnType<typeof getReturnType>,
   deprecated: boolean,
   throwsTags: string[],
   options?: ClientOptions,
@@ -1620,17 +1607,10 @@ function generateFunctionCode(
 
   const sigParts = buildSignatureParts(pathParams, queryParams, headerParams, bodyInfo)
 
-  // For non-json body kinds, isArray is always false; the typeName is the full type string.
-  // When mayBeEmpty, the operation can return a 204 at runtime: union the body type with undefined.
+  const bodyType = returnType.isArray ? `${returnType.typeName}[]` : returnType.typeName
   const returnTs = returnType.isVoid
     ? 'Promise<void>'
-    : returnType.isArray
-      ? returnType.mayBeEmpty
-        ? `Promise<${returnType.typeName}[] | undefined>`
-        : `Promise<${returnType.typeName}[]>`
-      : returnType.mayBeEmpty
-        ? `Promise<${returnType.typeName} | undefined>`
-        : `Promise<${returnType.typeName}>`
+    : `Promise<${bodyType}${returnType.emptyStatuses.length > 0 ? ' | undefined' : ''}>`
 
   // Feature 1 + 4: JSDoc block with @deprecated and/or @throws tags
   const hasJsDoc = deprecated || throwsTags.length > 0
@@ -1765,23 +1745,20 @@ function generateFunctionCode(
 
   // Return / response parsing — switch on the body kind determined from the spec.
   if (!returnType.isVoid) {
+    for (const status of returnType.emptyStatuses) {
+      lines.push(`  if (res.status === ${status}) return undefined`)
+    }
     const kind = returnType.bodyKind
     if (kind === 'text') {
-      // Guard against 204 no-content before reading the body
-      if (returnType.mayBeEmpty) lines.push(`  if (res.status === 204) return undefined`)
       lines.push(`  return res.text()`)
     } else if (kind === 'binary') {
-      if (returnType.mayBeEmpty) lines.push(`  if (res.status === 204) return undefined`)
       lines.push(`  return res.blob()`)
     } else if (kind === 'event-stream') {
       // Expose the raw ReadableStream (unchanged contract). The additive <op>Events
       // wrapper (generateEventsFunctionCode) parses it into events via parseEventStream.
-      if (returnType.mayBeEmpty) lines.push(`  if (res.status === 204) return undefined`)
       lines.push(`  return res.body`)
     } else {
       // json kind: apply Zod validation when schema-enhanced, otherwise plain res.json()
-      // Guard against 204 no-content: calling res.json() on an empty body throws.
-      if (returnType.mayBeEmpty) lines.push(`  if (res.status === 204) return undefined`)
       if (
         options?.schemaNames !== undefined &&
         responseSchemaName !== undefined &&
