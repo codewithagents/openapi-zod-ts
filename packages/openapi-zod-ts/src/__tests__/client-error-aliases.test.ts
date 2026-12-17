@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import {
   generateClient,
+  generateClientBundle,
   generateClientFiles,
   buildOperationErrorTypeNames,
 } from '../plugins/client.js'
@@ -189,6 +190,7 @@ describe('error-body models whose names collide with client.ts declarations', ()
           required: ['code'],
         },
         ClientConfig: { type: 'object', properties: { region: { type: 'string' } } },
+        EventStreamMessage: { type: 'string' },
       },
     },
   }
@@ -209,7 +211,8 @@ describe('error-body models whose names collide with client.ts declarations', ()
 
   it('compiles under tsc --strict and narrows to the model body', () => {
     const usage = `
-      import type { GetWidgetError } from './client.js'
+      import type { GetWidgetError, EventStreamMessage } from './index.js'
+      export const ordinaryModel: EventStreamMessage = 'not an SSE helper'
       import type { ApiError as ApiErrorBody } from './models.js'
       export function code(error: GetWidgetError): number {
         if (error.status === 400) {
@@ -222,8 +225,7 @@ describe('error-body models whose names collide with client.ts declarations', ()
     const diagnostics = compileFiles({
       'models.ts': generateTypes(collisionSpec).content,
       'client-config.ts': generateClientConfig().content,
-      // No barrel: models named ApiError / ClientConfig already make index.ts's
-      // \`export *\` ambiguous, independent of the error aliases.
+      'index.ts': generateClientBundle(collisionSpec).index.content,
       'client.ts': content,
       'usage.ts': usage,
     })

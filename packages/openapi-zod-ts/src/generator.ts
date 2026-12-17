@@ -8,13 +8,13 @@ import { parseSpec } from './parser.js'
 import { generateTypes } from './plugins/types.js'
 import { generateClientConfig } from './plugins/client-config.js'
 import {
+  generateClientBundle,
   generateClientFiles,
   hasCookieAuth,
   detectAuthSchemes,
   SPLIT_CLIENT_DIR,
 } from './plugins/client.js'
 import { generateZodSchemas } from './plugins/zod.js'
-import { generateIndexBarrel } from './plugins/index-barrel.js'
 import { generateServer } from './plugins/server.js'
 import { buildWritableVariantMap } from './utils/writable-variants.js'
 
@@ -202,18 +202,16 @@ async function generateOne(
       cookieAuth ? { defaultCredentials: 'include', authSchemes } : { authSchemes }
     )
   )
-  generatedFiles.push(
-    ...generateClientFiles(
-      spec,
-      {
-        errorBodyType: config.error_body_type,
-        errorBodyTypeImport: config.error_body_type_import,
-        splitByTag: config.split_by_tag === true,
-      },
-      writableVariantMap
-    )
+  const client = generateClientBundle(
+    spec,
+    {
+      errorBodyType: config.error_body_type,
+      errorBodyTypeImport: config.error_body_type_import,
+      splitByTag: config.split_by_tag === true,
+    },
+    writableVariantMap
   )
-  generatedFiles.push(generateIndexBarrel())
+  generatedFiles.push(...client.files, client.index)
 
   const check = opts.check === true
   const resetSchema = opts.resetSchema === true
