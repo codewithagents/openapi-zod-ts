@@ -376,7 +376,7 @@ export function schemaToTsType(
 ): string {
   if (schema === undefined || isRef(schema)) return 'string'
   const s = schema as OpenAPIV3_1.SchemaObject
-  const members = stringEnum(s.enum, s.type)
+  const members = stringEnum(s)
   const type = parameterType(s.type, s.enum)
   if (type === 'integer') return 'number'
   if (type === 'boolean' || type === 'number') return type
@@ -516,15 +516,16 @@ function applyArrayStyle(
   resolvedStyle: string | undefined,
   resolvedExplode: boolean | undefined,
   spec: OpenAPIV3_1.Document
-): void {
+): OpenAPIV3_1.SchemaObject | undefined {
   if (schema === undefined || isRef(schema)) return
   if (parameterType(schema.type) !== 'array') return
 
   const items = resolveSchemaRef((schema as OpenAPIV3_1.ArraySchemaObject).items, spec)
   param.itemsTsType = schemaToTsType(items)
-  if (items && !isRef(items)) {
+  const itemSchema = isRef(items) ? undefined : items
+  if (itemSchema) {
     param.itemConstraints = {}
-    applyScalarConstraints(param.itemConstraints, items)
+    applyScalarConstraints(param.itemConstraints, itemSchema)
     param.itemsEnum = param.itemConstraints.enum
     param.numericItemsEnum = param.itemConstraints.numericEnum
   }
@@ -534,7 +535,7 @@ function applyArrayStyle(
     // Delimited arrays retain their string[] service contract, including boolean literals.
     if (param.itemsTsType === 'boolean') param.itemsEnum ??= ['true', 'false']
     param.tsType = 'string[]'
-    return
+    return itemSchema
   }
 
   // explode:true (default) — repeated keys (e.g. ?ids=1&ids=2). Needs z.array() in schema.
@@ -543,6 +544,7 @@ function applyArrayStyle(
   // number/integer items -> number[], boolean -> boolean[], everything else -> string[]. This
   // element type round-trips cleanly on all three router targets (Fastify, Hono, Express).
   param.tsType = `${queryArrayItemTsType(param.itemsTsType)}[]`
+  return itemSchema
 }
 
 /** Copy scalar constraints (enum, numeric, string) from schema onto the param. */
@@ -556,7 +558,7 @@ function applyScalarConstraints(
     exclusiveMaximum?: number | boolean
   }
   param.integer = parameterType(s.type) === 'integer'
-  param.enum = stringEnum(s.enum, s.type)
+  param.enum = stringEnum(s)
   param.numericEnum = numericEnum(s.enum, s)
   applyFormatConstraint(param, s)
   if (typeof s.minimum === 'number') param.minimum = s.minimum
@@ -571,6 +573,7 @@ export function applyStringConstraints(
   param: Pick<QueryParam, 'minLength' | 'maxLength' | 'pattern'>,
   s: OpenAPIV3_1.SchemaObject
 ): void {
+  if (hasMixedEnum(s)) return
   if (typeof s.minLength === 'number') param.minLength = s.minLength
   if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
   if (typeof s.pattern === 'string') param.pattern = s.pattern
@@ -588,10 +591,8 @@ function booleanMembers(value: unknown): boolean {
 }
 
 /** HTTP parameters carry strings, not JSON null. Never feed non-strings to z.enum. */
-export function stringEnum(
-  value: unknown,
-  type?: OpenAPIV3_1.SchemaObject['type']
-): string[] | undefined {
+export function stringEnum(schema: OpenAPIV3_1.SchemaObject): string[] | undefined {
+  const { enum: value, type } = schema
   if (!Array.isArray(value)) return undefined
   const members = value.filter((v) => v !== null)
   if (!value.length) return undefined
@@ -600,10 +601,19 @@ export function stringEnum(
   if (declared === 'number' || declared === 'integer') return undefined
   if (declared === 'string') return members.filter((v) => typeof v === 'string')
   // Mixed primitive enums without a single declared type stay on the string wire.
-  return members
-    .filter((v) => matchesDeclaredType(type, v))
-    .filter((v) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v))
-    .map(String)
+  return members.filter((v) => validMixedMember(schema, v)).map(String)
+}
+
+// Constraints apply to the original JSON primitive, not its HTTP spelling.
+export function hasMixedEnum(schema: OpenAPIV3_1.SchemaObject): boolean {
+  return !!schema.enum?.length && parameterType(schema.type, schema.enum) === undefined
+}
+
+function validMixedMember(schema: OpenAPIV3_1.SchemaObject, value: unknown): boolean {
+  if (!matchesDeclaredType(schema.type, value)) return false
+  if (typeof value === 'number') return permitsNumber(schema, value)
+  if (typeof value === 'string') return validString(value, schema)
+  return typeof value === 'boolean'
 }
 
 function matchesDeclaredType(type: OpenAPIV3_1.SchemaObject['type'], value: unknown): boolean {
@@ -624,11 +634,12 @@ function pastExclusiveBound(
 }
 
 function permitsNumber(schema: OpenAPIV3_1.SchemaObject, n: number): boolean {
+  if (!Number.isFinite(n)) return false
   if (n < (schema.minimum ?? -Infinity)) return false
   if (n > (schema.maximum ?? Infinity)) return false
   if (pastExclusiveBound(n, schema.minimum, schema.exclusiveMinimum, true)) return false
   if (pastExclusiveBound(n, schema.maximum, schema.exclusiveMaximum, false)) return false
-  return ![schema.type].flat().includes('integer') || Number.isInteger(n)
+  return parameterType(schema.type) !== 'integer' || Number.isInteger(n)
 }
 
 export function numericEnum(
@@ -680,6 +691,8 @@ export const INTEGER_WIRE = /^[+-]?\d+(?:\.0+)?$/
 export const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
 function validNumber(n: number, c: Partial<QueryParam> = {}): boolean {
+  // Zod 4 .int() only accepts safe numbers. String-wire integers use BigInt instead.
+  if (c.integer && !Number.isSafeInteger(n)) return false
   return permitsNumber(
     {
       type: c.integer ? 'integer' : 'number',
@@ -723,7 +736,10 @@ function validFormat(value: string, format?: string): boolean {
   }
 }
 
-function validString(value: string, c: Partial<QueryParam> = {}): boolean {
+function validString(
+  value: string,
+  c: Pick<QueryParam, 'minLength' | 'maxLength' | 'format' | 'pattern'> = {}
+): boolean {
   if (value.length < (c.minLength ?? 0) || value.length > (c.maxLength ?? Infinity)) return false
   if (!validFormat(value, c.format)) return false
   if (!c.pattern) return true
@@ -740,22 +756,14 @@ function fitsScalarConstraints(value: unknown, c: Partial<QueryParam> = {}): boo
   return true
 }
 
-function scalarDefault(schema: OpenAPIV3_1.SchemaObject): unknown {
-  const value = schema.default
+function scalarDefault(schema: OpenAPIV3_1.SchemaObject, value: unknown): unknown {
   if (value === null || value === undefined) return undefined
-  const type = parameterType(schema.type, schema.enum)
-  if (
-    type === undefined &&
-    matchesDeclaredType(schema.type, value) &&
-    schema.enum?.includes(value) &&
-    (typeof value === 'boolean' || Number.isFinite(value))
-  )
-    return String(value)
-  return value
+  if (!hasMixedEnum(schema)) return value
+  return schema.enum?.includes(value) && validMixedMember(schema, value) ? String(value) : undefined
 }
 
 export function wireDefault(schema: OpenAPIV3_1.SchemaObject): string | undefined {
-  const value = scalarDefault(schema)
+  const value = scalarDefault(schema, schema.default)
   const type = schemaToTsType(schema)
   if (!fitsScalarTsType(type, value)) return undefined
   const constraints: Partial<QueryParam> = {}
@@ -822,8 +830,15 @@ function defaultFitsParam(param: QueryParam, value: unknown): boolean {
 }
 
 /** Copy a declared `default` onto the param when its emitted Zod schema can carry it. */
-function applyDefault(param: QueryParam, schema: OpenAPIV3_1.SchemaObject): void {
-  let value = scalarDefault(schema)
+function applyDefault(
+  param: QueryParam,
+  schema: OpenAPIV3_1.SchemaObject,
+  items?: OpenAPIV3_1.SchemaObject
+): void {
+  let value = scalarDefault(schema, schema.default)
+  if (items && hasMixedEnum(items) && Array.isArray(value)) {
+    value = value.map((v) => scalarDefault(items, v))
+  }
   // Delimited arrays have a string[] service contract, even for typed schemas.
   if (
     param.delimiterStyle &&
@@ -864,9 +879,9 @@ export function getQueryParams(
     }
 
     applyDeepObjectStyle(param, schema, resolvedStyle, spec)
-    applyArrayStyle(param, schema, resolvedStyle, resolvedExplode, spec)
+    const items = applyArrayStyle(param, schema, resolvedStyle, resolvedExplode, spec)
     applyScalarConstraints(param, schema)
-    if (schema && !isRef(schema)) applyDefault(param, schema)
+    if (schema && !isRef(schema)) applyDefault(param, schema, items)
 
     result.push(param)
   }

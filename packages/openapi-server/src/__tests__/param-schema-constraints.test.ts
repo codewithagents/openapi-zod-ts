@@ -1030,6 +1030,13 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
 
 describe('effective operation parameters', () => {
   const quotedFilter = `pet's-\\"kind`
+  const bounded: OpenAPIV3_1.SchemaObject = {
+    type: ['string', 'integer'],
+    enum: ['auto', 'x', 0, 1, 2, 3, 10],
+    minimum: 1,
+    exclusiveMaximum: 3,
+    minLength: 2,
+  }
   const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
   const spec = withSchemas(
     makeSpec({
@@ -1042,6 +1049,27 @@ describe('effective operation parameters', () => {
             required: true,
             schema: { type: 'integer', format: 'int64' },
           },
+          query('bounded', { ...bounded, default: 0 }),
+          query('collision', { ...bounded, enum: ['auto', '0', 0], minLength: 1, default: 0 }),
+          query('unsafe', { type: 'integer', default: 9007199254740992 }),
+          query('unsafeList', {
+            type: 'array',
+            items: { type: 'integer' },
+            default: [9007199254740992],
+          }),
+          {
+            ...query('overflow', { type: 'array', items: { type: 'number' }, default: ['1e999'] }),
+            explode: false,
+          },
+          ...[true, false].flatMap((explode) => {
+            const name = explode ? 'repeated' : 'delimited'
+            const array = { type: 'array', items: ref('Bounded') } as const
+            return [
+              { ...query(name, { ...array, default: ['auto', 2] }), explode },
+              { ...query(name + 'Invalid', { ...array, default: ['auto', 0] }), explode },
+              { ...query(name + 'Mismatch', { ...array, default: ['auto', '2'] }), explode },
+            ]
+          }),
           query('offsets', { type: 'array', items: ref('Start') }),
           query('choice', { type: ['string', 'number'], enum: ['auto', 1, true], default: true }),
           query('countChoice', {
@@ -1148,6 +1176,7 @@ describe('effective operation parameters', () => {
       },
     }),
     {
+      Bounded: bounded,
       'code.v2-id': { type: 'integer', enum: [0, 2] },
       Tier: {
         type: ['string', 'null'],
@@ -1286,7 +1315,9 @@ describe('effective operation parameters', () => {
     get: (path: string, header?: string, cookie?: string) => Promise<Response>,
     invalid: number
   ) {
-    expect(await (await get(url)).json()).toEqual({
+    expect.soft(await (await get(url)).json()).toEqual({
+      repeated: ['auto', '2'],
+      delimited: ['auto', '2'],
       labels: ['aa', 'bb'],
       plain: 42,
       start: '2025-02-28T12:00:00+01:00',
@@ -1301,6 +1332,9 @@ describe('effective operation parameters', () => {
       limit: 2,
       flags: [false],
     })
+    expect
+      .soft(await (await get(url + '&bounded=1&repeated=1&repeated=auto&delimited=1,auto')).json())
+      .toMatchObject({ bounded: '1', repeated: ['1', 'auto'], delimited: ['1', 'auto'] })
     const time = '2025-02-28T12:00:00+01:00'
     const offset = encodeURIComponent(time)
     expect(
@@ -1337,6 +1371,14 @@ describe('effective operation parameters', () => {
       url.replace('/true/', '/yes/'),
       url.replace(serial, '1.5'),
       url + '&serials=9007199254740993',
+      url + '&bounded=0',
+      url + '&bounded=10',
+      url + '&bounded=x',
+      url + '&unsafe=' + serial,
+      url + '&unsafeList=' + serial,
+      url + '&overflow=1e999',
+      url + '&repeated=auto&repeated=0',
+      url + '&delimited=auto,3',
       url + '&choice=true',
       url + '&countChoice=1.5',
       url + '&offsets=2025-02-30T12:00:00%2B01:00',

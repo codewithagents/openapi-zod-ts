@@ -8,6 +8,7 @@ import {
   wireDefault,
   numericEnum,
   stringEnum,
+  hasMixedEnum,
   type BodyInfo,
 } from './shared.js'
 
@@ -68,13 +69,13 @@ export interface OperationBase {
 }
 
 function applyWireConstraints(param: HeaderParam, s: OpenAPIV3_1.SchemaObject): void {
-  param.enum = stringEnum(s.enum, s.type)
+  param.enum = stringEnum(s)
   param.numericEnum = numericEnum(s.enum, s)
   const type = parameterType(s.type, s.enum)
   if (type === 'integer' || type === 'number') param.numericSchema = s
   if (type === 'boolean') param.enum ??= ['true', 'false']
   if (!param.required) param.default = wireDefault(s)
-  param.format = s.format
+  if (!hasMixedEnum(s)) param.format = s.format
   applyStringConstraints(param, s)
 }
 

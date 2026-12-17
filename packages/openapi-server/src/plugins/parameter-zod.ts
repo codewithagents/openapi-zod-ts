@@ -4,6 +4,7 @@ import {
   exclusiveBound,
   numericEnum,
   stringEnum,
+  hasMixedEnum,
   NUMERIC_LITERAL,
   INTEGER_WIRE,
   type QueryParam,
@@ -134,12 +135,13 @@ function stringParamExpr(p: Omit<HeaderParam, 'required' | 'rawName' | 'default'
 
 export function pathSchemaExpr(s: OpenAPIV3_1.SchemaObject): string {
   const type = parameterType(s.type, s.enum)
-  const values = stringEnum(s.enum, s.type)
+  const values = stringEnum(s)
   if (type === 'boolean') return stringParamExpr({ enum: values ?? ['true', 'false'] })
   if (type === 'integer') return integerWireExpr(numericEnum(s.enum, s), s)
   if (type === 'number') {
     return numericWireExpr(numericEnum(s.enum, s), numberConstraintSuffix(s) + '.finite()')
   }
+  if (hasMixedEnum(s)) return stringParamExpr({ enum: values })
   if (type !== 'string' && !values) return 'z.string()'
   return stringParamExpr({ ...s, enum: values })
 }
