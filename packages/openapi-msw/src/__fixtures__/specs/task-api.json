@@ -115,7 +115,18 @@
           }
         ],
         "responses": {
-          "204": { "description": "Deleted" }
+          "204": { "description": "Deleted" },
+          "default": {
+            "description": "Deletion failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "deleteError": { "type": "string" } }
+                }
+              }
+            }
+          }
         }
       }
     }
