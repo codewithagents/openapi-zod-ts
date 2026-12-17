@@ -292,7 +292,7 @@ describe('integer query param generates z.coerce.number() validation', () => {
   it('Hono: generates _qv with z.coerce.number().optional() for optional integer', () => {
     const { content } = generateRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().optional()')
+    expect(content).toContain('limit: z.coerce.number().int().optional()')
     expect(content).toContain('page: z.coerce.number()')
   })
 
@@ -304,7 +304,7 @@ describe('integer query param generates z.coerce.number() validation', () => {
   it('Express: generates _qv with z.coerce.number() for integer params', () => {
     const { content } = generateExpressRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().optional()')
+    expect(content).toContain('limit: z.coerce.number().int().optional()')
     expect(content).toContain('page: z.coerce.number()')
   })
 
@@ -312,7 +312,7 @@ describe('integer query param generates z.coerce.number() validation', () => {
     const { content } = generateFastifyRouter(intQuerySpec)
     expect(content).not.toContain('_qv')
     expect(content).toContain('querystring: z.object({')
-    expect(content).toContain('limit: z.coerce.number().optional()')
+    expect(content).toContain('limit: z.coerce.number().int().optional()')
     expect(content).toContain('page: z.coerce.number()')
   })
 })
@@ -957,7 +957,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
       expect(content).toContain('z.string()')
     } else {
       expect(content).toContain('_pv')
-      expect(content).toContain('z.coerce.number().min(10).max(20)')
+      expect(content).toContain('z.number().min(10).max(20).int()')
     }
     expect(content).toContain("import { z } from 'zod'")
   })
@@ -969,7 +969,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
     expect(content).toContain("error: 'Invalid path parameters'")
   })
 
-  it('integer path param without min/max does NOT generate _pv', () => {
+  it('integer path param without min/max still checks integer syntax', () => {
     const noConstraintSpec = makeSpec({
       '/items/{id}': {
         get: {
@@ -980,8 +980,8 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
       },
     })
     const { content } = generateRouter(noConstraintSpec)
-    expect(content).not.toContain('_pv')
-    expect(content).not.toContain('z.coerce.number()')
+    expect(content).toContain('_pv')
+    expect(content).toContain('z.number().int()')
   })
 })
 

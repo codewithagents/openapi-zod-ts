@@ -1,10 +1,17 @@
 // Shared operation IR helpers consumed by the framework router emitters (router.ts, fastify-type-provider.ts). Framework-divergent logic stays in each emitter.
 import type { OpenAPIV3_1 } from 'openapi-types'
-import { type SupportedMethod, isRef, resolveParam, type BodyInfo } from './shared.js'
+import {
+  type SupportedMethod,
+  isRef,
+  parameterType,
+  wireDefault,
+  numericEnum,
+  stringEnum,
+  type BodyInfo,
+} from './shared.js'
 
 type OperationObject = OpenAPIV3_1.OperationObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
-type ParameterObject = OpenAPIV3_1.ParameterObject
 type ResponseObject = OpenAPIV3_1.ResponseObject
 
 /** Represents a header parameter to validate. */
@@ -15,6 +22,10 @@ export interface HeaderParam {
   required: boolean
   /** Allowed values from the schema enum constraint. */
   enum?: string[]
+  numericEnum?: number[]
+  default?: string
+  numericSchema?: OpenAPIV3_1.SchemaObject
+  format?: string
   /** Minimum string length from schema.minLength. */
   minLength?: number
   /** Maximum string length from schema.maxLength. */
@@ -23,21 +34,8 @@ export interface HeaderParam {
   pattern?: string
 }
 
-/** Represents a cookie parameter to validate (in: cookie). */
-export interface CookieParam {
-  /** Cookie name as defined in the spec. Cookie names are case-sensitive. */
-  rawName: string
-  /** Whether the cookie is required. */
-  required: boolean
-  /** Allowed values from the schema enum constraint. */
-  enum?: string[]
-  /** Minimum string length from schema.minLength. */
-  minLength?: number
-  /** Maximum string length from schema.maxLength. */
-  maxLength?: number
-  /** Regex pattern from schema.pattern. */
-  pattern?: string
-}
+/** Cookie names retain their original case. */
+export type CookieParam = HeaderParam
 
 export interface ResponseStatus {
   status: number
@@ -68,67 +66,32 @@ export interface OperationBase {
   responseStatus: ResponseStatus
 }
 
-/**
- * Collect header parameters from an operation, including schema constraints.
- */
-// fallow-ignore-next-line complexity
-export function getHeaderParams(
-  operation: OperationObject,
-  spec: OpenAPIV3_1.Document
-): HeaderParam[] {
-  const parameters = operation.parameters as (ParameterObject | ReferenceObject)[] | undefined
-  if (parameters === undefined) return []
-
-  const result: HeaderParam[] = []
-  for (const p of parameters) {
-    const resolved = resolveParam(p, spec)
-    if (resolved === undefined || resolved.in !== 'header') continue
-    const param: HeaderParam = {
-      rawName: resolved.name,
-      required: resolved.required === true,
-    }
-    const schema = resolved.schema as OpenAPIV3_1.SchemaObject | undefined
-    if (schema !== undefined && !isRef(schema)) {
-      const s = schema as OpenAPIV3_1.SchemaObject
-      if (Array.isArray(s.enum)) param.enum = s.enum as string[]
-      if (typeof s.minLength === 'number') param.minLength = s.minLength
-      if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
-      if (typeof s.pattern === 'string') param.pattern = s.pattern
-    }
-    result.push(param)
-  }
-  return result
+function applyWireConstraints(param: HeaderParam, s: OpenAPIV3_1.SchemaObject): void {
+  param.enum = stringEnum(s.enum, s.type)
+  param.numericEnum = numericEnum(s.enum, s)
+  const type = parameterType(s.type, s.enum)
+  if (type === 'integer' || type === 'number') param.numericSchema = s
+  if (type === 'boolean') param.enum ??= ['true', 'false']
+  if (!param.required) param.default = wireDefault(s)
+  param.format = s.format
+  if (typeof s.minLength === 'number') param.minLength = s.minLength
+  if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
+  if (typeof s.pattern === 'string') param.pattern = s.pattern
 }
 
-/**
- * Collect cookie parameters (in: cookie) from an operation, including schema constraints.
- * Cookie names are case-sensitive and are used as-is for both the Zod field key and value lookup.
- */
-// fallow-ignore-next-line complexity
-export function getCookieParams(
+/** Headers and cookies share string wire constraints, but not name casing. */
+export function getWireParams(
   operation: OperationObject,
-  spec: OpenAPIV3_1.Document
-): CookieParam[] {
-  const parameters = operation.parameters as (ParameterObject | ReferenceObject)[] | undefined
-  if (parameters === undefined) return []
-
-  const result: CookieParam[] = []
-  for (const p of parameters) {
-    const resolved = resolveParam(p, spec)
-    if (resolved === undefined || resolved.in !== 'cookie') continue
-    const param: CookieParam = {
-      rawName: resolved.name,
-      required: resolved.required === true,
-    }
-    const schema = resolved.schema as OpenAPIV3_1.SchemaObject | undefined
-    if (schema !== undefined && !isRef(schema)) {
-      const s = schema as OpenAPIV3_1.SchemaObject
-      if (Array.isArray(s.enum)) param.enum = s.enum as string[]
-      if (typeof s.minLength === 'number') param.minLength = s.minLength
-      if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
-      if (typeof s.pattern === 'string') param.pattern = s.pattern
-    }
+  location: 'cookie' | 'header'
+): HeaderParam[] {
+  const result: HeaderParam[] = []
+  for (const p of operation.parameters ?? []) {
+    if (isRef(p) || p.in !== location) continue
+    const param: HeaderParam = { rawName: p.name, required: p.required === true }
+    const s = p.schema as OpenAPIV3_1.SchemaObject | undefined
     result.push(param)
+    if (!s || isRef(s)) continue
+    applyWireConstraints(param, s)
   }
   return result
 }

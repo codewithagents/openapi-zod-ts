@@ -16,6 +16,7 @@ import {
   getBodyInfo,
   warnOnNonObjectPathItems,
   objectPathItemEntries,
+  effectiveOperation,
 } from './shared.js'
 
 type OperationObject = OpenAPIV3_1.OperationObject
@@ -169,7 +170,7 @@ function collectOperations(
 
   for (const [path, pathItem] of objectPathItemEntries(spec)) {
     for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
+      const operation = effectiveOperation(pathItem, method, spec)
       if (operation === undefined) continue
 
       const methodName = deriveMethodName(operation.operationId, method, path)
@@ -252,9 +253,9 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
 
   // Query params as optional object
   if (op.queryParams.length > 0) {
-    const allOptional = op.queryParams.every((q) => !q.required)
+    const allOptional = op.queryParams.every((q) => !q.required && q.default === undefined)
     const fields = op.queryParams
-      .map((q) => `${q.name}${q.required ? '' : '?'}: ${q.tsType}`)
+      .map((q) => `${q.name}${q.required || q.default !== undefined ? '' : '?'}: ${q.tsType}`)
       .join('; ')
     const paramsToken = allOptional ? 'params?' : 'params'
     args.push(`${paramsToken}: { ${fields} }`)

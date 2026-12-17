@@ -8,15 +8,6 @@
  * instead, because a request cannot tell the outputs apart: a default the emitted schema cannot
  * carry still answers at runtime but does not compile, and the service interface is a type.
  *
- * Every guard in resolveParam, resolveSchemaRef, the readers that apply a $ref'd schema to a query
- * param (applyResolvedConstraints and what it calls), queryParamItemExpr, queryParamZodExpr,
- * pathParamSchemaExpr and buildParamsSchemaExpr was deleted in turn, and every deletion turns a
- * test here red except four equivalent mutants: the early return for an inline schema in
- * resolveSchemaRef (the loop then returns the schema anyway), the `isArray` check in
- * applyEnumConstraint (only a plain array param reads `itemsEnum`), the length check in
- * queryParamItemExpr (`itemsEnum` is never an empty list) and the numeric branch of
- * pathParamSchemaExpr (a non-string type returns z.string() anyway).
- *
  * Cycle tests run against a lookup budget, so a resolver without a visited set fails at once
  * instead of looping.
  */
@@ -326,7 +317,7 @@ describe('resolveParam', () => {
   it('returns undefined for a $ref the document cannot answer', () => {
     const missing = { $ref: '#/components/parameters/Missing' }
     expect(resolve(missing)).toBeUndefined()
-    expect(resolve({ $ref: '#/components/parameters/PetIdAlias' })).toBeUndefined()
+    expect(resolve({ $ref: '#/components/parameters/PetIdAlias' })).toBe(petIdParam)
     expect(resolve(missing, makeSpec({}))).toBeUndefined()
     const noComponents: OpenAPIV3_1.Document = { openapi: '3.1.0', info: spec.info, paths: {} }
     expect(resolve(missing, noComponents)).toBeUndefined()
@@ -476,7 +467,7 @@ describe('Fastify router: path param schemas', () => {
       'does not carry a format of a schema that is $label, not a string',
       async ({ schema }) => {
         const spec = getPetSpec(ref('Untyped'), { Untyped: schema })
-        expect((await call(spec, 'GET', '/pets/rex')).status).toBe(200)
+        expect((await call(spec, 'GET', '/pets/42')).status).toBe(200)
       }
     )
 
@@ -653,8 +644,16 @@ describe('Fastify router: query param constraints', () => {
 
   describe('keywords next to a $ref', () => {
     it.each([
-      { openapi: '3.0.3', body: { query: {} }, optional: 'status?: string' },
-      { openapi: '3.1.0', body: { query: { status: 'sold' } }, optional: 'status: string' },
+      {
+        openapi: '3.0.3',
+        body: { query: {} },
+        optional: 'status?: "available" | "pending" | "sold"',
+      },
+      {
+        openapi: '3.1.0',
+        body: { query: { status: 'sold' } },
+        optional: 'status: "available" | "pending" | "sold"',
+      },
     ])(
       'a sibling default is carried only from OpenAPI 3.1: $openapi',
       async ({ openapi, body, optional }) => {
@@ -710,7 +709,7 @@ describe('Fastify router: query param constraints', () => {
       expect((await call(added, 'GET', '/pets?petName=rex')).status).toBe(400)
       const replaced = listPetsSpec([query('petId', { ...ref('PetId'), format: 'email' })])
       expect(generateFastifyRouter(replaced).content).not.toContain('z.uuid()')
-      expect((await call(replaced, 'GET', '/pets?petId=rex')).status).toBe(200)
+      expect((await call(replaced, 'GET', '/pets?petId=rex')).status).toBe(400)
     })
   })
 
@@ -847,12 +846,12 @@ describe('Fastify router: constraints the emitted schema cannot carry are left o
     expect((await call(spec, 'GET', '/pets?rank=2')).status).toBe(200)
   })
 
-  it('does not copy an enum with a member that is not a string, whatever the other members are', async () => {
+  it('keeps only members compatible with a declared string type', async () => {
     const mixed = withSchemas(listPetsSpec([query('mix', ref('Mixed'))]), {
       Mixed: { type: 'string', enum: ['a', 1] },
     })
-    expect(generateFastifyRouter(mixed).content).not.toContain('z.enum')
-    expect((await call(mixed, 'GET', '/pets?mix=anything')).status).toBe(200)
+    expect(generateFastifyRouter(mixed).content).toContain('z.enum(["a"])')
+    expect((await call(mixed, 'GET', '/pets?mix=anything')).status).toBe(400)
   })
 
   it('does not copy a list default that has a member that is not a string, on a delimited param', () => {
@@ -868,10 +867,11 @@ describe('Fastify router: constraints the emitted schema cannot carry are left o
   })
 
   it('does not copy a default the param schema cannot carry', () => {
-    // pageSize is a $ref to an integer schema (emitted as a string), ranks is an array of
-    // $ref'd integers (strings), sizes is delimited (always an array of strings), order and
-    // kinds default to a value their own enum does not list.
-    expect(generateFastifyRouter(spec).content).not.toContain('.default(')
+    const { content } = generateFastifyRouter(spec)
+    expect(content).toContain('.default(10)')
+    expect(content).toContain('.default([1,2])')
+    expect(content).toContain('.default(["10"])')
+    expect(content.match(/\.default\(/g)).toHaveLength(3)
   })
 
   it('typechecks the generated router against the generated service', () => {
@@ -949,7 +949,7 @@ describe('Fastify router: non-finite numeric defaults', () => {
     expect(content).not.toContain('default(null)')
     expect(content).not.toContain('default([null')
     expect(content.match(/\.default\(/g)).toHaveLength(1)
-    expect(content).toContain('limit: z.coerce.number().default(20)')
+    expect(content).toContain('limit: z.coerce.number().int().default(20)')
     expect(await call(spec, 'GET', '/pets')).toEqual({
       status: 200,
       body: { query: { limit: 20 } },
@@ -1011,5 +1011,371 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
       }),
       `${label} $ref enum query param`
     )
+  })
+})
+
+describe('effective operation parameters', () => {
+  const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
+  const spec = withSchemas(
+    makeSpec({
+      '/pets/{id}/{rank}/{level}/{active}': {
+        parameters: [
+          paramRef('pet-id'),
+          paramRef('missingSchema'),
+          paramRef('list'),
+          { in: 'path', name: 'active', required: true, schema: ref('Flag') },
+          query('mail', { type: 'string', format: 'email', default: 'a@b.c' }),
+          query('bits', ref('FlagList')),
+          query('start', ref('Start')),
+          query('end', ref('End')),
+          query('window', ref('Level')),
+          query('owner', { ...ref('PetId'), default: 'bad' }),
+          {
+            ...query('badScores', { type: 'array', items: ref('Score'), default: ['invalid'] }),
+            explode: false,
+          },
+          { in: 'header', name: 'X-Score', schema: ref('Score') },
+          { in: 'cookie', name: 'score', schema: ref('Score') },
+          { in: 'path', name: 'rank', required: true, schema: ref('NullableRank') },
+          { in: 'path', name: 'level', required: true, schema: ref('Level') },
+          { ...query('plain', { type: 'integer' }), required: true },
+          query('mode', { enum: ['auto', 1, null], default: 1 }),
+          query("user's-flags", ref('FlagList')),
+          query('enabled', ref('Enabled')),
+          query('names', ref('Labels')),
+          { ...query('counts', { type: 'array', items: { type: 'integer' } }), explode: false },
+          query('scores', { type: 'array', items: ref('Score') }),
+          query('uuids', { type: 'array', items: ref('PetId') }),
+          query('multi', { type: ['string', 'number', 'null'], enum: [1, 2, null] }),
+          {
+            ...query('ranks', {
+              type: 'array',
+              items: { type: 'integer', enum: [4, 5] },
+              default: ['3'],
+            }),
+            explode: false,
+          },
+          query('levels', { type: 'array', items: ref('Level') }),
+          query('absent', { type: 'string', enum: [null] }),
+          {
+            ...query('filter', {
+              type: ['object', 'null'],
+              properties: { color: { type: 'string', enum: ['blue', 'red'] } },
+            }),
+            style: 'deepObject',
+          },
+          query('limit', { type: 'string', enum: ['old'] }),
+          query('flag[]', { type: 'boolean' }),
+          query('flags[]', ref('Flags')),
+          { ...query('toggles[]', ref('Flags')), explode: false },
+          { ...query('labels', ref('Labels')), style: 'pipeDelimited' },
+          query('tier', ref('Tier')),
+          { in: 'header', name: 'X-Tier', required: true, schema: ref('Tier') },
+          { in: 'cookie', name: 'tier', required: true, schema: ref('Tier') },
+        ],
+        get: {
+          operationId: 'getPet',
+          parameters: [
+            paramRef('page_size'),
+            paramRef('broken'),
+            {
+              ...query('filter', {
+                type: 'object',
+                properties: { color: { type: 'string', pattern: '[' } },
+              }),
+              style: 'deepObject',
+            },
+            query('names[]', ref('Labels')),
+            { name: 'plain', in: 'query' },
+            query('tier', { type: 'string', enum: 'bad' } as unknown as OpenAPIV3_1.SchemaObject),
+            query('flags[]', { type: 'array', properties: {}, items: ref('Missing') }),
+            query('tier', ref('Missing')),
+            query('tier', ref('CycleA')),
+            query('tier', {
+              type: 'integer',
+              exclusiveMinimum: 'bad',
+            } as unknown as OpenAPIV3_1.SchemaObject),
+            query('tier', { type: 'string', pattern: '[' }),
+            query('tier', {
+              type: 'string',
+              minLength: 'bad',
+            } as unknown as OpenAPIV3_1.SchemaObject),
+          ],
+          responses: JSON_OK,
+        },
+      },
+    }),
+    {
+      Tier: {
+        type: ['string', 'null'],
+        enum: ['ok', 'x', 'no', '1x', 1, null],
+        default: 'x',
+        minLength: 2,
+        maxLength: 3,
+        pattern: '^o',
+      },
+      Limit: { type: ['integer', 'null'], enum: [0, 1, 2, 'other', null], default: 2 },
+      Flags: { type: 'array', items: ref('Flag'), default: [false] },
+      Enabled: { type: ['boolean', 'null'], enum: [true, null], default: false },
+      Flag: { type: 'boolean' },
+      FlagList: { type: ['array', 'null'], items: ref('Flag') },
+      Level: {
+        type: 'integer',
+        minimum: 3,
+        exclusiveMinimum: true,
+        maximum: 5,
+        exclusiveMaximum: true,
+        default: 3,
+      } as unknown as OpenAPIV3_1.SchemaObject,
+      Start: { type: 'string', format: 'date-time', default: '2025-02-28T12:00:00Z' },
+      End: { type: 'string', format: 'date-time', default: '2025-02-30T12:00:00Z' },
+      Score: { type: 'integer', minimum: 1, default: 2 },
+      NullableRank: { type: ['integer', 'null'], enum: [1, 2, null], maximum: 1 },
+      Labels: { type: 'array', items: ref('Label') },
+      Label: { type: 'string', enum: ['a', 'aa', 'bb', 'cc'], minLength: 2, pattern: '^[ab]' },
+    }
+  )
+  spec.components!.parameters = {
+    'pet-id': { in: 'path', name: 'id', required: true, schema: ref('PetId') },
+    PetId: query('wrong', { type: 'string' }),
+    page_size: query('limit', ref('Limit')),
+    list: query('list', { type: 'array' } as OpenAPIV3_1.SchemaObject),
+    missingSchema: { in: 'query', name: 'missing', required: true, schema: ref('Missing') },
+    broken: { name: 'tier', in: 'query' },
+  }
+  it('only reads exact own parameter targets, skipping malformed entries and cycles', () => {
+    const bad = query('tier', { type: 'string' })
+    const params = Object.assign(
+      Object.create({ Inherited: query('bad', { type: 'string' }) }),
+      spec.components!.parameters,
+      {
+        Null: null,
+        Empty: {},
+        BadStyle: { ...bad, style: 'bogus' },
+        BadPath: { name: 'id', in: 'path', required: false, schema: { type: 'string' } },
+        BadRequired: { ...bad, required: 'true' },
+        BadType: { ...bad, schema: { type: 42 } },
+        BadRef: { ...bad, schema: { $ref: null } },
+        Wrong: { in: 'query', name: 2 },
+        Loop: paramRef('Loop'),
+      }
+    )
+    const malformed = { ...spec, components: { parameters: params } }
+    expect(resolveParam(paramRef('pet-id'), malformed)?.name).toBe('id')
+    for (const entry of [
+      ...Object.keys(params)
+        .filter((k) => !Object.hasOwn(spec.components!.parameters!, k))
+        .map(paramRef),
+      ...['broken', 'Inherited', 'toString', 'petId'].map(paramRef),
+      { $ref: '#/components/schemas/PetId' },
+      { $ref: 'ext.yaml#/components/parameters/PetId' },
+      { $ref: null },
+      { in: 'header' },
+      { in: 'cookie', name: '' },
+    ]) {
+      expect(resolveParam(entry as ParameterObject, malformed)).toBeUndefined()
+    }
+  })
+  it('respects exclusive enum bounds from 3.0', async () => {
+    const spec = {
+      ...listPetsSpec([
+        query('size', {
+          type: 'integer',
+          enum: [1, 2],
+          minimum: 1,
+          exclusiveMinimum: true,
+        } as unknown as OpenAPIV3_1.SchemaObject),
+      ]),
+      openapi: '3.0.3',
+    }
+    expect((await call(spec, 'GET', '/pets?size=1')).status).toBe(400)
+    expect((await call(spec, 'GET', '/pets?size=2')).status).toBe(200)
+  })
+  it('does not emit malformed item constraints or abort other operations', () => {
+    const malformed = listPetsSpec([
+      query('tags', {
+        type: 'array',
+        items: { type: 'string', minLength: 'bad', pattern: '[' },
+      } as unknown as OpenAPIV3_1.SchemaObject),
+    ])
+    for (const generate of [generateRouter, generateExpressRouter, generateFastifyRouter]) {
+      expect(generate(malformed).content).toContain('z.array(z.string())')
+    }
+  })
+  it.each([
+    ['Hono', generateRouter],
+    ['Express', generateExpressRouter],
+    ['Fastify', generateFastifyRouter],
+  ] as const)('%s compiles inherited parameters with operation overrides', (name, generate) => {
+    const service =
+      name === 'Fastify'
+        ? generateFastifyTypedService(spec, SERVICE_OPTIONS)
+        : generateService(spec)
+    expect(service.content).not.toMatch(/tier\?: [^;}]*"1"/)
+    expect(service.content).toContain('mode: "auto" | "1"')
+    expect(generate(spec).content.match(/\.default\("2"\)/g)).toHaveLength(2)
+    expect(service.content).toContain('limit: number')
+    expect(service.content).toContain('flags: boolean[]')
+    assertNoTsDiagnostics(
+      compileGeneratedFiles({
+        'service.ts': service.content,
+        'router.ts': generate(spec).content,
+        '_shared/errors.ts': emitSharedErrorsFile().content,
+      }),
+      name
+    )
+  })
+  const url = `/pets/${PET_ID}/1/4/true?labels=aa%7Cbb&tier=ok&plain=42&list=b`
+  const service = {
+    getPet: async (_id: string, _rank: string, _level: string, _active: string, query: unknown) =>
+      query,
+  }
+  async function check(
+    get: (path: string, header?: string, cookie?: string) => Promise<Response>,
+    invalid: number
+  ) {
+    expect(await (await get(url)).json()).toEqual({
+      labels: ['aa', 'bb'],
+      plain: 42,
+      start: '2025-02-28T12:00:00Z',
+      list: ['b'],
+      mode: '1',
+      toggles: ['false'],
+      tier: 'ok',
+      filter: {},
+      limit: 2,
+      flags: [false],
+    })
+    expect(await (await get(url + '&flags=true')).json()).toMatchObject({ flags: [false] })
+    expect(await (await get(url + '&names[]=aa&names=bb')).json()).toMatchObject({
+      names: ['bb'],
+      names_2: ['aa'],
+    })
+    expect((await get(url.replace('&tier=ok', ''))).status).toBe(200)
+    expect((await get(url + '&filter[color]=red&window=4')).status).toBe(200)
+    const flags = await get(
+      url + '&flag[]=true&flags[]=true&flags[]=false&limit=1&toggles[]=false,true'
+    )
+    expect
+      .soft(await flags.json())
+      .toMatchObject({ flag: true, toggles: ['false', 'true'], flags: [true, false], limit: 1 })
+    for (const path of [
+      url.replace(PET_ID, 'bad'),
+      url.replace('/1/', '/3/'),
+      url.replace('/1/', '/2/'),
+      url.replace('/4/', '/6/'),
+      url.replace('true?', 'yes?'),
+      url + '&levels=6',
+      url + '&levels=3',
+      url + '&window=5',
+      url.replace('/4/', '/0x4/'),
+      url.replace('/4/', '/%20/'),
+      url + '&end=2025-02-30T12:00:00Z',
+      url + '&absent=anything',
+      url + '&filter[color]=green',
+      url.replace('aa%', 'a%'),
+      url + '&names=a',
+      url + '&names=cc',
+      url + '&flags[]=true&flags[]=yes',
+      url + '&toggles[]=true,no',
+      url + '&toggles[]=true&toggles[]=bad',
+      url + '&limit=',
+      url + '&limit=%20',
+      url + '&limit=3',
+      url + '&scores=-1',
+      url + '&scores=1.5',
+      url + '&counts=1,bogus',
+      url + '&uuids=bad',
+      url.replace('&plain=42', ''),
+      url + '&multi=other',
+      url + '&enabled=false',
+      url + '&mode=other',
+      url.replace('tier=ok', 'tier=no'),
+      url.replace('tier=ok', 'tier=oh'),
+    ]) {
+      expect.soft((await get(path)).status, path).toBe(invalid)
+    }
+    expect((await get(url, 'bad')).status).toBe(invalid)
+    expect((await get(url, 'ok', 'bad')).status).toBe(422)
+  }
+  it('validates inherited Hono inputs', async () => {
+    const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => import('hono').Hono }>({
+      'router.ts': generateRouter(spec).content,
+    })
+    const app = mod.createRouter(service)
+    await check(
+      async (path, header = 'ok', cookie = 'ok') =>
+        app.request(path, { headers: { 'X-Tier': header, cookie: `tier=${cookie}` } }),
+      422
+    )
+  })
+  it.each(['simple', 'extended'])(
+    'validates inherited Express inputs with %s parsing',
+    async (parser) => {
+      const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => express.Router }>({
+        'router.ts': generateExpressRouter(spec).content,
+      })
+      const app = express().set('query parser', parser)
+      app.use((req, _res, next) => {
+        req.cookies = { tier: req.headers.cookie?.slice(5) }
+        next()
+      })
+      app.use(mod.createRouter(service))
+      const server = app.listen(0, '127.0.0.1')
+      try {
+        await new Promise<void>((r) => server.once('listening', r))
+        const { port } = server.address() as AddressInfo
+        const get = (path: string, header = 'ok', cookie = 'ok') =>
+          fetch(`http://127.0.0.1:${port}${path}`, {
+            headers: { 'X-Tier': header, cookie: 'tier=' + cookie },
+          })
+        expect(await (await get(url + '&scores[]=1&scores[]=2')).json()).toMatchObject({
+          scores: [1, 2],
+        })
+        if (parser === 'extended')
+          expect(await (await get(url + '&scores[1]=2&scores[0]=1')).json()).toMatchObject({
+            scores: [1, 2],
+          })
+        expect((await get(url + '&enabled=true&enabled=invalid')).status).toBe(422)
+        expect((await get(url + '&bits=true&bits=false&bits[]=invalid')).status).toBe(422)
+        await check(get, 422)
+      } finally {
+        await new Promise<void>((r) => server.close(() => r()))
+      }
+    }
+  )
+  it('validates inherited Fastify inputs', async () => {
+    const mod = await loadGeneratedModule<RouterModule>({
+      'router.ts': generateFastifyRouter(spec).content,
+    })
+    const app = Fastify()
+    app.addHook('onRequest', async (req) => {
+      Object.assign(req, { cookies: { tier: req.headers.cookie?.slice(5) } })
+    })
+    try {
+      await app.register(
+        mod.createRouter({
+          getPet: async (input: {
+            query: unknown
+            headers: Record<string, string>
+            cookies: Record<string, string>
+          }) => {
+            expect(input.headers['x-score']).toBe('2')
+            expect(input.cookies.score).toBe('2')
+            return input.query
+          },
+        })
+      )
+      await check(async (path, header = 'ok', cookie = 'ok') => {
+        const res = await app.inject({
+          method: 'GET',
+          url: path,
+          headers: { 'X-Tier': header, cookie: `tier=${cookie}` },
+        })
+        return new Response(res.body, { status: res.statusCode })
+      }, 400)
+    } finally {
+      await app.close()
+    }
   })
 })

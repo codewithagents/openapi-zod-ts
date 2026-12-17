@@ -80,7 +80,7 @@ describe('generateFastifyRouter: array query params (#348)', () => {
       },
     })
     const { content } = generateFastifyRouter(spec)
-    expect(content).toContain('z.array(z.coerce.number()).optional()')
+    expect(content).toContain('z.array(z.coerce.number().int()).optional()')
   })
 
   it('number array emits z.array(z.coerce.number()) for item coercion', () => {
@@ -288,6 +288,6 @@ describe('generateFastifyRouter: array query params (#348)', () => {
     })
     const { content } = generateFastifyRouter(spec)
     expect(content).toContain('ids: z.array(z.string()).optional()')
-    expect(content).toContain('page: z.coerce.number().optional()')
+    expect(content).toContain('page: z.coerce.number().int().optional()')
   })
 })
