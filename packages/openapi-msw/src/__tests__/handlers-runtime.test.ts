@@ -52,6 +52,7 @@ describe('generated handlers under msw/node setupServer', () => {
 
     const removed = await fetch('http://localhost/api/v1/tasks/abc', { method: 'DELETE' })
     expect(removed.status).toBe(204)
+    expect(await removed.text()).toBe('')
   })
 
   it('base_url: matches requests to the configured origin', async () => {

@@ -91,11 +91,13 @@ function findPreferredResponse(responses: OpenAPIV3_1.ResponsesObject): Response
   return null
 }
 
+// Neither default nor response ranges like 2XX provide a concrete HTTP status.
+const CONCRETE_2XX = /^2\d{2}$/
+
 /** Scan all responses for any 2xx with a JSON body. */
 function findAny2xxResponse(responses: OpenAPIV3_1.ResponsesObject): ResponseBody | null {
   for (const [code, resp] of Object.entries(responses)) {
-    const num = Number(code)
-    if (num < 200 || num >= 300) continue
+    if (!CONCRETE_2XX.test(code)) continue
     const result = extractResponseSchema(resp, code)
     if (result !== null) return result
   }
@@ -109,8 +111,7 @@ function find2xxResponse(responses: OpenAPIV3_1.ResponsesObject): ResponseBody |
 /** Find the status code of the first 2xx response, with or without a body. */
 function noBodyStatus(responses: OpenAPIV3_1.ResponsesObject): number {
   for (const code of Object.keys(responses)) {
-    const num = Number(code)
-    if (num >= 200 && num < 300) return num
+    if (CONCRETE_2XX.test(code)) return Number(code)
   }
   return 204
 }
@@ -118,8 +119,7 @@ function noBodyStatus(responses: OpenAPIV3_1.ResponsesObject): number {
 /** True when no 2xx response has a JSON body but at least one has non-JSON content. */
 function is2xxNonJsonBody(responses: OpenAPIV3_1.ResponsesObject): boolean {
   for (const [code, resp] of Object.entries(responses)) {
-    const num = Number(code)
-    if (num < 200 || num >= 300) continue
+    if (!CONCRETE_2XX.test(code)) continue
     if (hasNonJsonBody(resp)) return true
   }
   return false
