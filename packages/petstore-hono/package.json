@@ -16,7 +16,7 @@
     "@codewithagents/openapi-server": "workspace:*",
     "@hono/node-server": "^2.1.8",
     "@tanstack/react-query": "catalog:",
-    "hono": "^4.13.19",
+    "hono": "^5.0.3",
     "openapi-zod-ts": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
