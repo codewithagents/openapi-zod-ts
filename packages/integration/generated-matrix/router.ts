@@ -119,7 +119,7 @@ export function createRouter(
         throw err
       })
     }
-    const _asHookArray = <T>(v: T | T[] | undefined): T[] =>
+    const _asHookArray = <T,>(v: T | T[] | undefined): T[] =>
       v === undefined ? [] : Array.isArray(v) ? v : [v]
     for (const _h of _asHookArray(options?.onRequest)) app.addHook('onRequest', _h)
     for (const _h of _asHookArray(options?.preHandler)) app.addHook('preHandler', _h)

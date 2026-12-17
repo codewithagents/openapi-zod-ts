@@ -276,7 +276,11 @@ export const MxArraysContainerSchema = z
   })
   .passthrough()
 
-export const MxOneOfDiscriminatorSchema = z.union([MxVariantASchema, MxVariantBSchema])
+// Match the discriminator mapping in spec/matrix.json, not just the shared string base.
+export const MxOneOfDiscriminatorSchema = z.union([
+  MxVariantASchema.and(z.object({ kind: z.literal('typeA') })),
+  MxVariantBSchema.and(z.object({ kind: z.literal('typeB') })),
+])
 
 export const MxCompositionContainerSchema = z
   .object({
