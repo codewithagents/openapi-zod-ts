@@ -407,7 +407,7 @@ function collectSuccessResponses(
 function getReturnType(
   operation: OperationObject,
   spec: OpenAPIV3_1.Document,
-  importsOut?: Set<string>
+  importsOut: Set<string>
 ): {
   typeName: string
   isArray: boolean
@@ -436,9 +436,7 @@ function getReturnType(
       if (picked.entry.schema === undefined) continue
       // Collect component schema names referenced anywhere in the response type so
       // inline-expanded objects/arrays (e.g. { data: User[] }) import their members.
-      if (importsOut !== undefined) {
-        collectComponentRefNames(picked.entry.schema, spec, importsOut)
-      }
+      collectComponentRefNames(picked.entry.schema, spec, importsOut)
       const resolved = resolveSchema(picked.entry.schema, spec)
       return {
         ...resolved,
