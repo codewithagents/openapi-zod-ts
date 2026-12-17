@@ -659,6 +659,20 @@ function getQueryParams(
   }))
 }
 
+/** Map query wire names to the actual properties accepted by the generated client. */
+export function getQueryParamKeys(
+  pathItem: PathItemObject,
+  operation: OperationObject,
+  spec: OpenAPIV3_1.Document
+): ReadonlyMap<string, string> {
+  return new Map(
+    getQueryParams(pathItem, operation, spec).map(({ urlName, name }) => [
+      urlName,
+      urlName.endsWith('[]') ? urlName : name,
+    ])
+  )
+}
+
 // Feature 2: Header parameters
 interface HeaderParam {
   name: string // camelCase JS identifier (e.g. xStripeSignature)

@@ -7,13 +7,13 @@ import {
   resolveBodyRefToWritableName,
   CLIENT_INTERNAL_NAMES,
   getParamPresence,
+  getQueryParamKeys,
   buildOperationErrorTypeNames,
 } from 'openapi-zod-ts'
 
 type OperationObject = OpenAPIV3_1.OperationObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 type PathItemObject = OpenAPIV3_1.PathItemObject
-type ParameterObject = OpenAPIV3_1.ParameterObject
 
 export interface HookGenOptions {
   staleTime: number
@@ -160,100 +160,7 @@ const PAGINATION_PARAM_NAMES = new Set([
   'page_token',
 ])
 
-// Intentional mirror of openapi-zod-ts client.ts resolveParamRef — kept local to
-// avoid a circular dependency between the two packages. Component-ref resolution
-// only; deep JSON-pointer refs are out of scope for pagination detection.
-function resolveParamRef(
-  p: ParameterObject | ReferenceObject,
-  spec: OpenAPIV3_1.Document,
-  visited?: Set<string>
-): ParameterObject | null {
-  if (!isRef(p)) return p as ParameterObject
-  const ref = (p as ReferenceObject).$ref
-  const visitedSet = visited ?? new Set<string>()
-  if (visitedSet.has(ref)) return null
-  visitedSet.add(ref)
-
-  const match = /^#\/components\/parameters\/(.+)$/.exec(ref)
-  if (match !== null) {
-    const name = match[1]!
-    const params = spec.components?.parameters as
-      Record<string, ParameterObject | ReferenceObject> | undefined
-    const resolved = params?.[name]
-    if (resolved === undefined) return null
-    return resolveParamRef(resolved, spec, visitedSet)
-  }
-  return null
-}
-
-/**
- * Returns resolved query parameter names for an operation.
- * Merges path-item and operation parameters, resolves $ref params, and
- * returns the names of all query-in parameters.
- */
-function getResolvedQueryParamNames(
-  pathItem: PathItemObject,
-  operation: OperationObject,
-  spec: OpenAPIV3_1.Document
-): string[] {
-  const pathItemParams = (pathItem.parameters ?? []) as (ParameterObject | ReferenceObject)[]
-  const operationParams = (operation.parameters ?? []) as (ParameterObject | ReferenceObject)[]
-  const all = [...pathItemParams, ...operationParams]
-  const resolved = all
-    .map((p) => resolveParamRef(p, spec))
-    .filter((p): p is ParameterObject => p !== null)
-  // Deduplicate by (name, in) — operation wins over path-item
-  const seen = new Map<string, ParameterObject>()
-  for (const p of resolved) {
-    seen.set(`${p.name}::${p.in}`, p)
-  }
-  return [...seen.values()].filter((p) => p.in === 'query').map((p) => p.name)
-}
-
 const PAGINATED_FALSE = { isPaginated: false, pageParamName: undefined } as const
-
-/**
- * Handles the explicit `x-infinite: true` case.
- * Warns and returns a no-op when no query params exist to inject pageParam into.
- */
-function detectPaginationXInfiniteTrue(
-  operation: OperationObject,
-  pathItem: PathItemObject,
-  spec: OpenAPIV3_1.Document
-): { isPaginated: boolean; pageParamName: string | undefined } {
-  const queryNames = getResolvedQueryParamNames(pathItem, operation, spec)
-  const match = queryNames.find((n) => PAGINATION_PARAM_NAMES.has(n))
-  const pageParam = match ?? queryNames[0]
-  if (pageParam === undefined) {
-    const opId = operation.operationId ?? '(unknown operationId)'
-    console.warn(
-      `[openapi-react-query] x-infinite: true on "${opId}" but no query params were found. ` +
-        `No useXxxInfinite hook will be emitted. ` +
-        `Add at least one query parameter to the operation or remove x-infinite.`
-    )
-    return PAGINATED_FALSE
-  }
-  return { isPaginated: true, pageParamName: pageParam }
-}
-
-/**
- * Heuristic path: checks for pagination param names among resolved query params.
- * Respects the `infiniteQuery` option (force-on / auto).
- */
-function detectPaginationHeuristic(
-  pathItem: PathItemObject,
-  operation: OperationObject,
-  spec: OpenAPIV3_1.Document,
-  infiniteQuery: boolean | 'auto'
-): { isPaginated: boolean; pageParamName: string | undefined } {
-  const queryNames = getResolvedQueryParamNames(pathItem, operation, spec)
-  const match = queryNames.find((n) => PAGINATION_PARAM_NAMES.has(n))
-  if (infiniteQuery === true) {
-    return { isPaginated: true, pageParamName: match ?? queryNames[0] }
-  }
-  // Default 'auto': only emit when a recognized pagination param is present
-  return match !== undefined ? { isPaginated: true, pageParamName: match } : PAGINATED_FALSE
-}
 
 /**
  * Detects whether an operation should receive an infinite query hook.
@@ -275,11 +182,25 @@ function detectPagination(
   infiniteQuery: boolean | 'auto'
 ): { isPaginated: boolean; pageParamName: string | undefined } {
   const xInfinite = (operation as Record<string, unknown>)['x-infinite']
-  if (xInfinite === true) return detectPaginationXInfiniteTrue(operation, pathItem, spec)
   if (xInfinite === false) return PAGINATED_FALSE
-  if (pathParams.length > 0) return PAGINATED_FALSE
-  if (infiniteQuery === false) return PAGINATED_FALSE
-  return detectPaginationHeuristic(pathItem, operation, spec, infiniteQuery)
+  if (xInfinite !== true && (pathParams.length > 0 || infiniteQuery === false))
+    return PAGINATED_FALSE
+
+  // Detect pagination on the wire, but inject into the client-facing property.
+  const keys = getQueryParamKeys(pathItem, operation, spec)
+  const names = [...keys.keys()]
+  const match = names.find((name) => PAGINATION_PARAM_NAMES.has(name))
+  const wireName = match ?? (xInfinite === true || infiniteQuery === true ? names[0] : undefined)
+  if (wireName !== undefined) return { isPaginated: true, pageParamName: keys.get(wireName) }
+  if (xInfinite === true) {
+    const opId = operation.operationId ?? '(unknown operationId)'
+    console.warn(
+      `[openapi-react-query] x-infinite: true on "${opId}" but no query params were found. ` +
+        `No useXxxInfinite hook will be emitted. ` +
+        `Add at least one query parameter to the operation or remove x-infinite.`
+    )
+  }
+  return PAGINATED_FALSE
 }
 
 // getBodyInfo gained the writable-variant redirect (#242); complexity is under
