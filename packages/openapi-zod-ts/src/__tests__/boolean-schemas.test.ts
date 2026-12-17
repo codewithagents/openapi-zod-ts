@@ -1,0 +1,339 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import ts from 'typescript'
+import { expect, it } from 'vitest'
+import { z } from 'zod'
+import { parseSpec } from '../parser.js'
+import { generateTypes } from '../plugins/types.js'
+import { generateZodSchemas } from '../plugins/zod.js'
+import type { SchemaNode } from '../utils/schema-node.js'
+import { assertBoundedDepth } from '../utils/schema-depth.js'
+import { makeSpec } from './helpers.js'
+
+const pair = {
+  type: 'array',
+  prefixItems: [{ $ref: '#/components/schemas/Label' }, true],
+  minItems: 2,
+  items: false,
+}
+const innerTuple = {
+  type: 'array',
+  prefixItems: [{ $ref: '#/components/schemas/Flagged' }],
+  items: false,
+}
+const schemas = {
+  Deep: {
+    type: 'object',
+    properties: {
+      box: { type: 'object', properties: { innerTuple } },
+      outer: { type: 'array', prefixItems: [innerTuple] },
+    },
+  },
+  Anything: true,
+  Nothing: false,
+  Pair: pair,
+  NamedOuter: {
+    type: 'object',
+    properties: {
+      list: { type: 'array', prefixItems: [{ $ref: '#/components/schemas/NamedTuple' }] },
+    },
+  },
+  MixedArray: {
+    type: 'array',
+    items: { anyOf: [{ $ref: '#/components/schemas/Pair' }, { type: 'string' }] },
+  },
+  CompositeTuple: {
+    type: 'array',
+    prefixItems: [{ anyOf: [{ $ref: '#/components/schemas/Flagged' }, { type: 'string' }] }],
+    items: false,
+  },
+  Boxed: {
+    type: 'object',
+    properties: {
+      box: { type: 'object', properties: { named: { $ref: '#/components/schemas/NamedTuple' } } },
+    },
+  },
+  Dict: {
+    type: 'object',
+    additionalProperties: { $ref: '#/components/schemas/Anything', type: 'string' },
+  },
+  FlagAlias: { $ref: '#/components/schemas/Flagged' },
+  AliasTuple: {
+    type: 'array',
+    prefixItems: [{ $ref: '#/components/schemas/FlagAlias' }],
+    items: false,
+  },
+  ObjectTuple: {
+    type: 'array',
+    prefixItems: [
+      { type: 'object', properties: { child: { $ref: '#/components/schemas/Flagged' } } },
+    ],
+    items: false,
+  },
+  NamedHolder: {
+    type: 'object',
+    properties: { list: { $ref: '#/components/schemas/NamedTuple' } },
+  },
+  WithRest: {
+    minItems: 1,
+    type: 'array',
+    prefixItems: [{ type: 'string' }],
+    items: { $ref: '#/components/schemas/Flagged' },
+  },
+  NamedTuple: {
+    type: 'array',
+    prefixItems: [{ $ref: '#/components/schemas/Flagged' }],
+    items: false,
+  },
+  NonemptyImpossible: { type: 'array', items: false, minItems: 1 },
+  Either: { anyOf: [true, false] },
+  NestedExclusive: { oneOf: [{ anyOf: [true, false] }, { type: 'string' }] },
+  ReferencedExclusive: { oneOf: [{ $ref: '#/components/schemas/Either' }, { type: 'string' }] },
+  Exclusive: { oneOf: [true, { type: 'string' }] },
+  NestedHolder: {
+    type: 'object',
+    properties: {
+      list: {
+        type: ['array', 'null'],
+        items: {
+          type: 'array',
+          prefixItems: [{ $ref: '#/components/schemas/Flagged' }],
+          items: false,
+        },
+      },
+    },
+  },
+  Holder: {
+    type: 'object',
+    properties: {
+      tuple: {
+        type: ['array', 'null'],
+        prefixItems: [{ $ref: '#/components/schemas/Flagged' }],
+        items: false,
+      },
+    },
+  },
+  Rejected: {
+    type: 'object',
+    required: ['x'],
+    properties: { x: { $ref: '#/components/schemas/Nothing', readOnly: true }, value: true },
+  },
+  Flagged: {
+    type: 'object',
+    properties: { serial: { $ref: '#/components/schemas/Anything', readOnly: true }, value: true },
+    additionalProperties: { $ref: '#/components/schemas/Nothing' },
+  },
+  Strings: { type: 'array', items: { $ref: '#/components/schemas/Anything', type: 'string' } },
+  Alias: { $ref: '#/components/schemas/Anything', description: 'extra' },
+  ViaAlias: {
+    type: 'array',
+    prefixItems: [{ type: 'string' }],
+    items: { $ref: '#/components/schemas/Alias' },
+  },
+  Nested: {
+    type: 'array',
+    items: { type: ['array', 'null'], items: { type: 'array', items: false } },
+  },
+  Described: {
+    type: 'array',
+    prefixItems: [{ type: 'string' }],
+    items: { $ref: '#/components/schemas/Anything', description: 'extra' },
+  },
+  RecursiveAlias: {
+    $ref: '#/components/schemas/Anything',
+    type: 'array',
+    prefixItems: [{ $ref: '#/components/schemas/RecursiveAlias' }],
+    items: false,
+  },
+  Wrapper: {
+    type: 'array',
+    prefixItems: [{ $ref: '#/components/schemas/RecursiveAlias' }],
+    items: false,
+  },
+  Constrained: {
+    type: 'array',
+    prefixItems: [{ $ref: '#/components/schemas/Anything', type: 'string' }],
+    items: false,
+  },
+  ByRef: {
+    type: 'array',
+    prefixItems: [{ type: 'string' }],
+    items: { $ref: '#/components/schemas/Nothing' },
+  },
+  Matrix: { type: 'array', items: { type: ['array', 'null'], items: false } },
+  Single: { type: 'array', prefixItems: [true, false] },
+  PartialPair: { ...pair, minItems: 1 },
+  Short: { type: 'array', prefixItems: pair.prefixItems, items: false, maxItems: 1 },
+  Impossible: { ...pair, minItems: 3 },
+  Conflicting: { ...pair, items: true, minItems: 4, maxItems: 3 },
+  Chain: {
+    type: 'array',
+    prefixItems: [true, { $ref: '#/components/schemas/Chain' }],
+    items: false,
+  },
+  Label: { type: 'string' },
+  Empty: { type: 'array', items: false },
+  Values: { type: 'array', items: true },
+  OpenPair: { ...pair, items: true },
+  Open: { type: 'array', prefixItems: [{ type: 'string' }], items: true },
+  Bounded: { ...pair, items: true, minItems: 3, maxItems: 4 },
+  Packet: {
+    type: 'object',
+    required: ['data'],
+    properties: {
+      data: true,
+      blocked: false,
+      id: { type: 'string', readOnly: true },
+      prohibited: { type: 'array', prefixItems: [false], items: { type: 'string' } },
+      legacy: { type: 'array', prefixItems: [{ type: 'string' }] },
+      pair,
+    },
+    additionalProperties: false,
+  },
+  Choice: { anyOf: [false, { type: 'integer' }] },
+}
+
+it('parses boolean schemas and compiles and runs the generated models and validators', async () => {
+  // Keep the emitted module under the package so both tsc and Node resolve real Zod.
+  const dir = mkdtempSync(join(process.cwd(), '.boolean-schemas-'))
+  try {
+    const input = join(dir, 'spec.json')
+    writeFileSync(input, JSON.stringify({ ...makeSpec(), components: { schemas } }))
+    const spec = await parseSpec(input)
+    const models = generateTypes(spec).content
+    const validators = generateZodSchemas(spec).content
+    expect(models).toContain('type Matrix = (never[] | null)[]')
+    expect(models).toContain('type ByRef = [(string)?]')
+    expect(models).toContain('type Constrained = [(string)?]')
+    expect(models).toContain('type Nested = (never[][] | null)[]')
+    expect(models).toContain('type Strings = string[]')
+    expect(models).toContain('interface FlaggedWritable {\n  value?: unknown\n}')
+    expect(models).toContain('list?: [(FlaggedWritable)?][] | null')
+    expect(models).toContain('type WithRestWritable = [string, ...FlaggedWritable[]]')
+    expect(models).toContain('tuple?: [(FlaggedWritable)?] | null')
+    expect(models).toContain('interface RejectedWritable {\n  value?: unknown\n}')
+    expect(models).toContain('type NamedTupleWritable = [(FlaggedWritable)?]')
+    expect(models).toContain('list?: NamedTupleWritable')
+    expect(models).toContain('type NonemptyImpossible = never')
+    expect(models).toContain('type AliasTupleWritable = [(FlaggedWritable)?]')
+    expect(models).toContain('child?: FlaggedWritable')
+    expect(models).toContain('innerTuple?: [(FlaggedWritable)?]')
+    expect(models).toContain('outer?: [([(FlaggedWritable)?])?, ...unknown[]]')
+    expect(models).toContain('type CompositeTupleWritable = [(FlaggedWritable | string)?]')
+    expect(models).toContain('named?: NamedTupleWritable')
+    expect(models).toContain('type Dict = Record<string, string>')
+    expect(models).toContain('list?: [(NamedTupleWritable)?, ...unknown[]]')
+    expect(models).toContain('type MixedArray = (Pair | string)[]')
+    expect(models).toContain('type Anything = unknown')
+    expect(models).toContain('type Nothing = never')
+    expect(models).toContain('type Empty = never[]')
+    expect(models).toContain('type Values = unknown[]')
+    expect(models).toContain('type Pair = [Label, unknown]')
+    expect(models).toContain('type PartialPair = [Label, (unknown)?]')
+    expect(models).toContain('type Short = [(Label)?]')
+    expect(models).toContain('type Impossible = never')
+    expect(models).toContain('type Conflicting = never')
+    expect(models).toContain('type OpenPair = [Label, unknown, ...unknown[]]')
+    expect(models).toContain('type Open = [(string)?, ...unknown[]]')
+    expect(models).toContain(
+      'type Bounded = ([Label, unknown, ...unknown[]] & { 2: unknown; 4?: never })'
+    )
+    expect(models).toContain('legacy?: unknown[]')
+    expect(models.match(/prohibited\?: \[\]/g)).toHaveLength(2)
+    expect(models).toContain('type Single = [(unknown)?]')
+    expect(models).toContain('data: unknown')
+    expect(models).toContain('blocked?: never')
+    expect(models.match(/pair\?: \[Label, unknown\]/g)).toHaveLength(2)
+
+    const paths = [join(dir, 'models.ts'), join(dir, 'schemas.ts')]
+    writeFileSync(
+      paths[0]!,
+      models +
+        `
+      const valid: Bounded = ['ok', 1, 2]
+      // @ts-expect-error below minItems
+      const short: Bounded = ['ok', 1]
+      // @ts-expect-error above maxItems
+      const long: Bounded = ['ok', 1, 2, 3, 4]
+    `
+    )
+    writeFileSync(paths[1]!, validators)
+    const program = ts.createProgram(paths, {
+      module: ts.ModuleKind.NodeNext,
+      target: ts.ScriptTarget.ES2022,
+      strict: true,
+      skipLibCheck: true,
+      types: [],
+    })
+    expect(ts.getPreEmitDiagnostics(program).map((d) => d.messageText)).toEqual([])
+    expect(program.emit().emitSkipped).toBe(false)
+    const generated = await import(pathToFileURL(join(dir, 'schemas.js')).href)
+    expect(generated.AnythingSchema).toBeInstanceOf(z.ZodUnknown)
+    expect(generated.NothingSchema).toBeInstanceOf(z.ZodNever)
+    expect(generated.SingleSchema.safeParse([]).success).toBe(true)
+    expect(generated.SingleSchema.safeParse([1]).success).toBe(true)
+    expect(generated.SingleSchema.safeParse([1, 2]).success).toBe(false)
+    expect(generated.ByRefSchema.safeParse([]).success).toBe(true)
+    expect(generated.ByRefSchema.safeParse(['ok', 1]).success).toBe(false)
+    expect(generated.ConstrainedSchema.safeParse([1]).success).toBe(false)
+    expect(generated.DescribedSchema.safeParse([]).success).toBe(true)
+    expect(generated.WrapperSchema.safeParse([[[]]]).success).toBe(true)
+    expect(generated.ViaAliasSchema.safeParse([]).success).toBe(true)
+    expect(generated.StringsSchema.safeParse([1]).success).toBe(false)
+    expect(generated.FlaggedSchema.safeParse({ unlisted: 1 }).success).toBe(false)
+    for (const validator of [
+      generated.ExclusiveSchema,
+      generated.NestedExclusiveSchema,
+      generated.ReferencedExclusiveSchema,
+    ]) {
+      expect(validator.safeParse('overlap').success).toBe(false)
+      expect(validator.safeParse(42).success).toBe(true)
+    }
+    expect(generated.DeepSchema.safeParse({ outer: [] }).success).toBe(true)
+    expect(generated.DeepSchema.safeParse({ outer: [[], 1] }).success).toBe(true)
+    expect(generated.DeepSchema.safeParse({ outer: [[{}, {}]] }).success).toBe(false)
+    expect(generated.EmptySchema.parse([])).toEqual([])
+    expect(generated.EmptySchema.safeParse([1]).success).toBe(false)
+    expect(generated.ValuesSchema.parse([null, 1])).toEqual([null, 1])
+    expect(generated.PacketSchema.safeParse({ data: null }).success).toBe(true)
+    expect(generated.PacketSchema.safeParse({ data: 1, blocked: 0 }).success).toBe(false)
+    expect(generated.ChoiceSchema.safeParse('no').success).toBe(false)
+    expect(generated.PairSchema.safeParse(['ok', 1]).success).toBe(true)
+    expect(generated.PairSchema.safeParse(['ok']).success).toBe(false)
+    expect(generated.PairSchema.safeParse([1, 2]).success).toBe(false)
+    expect(generated.PairSchema.safeParse(['ok', 1, 2]).success).toBe(false)
+    expect(generated.PartialPairSchema.safeParse([]).success).toBe(false)
+    expect(generated.PartialPairSchema.safeParse(['ok']).success).toBe(true)
+    expect(generated.ShortSchema.safeParse([]).success).toBe(true)
+    expect(generated.ShortSchema.safeParse(['ok', 1]).success).toBe(false)
+    expect(generated.ImpossibleSchema.safeParse(['ok', 1]).success).toBe(false)
+    expect(generated.OpenSchema.safeParse([]).success).toBe(true)
+    expect(generated.OpenSchema.safeParse([1]).success).toBe(false)
+    expect(generated.BoundedSchema.safeParse(['ok', 1]).success).toBe(false)
+    expect(generated.BoundedSchema.safeParse(['ok', 1, 2]).success).toBe(true)
+    expect(generated.BoundedSchema.safeParse(['ok', 1, 2, 3, 4]).success).toBe(false)
+    expect(generated.OpenPairSchema.safeParse(['ok', 1, 2]).success).toBe(true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('counts tuple nesting before recursive walks even with boolean leaves', () => {
+  let node: unknown = false
+  for (let i = 0; i < 101; i++) {
+    node = { type: 'array', prefixItems: [node], items: false }
+  }
+  expect(() =>
+    assertBoundedDepth({ $ref: '#/components/schemas/Anything', items: node } as SchemaNode)
+  ).toThrow('maximum supported depth')
+  expect(() => assertBoundedDepth(node as SchemaNode)).toThrow('maximum supported depth')
+})
+
+it('rejects malformed tuple bounds before rendering', () => {
+  const spec = makeSpec({
+    components: { schemas: { Bad: { ...pair, items: true, maxItems: 'invalid' } as never } },
+  })
+  expect(() => generateTypes(spec)).toThrow('maxItems')
+  expect(() => generateZodSchemas(spec)).toThrow('maxItems')
+})

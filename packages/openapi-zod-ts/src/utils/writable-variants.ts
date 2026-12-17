@@ -1,13 +1,11 @@
+import { withBooleanReferences } from './normalize-nullable.js'
+import { childSchemas, isRef, type SchemaNode } from './schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { toTypeName, uniquifyName } from './naming.js'
 
 type SchemaObject = OpenAPIV3_1.SchemaObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 type PropMap = Record<string, SchemaObject | ReferenceObject>
-
-function isRef(schema: SchemaObject | ReferenceObject): schema is ReferenceObject {
-  return '$ref' in schema
-}
 
 /**
  * Copy a property map, optionally dropping properties flagged readOnly or writeOnly.
@@ -87,70 +85,18 @@ export function resolveBodyRefToWritableName(
   return writableVariantMap.get(rawName)
 }
 
-/**
- * Collect all component schema $ref names referenced directly by a schema (non-recursively).
- * Walks properties, array items, additionalProperties, and allOf/oneOf/anyOf members.
- * Does NOT recurse into the targets of those refs; only the immediate ref strings are
- * returned so callers can check whether any target is already in the split set.
- * Returns raw component schema names (e.g. 'LabVariantItem'), not full $ref strings.
- */
-/**
- * If `schema` is a component $ref, return its raw name. If it is an inline array whose
- * items is a component $ref, return that item's raw name. Otherwise undefined. This covers
- * the two ref-bearing shapes a single property (or top-level schema) can take.
- */
-function refNameOfSchemaOrArrayItem(
-  schema: SchemaObject | ReferenceObject | undefined
-): string | undefined {
-  if (schema === undefined) return undefined
-  if (isRef(schema)) return rawSchemaNameFromRef(schema.$ref)
-  const obj = schema as SchemaObject
-  const items =
-    obj.type === 'array' ? (obj.items as SchemaObject | ReferenceObject | undefined) : undefined
-  if (items !== undefined && isRef(items)) return rawSchemaNameFromRef(items.$ref)
-  return undefined
-}
-
-/** Flatten a schema's allOf/oneOf/anyOf members into a single list. */
-function compositeMembers(obj: SchemaObject): Array<SchemaObject | ReferenceObject> {
-  const members: Array<SchemaObject | ReferenceObject> = []
-  for (const key of ['allOf', 'oneOf', 'anyOf'] as const) {
-    const group = (obj as Record<string, unknown>)[key] as
-      (SchemaObject | ReferenceObject)[] | undefined
-    if (group !== undefined) members.push(...group)
-  }
-  return members
-}
-
-function collectComponentRefNames(schema: SchemaObject | ReferenceObject): Set<string> {
+/** Follow inline children, but stop at component references to keep cycles finite. */
+function collectComponentRefNames(schema: SchemaNode): Set<string> {
   const refs = new Set<string>()
-  const add = (name: string | undefined): void => {
-    if (name !== undefined) refs.add(name)
-  }
-
-  const visit = (s: SchemaObject | ReferenceObject): void => {
-    if (isRef(s)) {
-      add(rawSchemaNameFromRef(s.$ref))
+  const visit = (node: SchemaNode): void => {
+    if (typeof node === 'boolean') return
+    if (isRef(node)) {
+      const name = rawSchemaNameFromRef(node.$ref)
+      if (name !== undefined) refs.add(name)
       return
     }
-    const obj = s as SchemaObject
-    // The schema itself as a top-level array of $ref.
-    add(refNameOfSchemaOrArrayItem(obj))
-    // Each property: a direct $ref or an inline array of $ref.
-    for (const prop of Object.values((obj.properties ?? {}) as PropMap)) {
-      add(refNameOfSchemaOrArrayItem(prop))
-    }
-    // additionalProperties as a $ref (schema form only, not the boolean shorthand).
-    if (typeof obj.additionalProperties === 'object' && obj.additionalProperties !== null) {
-      add(refNameOfSchemaOrArrayItem(obj.additionalProperties as SchemaObject | ReferenceObject))
-    }
-    // Composite members: $ref members directly, inline members recursed one level.
-    for (const member of compositeMembers(obj)) {
-      if (isRef(member)) add(rawSchemaNameFromRef(member.$ref))
-      else visit(member)
-    }
+    for (const child of childSchemas(node)) visit(child)
   }
-
   visit(schema)
   return refs
 }
@@ -167,6 +113,7 @@ function collectComponentRefNames(schema: SchemaObject | ReferenceObject): Set<s
  * set, until no new additions occur. A visited guard prevents infinite loops on cyclic refs.
  */
 export function buildWritableVariantMap(spec: OpenAPIV3_1.Document): Map<string, string> {
+  spec = withBooleanReferences(spec)
   const schemas = spec.components?.schemas as
     Record<string, SchemaObject | ReferenceObject> | undefined
   const map = new Map<string, string>()
@@ -188,25 +135,24 @@ export function buildWritableVariantMap(spec: OpenAPIV3_1.Document): Map<string,
 /**
  * Grow `map` with container schemas whose nested component $refs transitively reach a
  * schema already in the split set. Runs a fixpoint until no new container is added; a
- * "checked" set keeps non-containers from being re-walked and makes cyclic refs terminate.
+ * cached edge set allows forward references to be reconsidered as the map grows.
  */
 function addTransitiveContainers(
   schemas: Record<string, SchemaObject | ReferenceObject>,
   map: Map<string, string>,
   writableNameFor: (name: string) => string
 ): void {
-  const checked = new Set<string>()
+  const edges = new Map<string, Set<string>>()
   let changed = true
   while (changed) {
     changed = false
     for (const [name, schema] of Object.entries(schemas)) {
-      if (map.has(name) || checked.has(name) || isRef(schema)) continue
-      const nestedRefs = collectComponentRefNames(schema as SchemaObject)
+      if (map.has(name)) continue
+      const nestedRefs = edges.get(name) ?? collectComponentRefNames(schema as SchemaObject)
+      edges.set(name, nestedRefs)
       if (Array.from(nestedRefs).some((refName) => map.has(refName))) {
         map.set(name, writableNameFor(name))
         changed = true
-      } else {
-        checked.add(name)
       }
     }
   }
