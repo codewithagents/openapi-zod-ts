@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   addUsersToSegment,
@@ -87,97 +88,158 @@ import {
 export const apiKeys = {
   all: () => ['api'] as const,
   getAgentSessions: () => ['api', 'getAgentSessions'] as const,
-  getArticles: (params?: Parameters<typeof getArticles>[0]) =>
-    ['api', 'getArticles', params] as const,
-  getLatestArticles: (params?: Parameters<typeof getLatestArticles>[0]) =>
+  getArticles: (
+    params?: Parameters<typeof getArticles>[0]
+  ): readonly ['api', 'getArticles', typeof params] => ['api', 'getArticles', params] as const,
+  getLatestArticles: (
+    params?: Parameters<typeof getLatestArticles>[0]
+  ): readonly ['api', 'getLatestArticles', typeof params] =>
     ['api', 'getLatestArticles', params] as const,
-  getUserArticles: (params?: Parameters<typeof getUserArticles>[0]) =>
+  getUserArticles: (
+    params?: Parameters<typeof getUserArticles>[0]
+  ): readonly ['api', 'getUserArticles', typeof params] =>
     ['api', 'getUserArticles', params] as const,
-  getUserPublishedArticles: (params?: Parameters<typeof getUserPublishedArticles>[0]) =>
+  getUserPublishedArticles: (
+    params?: Parameters<typeof getUserPublishedArticles>[0]
+  ): readonly ['api', 'getUserPublishedArticles', typeof params] =>
     ['api', 'getUserPublishedArticles', params] as const,
-  getUserUnpublishedArticles: (params?: Parameters<typeof getUserUnpublishedArticles>[0]) =>
+  getUserUnpublishedArticles: (
+    params?: Parameters<typeof getUserUnpublishedArticles>[0]
+  ): readonly ['api', 'getUserUnpublishedArticles', typeof params] =>
     ['api', 'getUserUnpublishedArticles', params] as const,
-  getUserAllArticles: (params?: Parameters<typeof getUserAllArticles>[0]) =>
+  getUserAllArticles: (
+    params?: Parameters<typeof getUserAllArticles>[0]
+  ): readonly ['api', 'getUserAllArticles', typeof params] =>
     ['api', 'getUserAllArticles', params] as const,
-  getSegments: (params?: Parameters<typeof getSegments>[0]) =>
-    ['api', 'getSegments', params] as const,
+  getSegments: (
+    params?: Parameters<typeof getSegments>[0]
+  ): readonly ['api', 'getSegments', typeof params] => ['api', 'getSegments', params] as const,
   getApiBillboards: () => ['api', 'getApiBillboards'] as const,
-  getCommentsByArticleId: (params?: Parameters<typeof getCommentsByArticleId>[0]) =>
+  getCommentsByArticleId: (
+    params?: Parameters<typeof getCommentsByArticleId>[0]
+  ): readonly ['api', 'getCommentsByArticleId', typeof params] =>
     ['api', 'getCommentsByArticleId', params] as const,
   getFollowedTags: () => ['api', 'getFollowedTags'] as const,
-  getFollowers: (params?: Parameters<typeof getFollowers>[0]) =>
-    ['api', 'getFollowers', params] as const,
-  getOrganizations: (params?: Parameters<typeof getOrganizations>[0]) =>
+  getFollowers: (
+    params?: Parameters<typeof getFollowers>[0]
+  ): readonly ['api', 'getFollowers', typeof params] => ['api', 'getFollowers', params] as const,
+  getOrganizations: (
+    params?: Parameters<typeof getOrganizations>[0]
+  ): readonly ['api', 'getOrganizations', typeof params] =>
     ['api', 'getOrganizations', params] as const,
   getApiPages: () => ['api', 'getApiPages'] as const,
-  getPodcastEpisodes: (params?: Parameters<typeof getPodcastEpisodes>[0]) =>
+  getPodcastEpisodes: (
+    params?: Parameters<typeof getPodcastEpisodes>[0]
+  ): readonly ['api', 'getPodcastEpisodes', typeof params] =>
     ['api', 'getPodcastEpisodes', params] as const,
-  getReadinglist: (params?: Parameters<typeof getReadinglist>[0]) =>
+  getReadinglist: (
+    params?: Parameters<typeof getReadinglist>[0]
+  ): readonly ['api', 'getReadinglist', typeof params] =>
     ['api', 'getReadinglist', params] as const,
-  getSurveys: (params?: Parameters<typeof getSurveys>[0]) => ['api', 'getSurveys', params] as const,
-  getTags: (params?: Parameters<typeof getTags>[0]) => ['api', 'getTags', params] as const,
+  getSurveys: (
+    params?: Parameters<typeof getSurveys>[0]
+  ): readonly ['api', 'getSurveys', typeof params] => ['api', 'getSurveys', params] as const,
+  getTags: (params?: Parameters<typeof getTags>[0]): readonly ['api', 'getTags', typeof params] =>
+    ['api', 'getTags', params] as const,
   getUserMe: () => ['api', 'getUserMe'] as const,
-  videos: (params?: Parameters<typeof videos>[0]) => ['api', 'videos', params] as const,
-  getAgentSessionById: (id: Parameters<typeof getAgentSessionById>[0]) =>
+  videos: (params?: Parameters<typeof videos>[0]): readonly ['api', 'videos', typeof params] =>
+    ['api', 'videos', params] as const,
+  getAgentSessionById: (
+    id: Parameters<typeof getAgentSessionById>[0]
+  ): readonly ['api', 'getAgentSessionById', typeof id] =>
     ['api', 'getAgentSessionById', id] as const,
-  getArticleById: (id: Parameters<typeof getArticleById>[0]) =>
-    ['api', 'getArticleById', id] as const,
+  getArticleById: (
+    id: Parameters<typeof getArticleById>[0]
+  ): readonly ['api', 'getArticleById', typeof id] => ['api', 'getArticleById', id] as const,
   getArticleByPath: (
     username: Parameters<typeof getArticleByPath>[0],
     slug: Parameters<typeof getArticleByPath>[1]
-  ) => ['api', 'getArticleByPath', username, slug] as const,
-  getSegment: (id: Parameters<typeof getSegment>[0]) => ['api', 'getSegment', id] as const,
+  ): readonly ['api', 'getArticleByPath', typeof username, typeof slug] =>
+    ['api', 'getArticleByPath', username, slug] as const,
+  getSegment: (id: Parameters<typeof getSegment>[0]): readonly ['api', 'getSegment', typeof id] =>
+    ['api', 'getSegment', id] as const,
   getUsersInSegment: (
     id: Parameters<typeof getUsersInSegment>[0],
     params?: Parameters<typeof getUsersInSegment>[1]
-  ) => ['api', 'getUsersInSegment', id, params] as const,
-  getApiBillboardsById: (id: Parameters<typeof getApiBillboardsById>[0]) =>
+  ): readonly ['api', 'getUsersInSegment', typeof id, typeof params] =>
+    ['api', 'getUsersInSegment', id, params] as const,
+  getApiBillboardsById: (
+    id: Parameters<typeof getApiBillboardsById>[0]
+  ): readonly ['api', 'getApiBillboardsById', typeof id] =>
     ['api', 'getApiBillboardsById', id] as const,
-  getCommentById: (id: Parameters<typeof getCommentById>[0]) =>
-    ['api', 'getCommentById', id] as const,
-  getOrganization: (username: Parameters<typeof getOrganization>[0]) =>
+  getCommentById: (
+    id: Parameters<typeof getCommentById>[0]
+  ): readonly ['api', 'getCommentById', typeof id] => ['api', 'getCommentById', id] as const,
+  getOrganization: (
+    username: Parameters<typeof getOrganization>[0]
+  ): readonly ['api', 'getOrganization', typeof username] =>
     ['api', 'getOrganization', username] as const,
   getOrgUsers: (
     organizationIdOrUsername: Parameters<typeof getOrgUsers>[0],
     params?: Parameters<typeof getOrgUsers>[1]
-  ) => ['api', 'getOrgUsers', organizationIdOrUsername, params] as const,
+  ): readonly ['api', 'getOrgUsers', typeof organizationIdOrUsername, typeof params] =>
+    ['api', 'getOrgUsers', organizationIdOrUsername, params] as const,
   getOrgArticles: (
     organizationIdOrUsername: Parameters<typeof getOrgArticles>[0],
     params?: Parameters<typeof getOrgArticles>[1]
-  ) => ['api', 'getOrgArticles', organizationIdOrUsername, params] as const,
-  getOrganizationById: (id: Parameters<typeof getOrganizationById>[0]) =>
+  ): readonly ['api', 'getOrgArticles', typeof organizationIdOrUsername, typeof params] =>
+    ['api', 'getOrgArticles', organizationIdOrUsername, params] as const,
+  getOrganizationById: (
+    id: Parameters<typeof getOrganizationById>[0]
+  ): readonly ['api', 'getOrganizationById', typeof id] =>
     ['api', 'getOrganizationById', id] as const,
-  getApiPagesById: (id: Parameters<typeof getApiPagesById>[0]) =>
-    ['api', 'getApiPagesById', id] as const,
-  getProfileImage: (username: Parameters<typeof getProfileImage>[0]) =>
+  getApiPagesById: (
+    id: Parameters<typeof getApiPagesById>[0]
+  ): readonly ['api', 'getApiPagesById', typeof id] => ['api', 'getApiPagesById', id] as const,
+  getProfileImage: (
+    username: Parameters<typeof getProfileImage>[0]
+  ): readonly ['api', 'getProfileImage', typeof username] =>
     ['api', 'getProfileImage', username] as const,
-  getSurveyByIdOrSlug: (idOrSlug: Parameters<typeof getSurveyByIdOrSlug>[0]) =>
+  getSurveyByIdOrSlug: (
+    idOrSlug: Parameters<typeof getSurveyByIdOrSlug>[0]
+  ): readonly ['api', 'getSurveyByIdOrSlug', typeof idOrSlug] =>
     ['api', 'getSurveyByIdOrSlug', idOrSlug] as const,
   getSurveyPollVotes: (
     idOrSlug: Parameters<typeof getSurveyPollVotes>[0],
     params?: Parameters<typeof getSurveyPollVotes>[1]
-  ) => ['api', 'getSurveyPollVotes', idOrSlug, params] as const,
+  ): readonly ['api', 'getSurveyPollVotes', typeof idOrSlug, typeof params] =>
+    ['api', 'getSurveyPollVotes', idOrSlug, params] as const,
   getSurveyPollTextResponses: (
     idOrSlug: Parameters<typeof getSurveyPollTextResponses>[0],
     params?: Parameters<typeof getSurveyPollTextResponses>[1]
-  ) => ['api', 'getSurveyPollTextResponses', idOrSlug, params] as const,
-  getUser: (id: Parameters<typeof getUser>[0]) => ['api', 'getUser', id] as const,
+  ): readonly ['api', 'getSurveyPollTextResponses', typeof idOrSlug, typeof params] =>
+    ['api', 'getSurveyPollTextResponses', idOrSlug, params] as const,
+  getUser: (id: Parameters<typeof getUser>[0]): readonly ['api', 'getUser', typeof id] =>
+    ['api', 'getUser', id] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getAgentSessionsQueryOptions<TData = Awaited<ReturnType<typeof getAgentSessions>>>(
   options?: Omit<
     UseQueryOptions<Awaited<ReturnType<typeof getAgentSessions>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAgentSessions>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAgentSessions>>, ApiError, TData>({
     queryKey: apiKeys.getAgentSessions(),
     queryFn: () => getAgentSessions(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -212,13 +274,13 @@ function _getAgentSessionByIdQueryOptions<TData = Awaited<ReturnType<typeof getA
     UseQueryOptions<Awaited<ReturnType<typeof getAgentSessionById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAgentSessionById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAgentSessionById>>, ApiError, TData>({
     queryKey: apiKeys.getAgentSessionById(id),
     queryFn: () => getAgentSessionById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -262,13 +324,13 @@ function _getArticlesQueryOptions<TData = Awaited<ReturnType<typeof getArticles>
     UseQueryOptions<Awaited<ReturnType<typeof getArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getArticles>>, ApiError, TData>({
     queryKey: apiKeys.getArticles(params),
     queryFn: () => getArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -306,13 +368,13 @@ function _getLatestArticlesQueryOptions<TData = Awaited<ReturnType<typeof getLat
     UseQueryOptions<Awaited<ReturnType<typeof getLatestArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLatestArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLatestArticles>>, ApiError, TData>({
     queryKey: apiKeys.getLatestArticles(params),
     queryFn: () => getLatestArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -354,13 +416,13 @@ function _getArticleByIdQueryOptions<TData = Awaited<ReturnType<typeof getArticl
     UseQueryOptions<Awaited<ReturnType<typeof getArticleById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getArticleById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getArticleById>>, ApiError, TData>({
     queryKey: apiKeys.getArticleById(id),
     queryFn: () => getArticleById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -399,13 +461,13 @@ function _getArticleByPathQueryOptions<TData = Awaited<ReturnType<typeof getArti
     UseQueryOptions<Awaited<ReturnType<typeof getArticleByPath>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getArticleByPath>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getArticleByPath>>, ApiError, TData>({
     queryKey: apiKeys.getArticleByPath(username, slug),
     queryFn: () => getArticleByPath(username, slug),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -446,13 +508,13 @@ function _getUserArticlesQueryOptions<TData = Awaited<ReturnType<typeof getUserA
     UseQueryOptions<Awaited<ReturnType<typeof getUserArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserArticles>>, ApiError, TData>({
     queryKey: apiKeys.getUserArticles(params),
     queryFn: () => getUserArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -492,13 +554,13 @@ function _getUserPublishedArticlesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUserPublishedArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserPublishedArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserPublishedArticles>>, ApiError, TData>({
     queryKey: apiKeys.getUserPublishedArticles(params),
     queryFn: () => getUserPublishedArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -544,13 +606,13 @@ function _getUserUnpublishedArticlesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUserUnpublishedArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserUnpublishedArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserUnpublishedArticles>>, ApiError, TData>({
     queryKey: apiKeys.getUserUnpublishedArticles(params),
     queryFn: () => getUserUnpublishedArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -596,13 +658,13 @@ function _getUserAllArticlesQueryOptions<TData = Awaited<ReturnType<typeof getUs
     UseQueryOptions<Awaited<ReturnType<typeof getUserAllArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserAllArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserAllArticles>>, ApiError, TData>({
     queryKey: apiKeys.getUserAllArticles(params),
     queryFn: () => getUserAllArticles(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -646,13 +708,13 @@ function _getSegmentsQueryOptions<TData = Awaited<ReturnType<typeof getSegments>
     UseQueryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>({
     queryKey: apiKeys.getSegments(params),
     queryFn: () => getSegments(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -690,13 +752,13 @@ function _getSegmentQueryOptions<TData = Awaited<ReturnType<typeof getSegment>>>
     UseQueryOptions<Awaited<ReturnType<typeof getSegment>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSegment>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSegment>>, ApiError, TData>({
     queryKey: apiKeys.getSegment(id),
     queryFn: () => getSegment(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -735,13 +797,13 @@ function _getUsersInSegmentQueryOptions<TData = Awaited<ReturnType<typeof getUse
     UseQueryOptions<Awaited<ReturnType<typeof getUsersInSegment>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersInSegment>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersInSegment>>, ApiError, TData>({
     queryKey: apiKeys.getUsersInSegment(id, params),
     queryFn: () => getUsersInSegment(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -785,13 +847,13 @@ function _getApiBillboardsQueryOptions<TData = Awaited<ReturnType<typeof getApiB
     UseQueryOptions<Awaited<ReturnType<typeof getApiBillboards>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiBillboards>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiBillboards>>, ApiError, TData>({
     queryKey: apiKeys.getApiBillboards(),
     queryFn: () => getApiBillboards(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -828,13 +890,13 @@ function _getApiBillboardsByIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getApiBillboardsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiBillboardsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiBillboardsById>>, ApiError, TData>({
     queryKey: apiKeys.getApiBillboardsById(id),
     queryFn: () => getApiBillboardsById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -880,13 +942,13 @@ function _getCommentsByArticleIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getCommentsByArticleId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getCommentsByArticleId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getCommentsByArticleId>>, ApiError, TData>({
     queryKey: apiKeys.getCommentsByArticleId(params),
     queryFn: () => getCommentsByArticleId(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -930,13 +992,13 @@ function _getCommentByIdQueryOptions<TData = Awaited<ReturnType<typeof getCommen
     UseQueryOptions<Awaited<ReturnType<typeof getCommentById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getCommentById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getCommentById>>, ApiError, TData>({
     queryKey: apiKeys.getCommentById(id),
     queryFn: () => getCommentById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -973,13 +1035,13 @@ function _getFollowedTagsQueryOptions<TData = Awaited<ReturnType<typeof getFollo
     UseQueryOptions<Awaited<ReturnType<typeof getFollowedTags>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getFollowedTags>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getFollowedTags>>, ApiError, TData>({
     queryKey: apiKeys.getFollowedTags(),
     queryFn: () => getFollowedTags(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1014,13 +1076,13 @@ function _getFollowersQueryOptions<TData = Awaited<ReturnType<typeof getFollower
     UseQueryOptions<Awaited<ReturnType<typeof getFollowers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getFollowers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getFollowers>>, ApiError, TData>({
     queryKey: apiKeys.getFollowers(params),
     queryFn: () => getFollowers(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1058,13 +1120,13 @@ function _getOrganizationQueryOptions<TData = Awaited<ReturnType<typeof getOrgan
     UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrganization>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrganization>>, ApiError, TData>({
     queryKey: apiKeys.getOrganization(username),
     queryFn: () => getOrganization(username),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1103,13 +1165,13 @@ function _getOrgUsersQueryOptions<TData = Awaited<ReturnType<typeof getOrgUsers>
     UseQueryOptions<Awaited<ReturnType<typeof getOrgUsers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrgUsers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrgUsers>>, ApiError, TData>({
     queryKey: apiKeys.getOrgUsers(organizationIdOrUsername, params),
     queryFn: () => getOrgUsers(organizationIdOrUsername, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1151,13 +1213,13 @@ function _getOrgArticlesQueryOptions<TData = Awaited<ReturnType<typeof getOrgArt
     UseQueryOptions<Awaited<ReturnType<typeof getOrgArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrgArticles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrgArticles>>, ApiError, TData>({
     queryKey: apiKeys.getOrgArticles(organizationIdOrUsername, params),
     queryFn: () => getOrgArticles(organizationIdOrUsername, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1198,13 +1260,13 @@ function _getOrganizationsQueryOptions<TData = Awaited<ReturnType<typeof getOrga
     UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrganizations>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrganizations>>, ApiError, TData>({
     queryKey: apiKeys.getOrganizations(params),
     queryFn: () => getOrganizations(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1242,13 +1304,13 @@ function _getOrganizationByIdQueryOptions<TData = Awaited<ReturnType<typeof getO
     UseQueryOptions<Awaited<ReturnType<typeof getOrganizationById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrganizationById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrganizationById>>, ApiError, TData>({
     queryKey: apiKeys.getOrganizationById(id),
     queryFn: () => getOrganizationById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1291,13 +1353,13 @@ function _getApiPagesQueryOptions<TData = Awaited<ReturnType<typeof getApiPages>
     UseQueryOptions<Awaited<ReturnType<typeof getApiPages>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiPages>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiPages>>, ApiError, TData>({
     queryKey: apiKeys.getApiPages(),
     queryFn: () => getApiPages(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1332,13 +1394,13 @@ function _getApiPagesByIdQueryOptions<TData = Awaited<ReturnType<typeof getApiPa
     UseQueryOptions<Awaited<ReturnType<typeof getApiPagesById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiPagesById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiPagesById>>, ApiError, TData>({
     queryKey: apiKeys.getApiPagesById(id),
     queryFn: () => getApiPagesById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1376,13 +1438,13 @@ function _getPodcastEpisodesQueryOptions<TData = Awaited<ReturnType<typeof getPo
     UseQueryOptions<Awaited<ReturnType<typeof getPodcastEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPodcastEpisodes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPodcastEpisodes>>, ApiError, TData>({
     queryKey: apiKeys.getPodcastEpisodes(params),
     queryFn: () => getPodcastEpisodes(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1426,13 +1488,13 @@ function _getProfileImageQueryOptions<TData = Awaited<ReturnType<typeof getProfi
     UseQueryOptions<Awaited<ReturnType<typeof getProfileImage>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getProfileImage>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getProfileImage>>, ApiError, TData>({
     queryKey: apiKeys.getProfileImage(username),
     queryFn: () => getProfileImage(username),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1470,13 +1532,13 @@ function _getReadinglistQueryOptions<TData = Awaited<ReturnType<typeof getReadin
     UseQueryOptions<Awaited<ReturnType<typeof getReadinglist>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getReadinglist>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getReadinglist>>, ApiError, TData>({
     queryKey: apiKeys.getReadinglist(params),
     queryFn: () => getReadinglist(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1514,13 +1576,13 @@ function _getSurveysQueryOptions<TData = Awaited<ReturnType<typeof getSurveys>>>
     UseQueryOptions<Awaited<ReturnType<typeof getSurveys>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSurveys>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSurveys>>, ApiError, TData>({
     queryKey: apiKeys.getSurveys(params),
     queryFn: () => getSurveys(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1558,13 +1620,13 @@ function _getSurveyByIdOrSlugQueryOptions<TData = Awaited<ReturnType<typeof getS
     UseQueryOptions<Awaited<ReturnType<typeof getSurveyByIdOrSlug>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSurveyByIdOrSlug>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSurveyByIdOrSlug>>, ApiError, TData>({
     queryKey: apiKeys.getSurveyByIdOrSlug(idOrSlug),
     queryFn: () => getSurveyByIdOrSlug(idOrSlug),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1609,13 +1671,13 @@ function _getSurveyPollVotesQueryOptions<TData = Awaited<ReturnType<typeof getSu
     UseQueryOptions<Awaited<ReturnType<typeof getSurveyPollVotes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSurveyPollVotes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSurveyPollVotes>>, ApiError, TData>({
     queryKey: apiKeys.getSurveyPollVotes(idOrSlug, params),
     queryFn: () => getSurveyPollVotes(idOrSlug, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1665,13 +1727,13 @@ function _getSurveyPollTextResponsesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getSurveyPollTextResponses>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSurveyPollTextResponses>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSurveyPollTextResponses>>, ApiError, TData>({
     queryKey: apiKeys.getSurveyPollTextResponses(idOrSlug, params),
     queryFn: () => getSurveyPollTextResponses(idOrSlug, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1720,13 +1782,13 @@ function _getTagsQueryOptions<TData = Awaited<ReturnType<typeof getTags>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getTags>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTags>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTags>>, ApiError, TData>({
     queryKey: apiKeys.getTags(params),
     queryFn: () => getTags(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1763,13 +1825,13 @@ function _getUserMeQueryOptions<TData = Awaited<ReturnType<typeof getUserMe>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getUserMe>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserMe>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserMe>>, ApiError, TData>({
     queryKey: apiKeys.getUserMe(),
     queryFn: () => getUserMe(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1804,13 +1866,13 @@ function _getUserQueryOptions<TData = Awaited<ReturnType<typeof getUser>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getUser>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUser>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUser>>, ApiError, TData>({
     queryKey: apiKeys.getUser(id),
     queryFn: () => getUser(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1848,13 +1910,13 @@ function _videosQueryOptions<TData = Awaited<ReturnType<typeof videos>>>(
     UseQueryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData>({
     queryKey: apiKeys.videos(params),
     queryFn: () => videos(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1993,13 +2055,7 @@ export function useGetArticlesInfinite<
 >(
   params?: Parameters<typeof getArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2009,9 +2065,7 @@ export function useGetArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2021,13 +2075,7 @@ export function useGetArticlesInfinite<
 >(
   params?: Parameters<typeof getArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2041,7 +2089,7 @@ export function useGetArticlesInfinite<
     queryKey: [...apiKeys.getArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2088,13 +2136,7 @@ export function useGetLatestArticlesInfinite<
 >(
   params?: Parameters<typeof getLatestArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getLatestArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getLatestArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2104,9 +2146,7 @@ export function useGetLatestArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getLatestArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getLatestArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getLatestArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2116,13 +2156,7 @@ export function useGetLatestArticlesInfinite<
 >(
   params?: Parameters<typeof getLatestArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getLatestArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getLatestArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2136,7 +2170,7 @@ export function useGetLatestArticlesInfinite<
     queryKey: [...apiKeys.getLatestArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getLatestArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2256,13 +2290,7 @@ export function useGetUserArticlesInfinite<
 >(
   params?: Parameters<typeof getUserArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2272,9 +2300,7 @@ export function useGetUserArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUserArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUserArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2284,13 +2310,7 @@ export function useGetUserArticlesInfinite<
 >(
   params?: Parameters<typeof getUserArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2304,7 +2324,7 @@ export function useGetUserArticlesInfinite<
     queryKey: [...apiKeys.getUserArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getUserArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2355,13 +2375,7 @@ export function useGetUserPublishedArticlesInfinite<
 >(
   params?: Parameters<typeof getUserPublishedArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserPublishedArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserPublishedArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2371,9 +2385,7 @@ export function useGetUserPublishedArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserPublishedArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUserPublishedArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUserPublishedArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2386,13 +2398,7 @@ export function useGetUserPublishedArticlesInfinite<
 >(
   params?: Parameters<typeof getUserPublishedArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserPublishedArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserPublishedArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2406,7 +2412,7 @@ export function useGetUserPublishedArticlesInfinite<
     queryKey: [...apiKeys.getUserPublishedArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getUserPublishedArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2460,9 +2466,7 @@ export function useGetUserUnpublishedArticlesInfinite<
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserUnpublishedArticles>>,
       ApiError,
-      TData,
-      QueryKey,
-      unknown
+      TData
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2473,9 +2477,7 @@ export function useGetUserUnpublishedArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserUnpublishedArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUserUnpublishedArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUserUnpublishedArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2491,9 +2493,7 @@ export function useGetUserUnpublishedArticlesInfinite<
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserUnpublishedArticles>>,
       ApiError,
-      TData,
-      QueryKey,
-      unknown
+      TData
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2508,7 +2508,7 @@ export function useGetUserUnpublishedArticlesInfinite<
     queryKey: [...apiKeys.getUserUnpublishedArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getUserUnpublishedArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2555,13 +2555,7 @@ export function useGetUserAllArticlesInfinite<
 >(
   params?: Parameters<typeof getUserAllArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserAllArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserAllArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2571,9 +2565,7 @@ export function useGetUserAllArticlesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUserAllArticles>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUserAllArticles>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUserAllArticles>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2583,13 +2575,7 @@ export function useGetUserAllArticlesInfinite<
 >(
   params?: Parameters<typeof getUserAllArticles>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUserAllArticles>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUserAllArticles>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2603,7 +2589,7 @@ export function useGetUserAllArticlesInfinite<
     queryKey: [...apiKeys.getUserAllArticles(params), 'infinite'],
     queryFn: ({ pageParam }) => getUserAllArticles({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2827,13 +2813,7 @@ export function useGetCommentsByArticleIdInfinite<
 >(
   params?: Parameters<typeof getCommentsByArticleId>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getCommentsByArticleId>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getCommentsByArticleId>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2843,9 +2823,7 @@ export function useGetCommentsByArticleIdInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getCommentsByArticleId>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getCommentsByArticleId>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getCommentsByArticleId>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2858,13 +2836,7 @@ export function useGetCommentsByArticleIdInfinite<
 >(
   params?: Parameters<typeof getCommentsByArticleId>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getCommentsByArticleId>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getCommentsByArticleId>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2878,7 +2850,7 @@ export function useGetCommentsByArticleIdInfinite<
     queryKey: [...apiKeys.getCommentsByArticleId(params), 'infinite'],
     queryFn: ({ pageParam }) => getCommentsByArticleId({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2991,13 +2963,7 @@ export function useGetFollowersInfinite<
 >(
   params?: Parameters<typeof getFollowers>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFollowers>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFollowers>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3007,9 +2973,7 @@ export function useGetFollowersInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getFollowers>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getFollowers>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getFollowers>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3019,13 +2983,7 @@ export function useGetFollowersInfinite<
 >(
   params?: Parameters<typeof getFollowers>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFollowers>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFollowers>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3039,7 +2997,7 @@ export function useGetFollowersInfinite<
     queryKey: [...apiKeys.getFollowers(params), 'infinite'],
     queryFn: ({ pageParam }) => getFollowers({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3197,13 +3155,7 @@ export function useGetOrganizationsInfinite<
 >(
   params?: Parameters<typeof getOrganizations>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getOrganizations>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3213,9 +3165,7 @@ export function useGetOrganizationsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getOrganizations>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getOrganizations>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getOrganizations>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3225,13 +3175,7 @@ export function useGetOrganizationsInfinite<
 >(
   params?: Parameters<typeof getOrganizations>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getOrganizations>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3245,7 +3189,7 @@ export function useGetOrganizationsInfinite<
     queryKey: [...apiKeys.getOrganizations(params), 'infinite'],
     queryFn: ({ pageParam }) => getOrganizations({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3393,13 +3337,7 @@ export function useGetPodcastEpisodesInfinite<
 >(
   params?: Parameters<typeof getPodcastEpisodes>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getPodcastEpisodes>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getPodcastEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3409,9 +3347,7 @@ export function useGetPodcastEpisodesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getPodcastEpisodes>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getPodcastEpisodes>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getPodcastEpisodes>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3421,13 +3357,7 @@ export function useGetPodcastEpisodesInfinite<
 >(
   params?: Parameters<typeof getPodcastEpisodes>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getPodcastEpisodes>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getPodcastEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3441,7 +3371,7 @@ export function useGetPodcastEpisodesInfinite<
     queryKey: [...apiKeys.getPodcastEpisodes(params), 'infinite'],
     queryFn: ({ pageParam }) => getPodcastEpisodes({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3523,13 +3453,7 @@ export function useGetReadinglistInfinite<
 >(
   params?: Parameters<typeof getReadinglist>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getReadinglist>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getReadinglist>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3539,9 +3463,7 @@ export function useGetReadinglistInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getReadinglist>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getReadinglist>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getReadinglist>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3551,13 +3473,7 @@ export function useGetReadinglistInfinite<
 >(
   params?: Parameters<typeof getReadinglist>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getReadinglist>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getReadinglist>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3571,7 +3487,7 @@ export function useGetReadinglistInfinite<
     queryKey: [...apiKeys.getReadinglist(params), 'infinite'],
     queryFn: ({ pageParam }) => getReadinglist({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3616,13 +3532,7 @@ export function useGetSurveys<TData = Awaited<ReturnType<typeof getSurveys>>>(
 export function useGetSurveysInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getSurveys>>>>(
   params?: Parameters<typeof getSurveys>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getSurveys>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getSurveys>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3632,9 +3542,7 @@ export function useGetSurveysInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getSurveys>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getSurveys>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getSurveys>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3642,13 +3550,7 @@ export function useGetSurveysInfinite(
 export function useGetSurveysInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getSurveys>>>>(
   params?: Parameters<typeof getSurveys>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getSurveys>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getSurveys>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3662,7 +3564,7 @@ export function useGetSurveysInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     queryKey: [...apiKeys.getSurveys(params), 'infinite'],
     queryFn: ({ pageParam }) => getSurveys({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3822,13 +3724,7 @@ export function useGetTags<TData = Awaited<ReturnType<typeof getTags>>>(
 export function useGetTagsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getTags>>>>(
   params?: Parameters<typeof getTags>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTags>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTags>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3838,9 +3734,7 @@ export function useGetTagsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getTags>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getTags>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getTags>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3848,13 +3742,7 @@ export function useGetTagsInfinite(
 export function useGetTagsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getTags>>>>(
   params?: Parameters<typeof getTags>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTags>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTags>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3862,7 +3750,7 @@ export function useGetTagsInfinite<TData = InfiniteData<Awaited<ReturnType<typeo
     queryKey: [...apiKeys.getTags(params), 'infinite'],
     queryFn: ({ pageParam }) => getTags({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3973,7 +3861,7 @@ export function useVideos<TData = Awaited<ReturnType<typeof videos>>>(
 export function useVideosInfinite<TData = InfiniteData<Awaited<ReturnType<typeof videos>>>>(
   params?: Parameters<typeof videos>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData, QueryKey, unknown>,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3983,9 +3871,7 @@ export function useVideosInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof videos>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof videos>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof videos>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3993,7 +3879,7 @@ export function useVideosInfinite(
 export function useVideosInfinite<TData = InfiniteData<Awaited<ReturnType<typeof videos>>>>(
   params?: Parameters<typeof videos>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData, QueryKey, unknown>,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof videos>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4001,7 +3887,7 @@ export function useVideosInfinite<TData = InfiniteData<Awaited<ReturnType<typeof
     queryKey: [...apiKeys.videos(params), 'infinite'],
     queryFn: ({ pageParam }) => videos({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4020,7 +3906,11 @@ export function useCreateAgentSession(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createAgentSession>>,
+  ApiError,
+  Parameters<typeof createAgentSession>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createAgentSession>>,
     ApiError,
@@ -4040,7 +3930,11 @@ export function useCreateArticle(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createArticle>>,
+  ApiError,
+  Parameters<typeof createArticle>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createArticle>>,
     ApiError,
@@ -4060,7 +3954,11 @@ export function useUpdateArticle(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateArticle>>,
+  ApiError,
+  { id: Parameters<typeof updateArticle>[0]; body: Parameters<typeof updateArticle>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateArticle>>,
     ApiError,
@@ -4080,7 +3978,11 @@ export function useUnpublishArticle(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unpublishArticle>>,
+  ApiError,
+  { id: Parameters<typeof unpublishArticle>[0]; params: Parameters<typeof unpublishArticle>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof unpublishArticle>>,
     ApiError,
@@ -4096,7 +3998,7 @@ export function useCreateSegment(
     UseMutationOptions<Awaited<ReturnType<typeof createSegment>>, ApiError, void>,
     'mutationFn'
   >
-) {
+): UseMutationResult<Awaited<ReturnType<typeof createSegment>>, ApiError, void> {
   return useMutation<Awaited<ReturnType<typeof createSegment>>, ApiError, void>({
     mutationFn: () => createSegment(),
     ...options,
@@ -4112,7 +4014,11 @@ export function useDeleteSegment(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSegment>>,
+  ApiError,
+  Parameters<typeof deleteSegment>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteSegment>>,
     ApiError,
@@ -4132,7 +4038,11 @@ export function useAddUsersToSegment(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof addUsersToSegment>>,
+  ApiError,
+  { id: Parameters<typeof addUsersToSegment>[0]; body: Parameters<typeof addUsersToSegment>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof addUsersToSegment>>,
     ApiError,
@@ -4155,7 +4065,14 @@ export function useRemoveUsersFromSegment(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeUsersFromSegment>>,
+  ApiError,
+  {
+    id: Parameters<typeof removeUsersFromSegment>[0]
+    body: Parameters<typeof removeUsersFromSegment>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeUsersFromSegment>>,
     ApiError,
@@ -4178,7 +4095,11 @@ export function useCreateApiBillboards(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createApiBillboards>>,
+  ApiError,
+  Parameters<typeof createApiBillboards>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createApiBillboards>>,
     ApiError,
@@ -4201,7 +4122,14 @@ export function useUpdateApiBillboardsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateApiBillboardsById>>,
+  ApiError,
+  {
+    id: Parameters<typeof updateApiBillboardsById>[0]
+    body: Parameters<typeof updateApiBillboardsById>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateApiBillboardsById>>,
     ApiError,
@@ -4224,7 +4152,11 @@ export function useUpdateApiBillboardsByIdUnpublish(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateApiBillboardsByIdUnpublish>>,
+  ApiError,
+  Parameters<typeof updateApiBillboardsByIdUnpublish>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateApiBillboardsByIdUnpublish>>,
     ApiError,
@@ -4244,7 +4176,11 @@ export function useCreateOrganization(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createOrganization>>,
+  ApiError,
+  Parameters<typeof createOrganization>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createOrganization>>,
     ApiError,
@@ -4267,7 +4203,14 @@ export function useUpdateApiOrganizationsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateApiOrganizationsById>>,
+  ApiError,
+  {
+    id: Parameters<typeof updateApiOrganizationsById>[0]
+    body: Parameters<typeof updateApiOrganizationsById>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateApiOrganizationsById>>,
     ApiError,
@@ -4290,7 +4233,11 @@ export function useDeleteApiOrganizationsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteApiOrganizationsById>>,
+  ApiError,
+  Parameters<typeof deleteApiOrganizationsById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteApiOrganizationsById>>,
     ApiError,
@@ -4310,7 +4257,11 @@ export function useCreateApiPages(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createApiPages>>,
+  ApiError,
+  Parameters<typeof createApiPages>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createApiPages>>,
     ApiError,
@@ -4333,7 +4284,11 @@ export function useUpdateApiPagesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateApiPagesById>>,
+  ApiError,
+  { id: Parameters<typeof updateApiPagesById>[0]; body: Parameters<typeof updateApiPagesById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateApiPagesById>>,
     ApiError,
@@ -4353,7 +4308,11 @@ export function useDeleteApiPagesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteApiPagesById>>,
+  ApiError,
+  Parameters<typeof deleteApiPagesById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteApiPagesById>>,
     ApiError,
@@ -4373,7 +4332,11 @@ export function useCreateApiReactionsToggle(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createApiReactionsToggle>>,
+  ApiError,
+  Parameters<typeof createApiReactionsToggle>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createApiReactionsToggle>>,
     ApiError,
@@ -4393,7 +4356,11 @@ export function useCreateApiReactions(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createApiReactions>>,
+  ApiError,
+  Parameters<typeof createApiReactions>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createApiReactions>>,
     ApiError,
@@ -4413,7 +4380,11 @@ export function useSuspendUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof suspendUser>>,
+  ApiError,
+  Parameters<typeof suspendUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof suspendUser>>,
     ApiError,
@@ -4433,7 +4404,11 @@ export function useLimitUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof limitUser>>,
+  ApiError,
+  Parameters<typeof limitUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof limitUser>>,
     ApiError,
@@ -4453,7 +4428,11 @@ export function useUnLimitUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unLimitUser>>,
+  ApiError,
+  Parameters<typeof unLimitUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof unLimitUser>>,
     ApiError,
@@ -4473,7 +4452,11 @@ export function useSpamUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof spamUser>>,
+  ApiError,
+  Parameters<typeof spamUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof spamUser>>,
     ApiError,
@@ -4493,7 +4476,11 @@ export function useUnSpamUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unSpamUser>>,
+  ApiError,
+  Parameters<typeof unSpamUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof unSpamUser>>,
     ApiError,
@@ -4513,7 +4500,11 @@ export function useTrustUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof trustUser>>,
+  ApiError,
+  Parameters<typeof trustUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof trustUser>>,
     ApiError,
@@ -4533,7 +4524,11 @@ export function useUnTrustUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unTrustUser>>,
+  ApiError,
+  Parameters<typeof unTrustUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof unTrustUser>>,
     ApiError,
@@ -4553,7 +4548,11 @@ export function useUnpublishUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unpublishUser>>,
+  ApiError,
+  Parameters<typeof unpublishUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof unpublishUser>>,
     ApiError,
@@ -4573,7 +4572,11 @@ export function usePostAdminUsersCreate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postAdminUsersCreate>>,
+  ApiError,
+  Parameters<typeof postAdminUsersCreate>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postAdminUsersCreate>>,
     ApiError,

@@ -16,6 +16,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
@@ -40,8 +41,10 @@ import {
 
 export const taskKeys = {
   all: () => ['tasks'] as const,
-  list: (params?: Parameters<typeof listTasks>[0]) => ['tasks', 'list', params] as const,
-  detail: (id: Parameters<typeof getTask>[0]) => ['tasks', id] as const,
+  list: (params?: Parameters<typeof listTasks>[0]): readonly ['tasks', 'list', typeof params] =>
+    ['tasks', 'list', params] as const,
+  detail: (id: Parameters<typeof getTask>[0]): readonly ['tasks', typeof id] =>
+    ['tasks', id] as const,
 }
 
 export const userKeys = {
@@ -49,10 +52,23 @@ export const userKeys = {
   detail: (
     userId: Parameters<typeof listUserTasks>[0],
     params?: Parameters<typeof listUserTasks>[1]
-  ) => ['users', userId, params] as const,
+  ): readonly ['users', typeof userId, typeof params] => ['users', userId, params] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _listTasksQueryOptions<TData = Awaited<ReturnType<typeof listTasks>>>(
   params?: Parameters<typeof listTasks>[0],
@@ -60,13 +76,13 @@ function _listTasksQueryOptions<TData = Awaited<ReturnType<typeof listTasks>>>(
     UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError, TData>({
     queryKey: taskKeys.list(params),
     queryFn: () => listTasks(params),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -105,13 +121,13 @@ function _listUserTasksQueryOptions<TData = Awaited<ReturnType<typeof listUserTa
     UseQueryOptions<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError, TData>({
     queryKey: userKeys.detail(userId, params),
     queryFn: () => listUserTasks(userId, params),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -152,13 +168,13 @@ function _getTaskQueryOptions<TData = Awaited<ReturnType<typeof getTask>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getTask>>, GetTaskError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTask>>, GetTaskError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTask>>, GetTaskError, TData>({
     queryKey: taskKeys.detail(id),
     queryFn: () => getTask(id),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -264,11 +280,13 @@ export function useListTasksQueries<
   TCombinedResult = UseQueryResult<Awaited<ReturnType<typeof listTasks>>, ListTasksError>[],
 >(
   paramsList: ReadonlyArray<Parameters<typeof listTasks>[0]>,
-  options?: Omit<
-    UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError>,
-    'queryKey' | 'queryFn'
-  >,
-  combine?: (
+  options:
+    | undefined
+    | Omit<
+        UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError>,
+        'queryKey' | 'queryFn'
+      >,
+  combine: (
     results: UseQueryResult<Awaited<ReturnType<typeof listTasks>>, ListTasksError>[]
   ) => TCombinedResult
 ): NoInfer<TCombinedResult>
@@ -303,13 +321,7 @@ export function useListTasksQueries<
 export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listTasks>>>>(
   params?: Parameters<typeof listTasks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listTasks>>,
-      ListTasksError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ListTasksError>
@@ -319,9 +331,7 @@ export function useListTasksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof listTasks>>,
       ListTasksError,
-      InfiniteData<Awaited<ReturnType<typeof listTasks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof listTasks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -329,13 +339,7 @@ export function useListTasksInfinite(
 export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listTasks>>>>(
   params?: Parameters<typeof listTasks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listTasks>>,
-      ListTasksError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listTasks>>, ListTasksError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -349,7 +353,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     queryKey: [...taskKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => listTasks({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 30000,
     gcTime: 300000,
@@ -441,11 +445,13 @@ export function useListUserTasksQueries<
       params?: Parameters<typeof listUserTasks>[1],
     ]
   >,
-  options?: Omit<
-    UseQueryOptions<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError>,
-    'queryKey' | 'queryFn'
-  >,
-  combine?: (
+  options:
+    | undefined
+    | Omit<
+        UseQueryOptions<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError>,
+        'queryKey' | 'queryFn'
+      >,
+  combine: (
     results: UseQueryResult<Awaited<ReturnType<typeof listUserTasks>>, ListUserTasksError>[]
   ) => TCombinedResult
 ): NoInfer<TCombinedResult>
@@ -562,11 +568,13 @@ export function useGetTaskQueries<
   TCombinedResult = UseQueryResult<Awaited<ReturnType<typeof getTask>>, GetTaskError>[],
 >(
   paramsList: ReadonlyArray<Parameters<typeof getTask>[0]>,
-  options?: Omit<
-    UseQueryOptions<Awaited<ReturnType<typeof getTask>>, GetTaskError>,
-    'queryKey' | 'queryFn'
-  >,
-  combine?: (
+  options:
+    | undefined
+    | Omit<
+        UseQueryOptions<Awaited<ReturnType<typeof getTask>>, GetTaskError>,
+        'queryKey' | 'queryFn'
+      >,
+  combine: (
     results: UseQueryResult<Awaited<ReturnType<typeof getTask>>, GetTaskError>[]
   ) => TCombinedResult
 ): NoInfer<TCombinedResult>
@@ -660,7 +668,7 @@ function _withOptimisticUpdate<TData, TError, TVariables, TContext, TQueryData>(
       return onError?.(error, variables, result?.context, ...args)
     },
     onSuccess: (data, variables, result, ...args) =>
-      onSuccess?.(data, variables, result.context as TContext, ...args),
+      onSuccess?.(data, variables, result?.context as TContext, ...args),
     onSettled: (data, error, variables, result, ...args) => {
       if (result?.queryKey !== undefined) {
         void queryClient.invalidateQueries({ queryKey: result.queryKey })
@@ -680,7 +688,12 @@ export function useCreateTask<TContext = unknown, TQueryData = unknown>(
     >,
     'mutationFn'
   > & { optimistic?: OptimisticUpdate<Parameters<typeof createTask>[0], TQueryData> }
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTask>>,
+  CreateTaskError,
+  Parameters<typeof createTask>[0],
+  OptimisticContext<TContext>
+> {
   const queryClient = useQueryClient()
   const mutationOptions = _withOptimisticUpdate(queryClient, options)
   return useMutation<
@@ -709,7 +722,12 @@ export function useUploadTaskAttachment<TContext = unknown, TQueryData = unknown
     >,
     'mutationFn'
   > & { optimistic?: OptimisticUpdate<Parameters<typeof uploadTaskAttachment>[0], TQueryData> }
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadTaskAttachment>>,
+  ApiError,
+  Parameters<typeof uploadTaskAttachment>[0],
+  OptimisticContext<TContext>
+> {
   const queryClient = useQueryClient()
   const mutationOptions = _withOptimisticUpdate(queryClient, options)
   return useMutation<
@@ -743,7 +761,12 @@ export function useUpdateTask<TContext = unknown, TQueryData = unknown>(
       TQueryData
     >
   }
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateTask>>,
+  UpdateTaskError,
+  { id: Parameters<typeof updateTask>[0]; body: Parameters<typeof updateTask>[1] },
+  OptimisticContext<TContext>
+> {
   const queryClient = useQueryClient()
   const mutationOptions = _withOptimisticUpdate(queryClient, options)
   return useMutation<
@@ -774,7 +797,12 @@ export function useDeleteTask<TContext = unknown, TQueryData = unknown>(
     >,
     'mutationFn'
   > & { optimistic?: OptimisticUpdate<Parameters<typeof deleteTask>[0], TQueryData> }
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTask>>,
+  DeleteTaskError,
+  Parameters<typeof deleteTask>[0],
+  OptimisticContext<TContext>
+> {
   const queryClient = useQueryClient()
   const mutationOptions = _withOptimisticUpdate(queryClient, options)
   return useMutation<

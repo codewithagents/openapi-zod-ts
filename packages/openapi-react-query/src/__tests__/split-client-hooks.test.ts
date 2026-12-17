@@ -180,3 +180,64 @@ describe('hooks against a split_by_tag client', () => {
     expect(compile(files).length).toBeGreaterThan(0)
   }, 30_000)
 })
+
+describe('hook bindings and declaration emit (#464)', () => {
+  const operations = [
+    'query',
+    'queries',
+    'useQuery',
+    'suspenseQuery',
+    'queryInfinite',
+    'infiniteQuery',
+    'queryOptions',
+    'queryQueryOptions',
+    'client',
+    'queryClient',
+    'mutation',
+  ]
+  const collisions: OpenAPIV3_1.Document = {
+    ...spec,
+    paths: Object.fromEntries(
+      operations.map((operationId) => [
+        '/items/' + operationId,
+        {
+          [operationId === 'mutation' ? 'post' : 'get']: {
+            operationId,
+            parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+            responses: {
+              '200': {
+                description: 'OK',
+                content: { 'text/plain': { schema: { type: 'string' } } },
+              },
+            },
+          },
+        },
+      ])
+    ),
+  }
+  const hooks = generateHooks(collisions, {
+    staleTime: 0,
+    gcTime: 0,
+    suspense: true,
+    queries: true,
+    optimisticUpdates: true,
+  })
+
+  it('keeps client exports, primary and derived hooks distinct from TanStack imports', () => {
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(collisions).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+    }
+    for (const f of generateClientFiles(collisions, {})) files[f.filename] = f.content
+    expect(compile(files)).toEqual([])
+  })
+
+  it('emits standalone declarations for options, key factories and hooks', () => {
+    const { diagnostics } = ts.transpileDeclaration(hooks.content, {
+      fileName: hooks.filename,
+      reportDiagnostics: true,
+    })
+    expect(diagnostics?.map((d) => d.messageText)).toEqual([])
+  })
+})

@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   createApiKeys,
@@ -104,29 +105,49 @@ import {
 
 export const emailKeys = {
   all: () => ['emails'] as const,
-  getEmails: (params?: Parameters<typeof getEmails>[0]) => ['emails', 'getEmails', params] as const,
-  getEmailsReceiving: (params?: Parameters<typeof getEmailsReceiving>[0]) =>
+  getEmails: (
+    params?: Parameters<typeof getEmails>[0]
+  ): readonly ['emails', 'getEmails', typeof params] => ['emails', 'getEmails', params] as const,
+  getEmailsReceiving: (
+    params?: Parameters<typeof getEmailsReceiving>[0]
+  ): readonly ['emails', 'getEmailsReceiving', typeof params] =>
     ['emails', 'getEmailsReceiving', params] as const,
-  getEmailsByEmailId: (emailId: Parameters<typeof getEmailsByEmailId>[0]) =>
+  getEmailsByEmailId: (
+    emailId: Parameters<typeof getEmailsByEmailId>[0]
+  ): readonly ['emails', 'getEmailsByEmailId', typeof emailId] =>
     ['emails', 'getEmailsByEmailId', emailId] as const,
   getEmailsByEmailIdAttachments: (
     emailId: Parameters<typeof getEmailsByEmailIdAttachments>[0],
     params?: Parameters<typeof getEmailsByEmailIdAttachments>[1]
-  ) => ['emails', 'getEmailsByEmailIdAttachments', emailId, params] as const,
+  ): readonly ['emails', 'getEmailsByEmailIdAttachments', typeof emailId, typeof params] =>
+    ['emails', 'getEmailsByEmailIdAttachments', emailId, params] as const,
   getEmailsByEmailIdAttachmentsByAttachmentId: (
     emailId: Parameters<typeof getEmailsByEmailIdAttachmentsByAttachmentId>[0],
     attachmentId: Parameters<typeof getEmailsByEmailIdAttachmentsByAttachmentId>[1]
-  ) => ['emails', 'getEmailsByEmailIdAttachmentsByAttachmentId', emailId, attachmentId] as const,
-  getEmailsReceivingByEmailId: (emailId: Parameters<typeof getEmailsReceivingByEmailId>[0]) =>
+  ): readonly [
+    'emails',
+    'getEmailsByEmailIdAttachmentsByAttachmentId',
+    typeof emailId,
+    typeof attachmentId,
+  ] => ['emails', 'getEmailsByEmailIdAttachmentsByAttachmentId', emailId, attachmentId] as const,
+  getEmailsReceivingByEmailId: (
+    emailId: Parameters<typeof getEmailsReceivingByEmailId>[0]
+  ): readonly ['emails', 'getEmailsReceivingByEmailId', typeof emailId] =>
     ['emails', 'getEmailsReceivingByEmailId', emailId] as const,
   getEmailsReceivingByEmailIdAttachments: (
     emailId: Parameters<typeof getEmailsReceivingByEmailIdAttachments>[0],
     params?: Parameters<typeof getEmailsReceivingByEmailIdAttachments>[1]
-  ) => ['emails', 'getEmailsReceivingByEmailIdAttachments', emailId, params] as const,
+  ): readonly ['emails', 'getEmailsReceivingByEmailIdAttachments', typeof emailId, typeof params] =>
+    ['emails', 'getEmailsReceivingByEmailIdAttachments', emailId, params] as const,
   getEmailsReceivingByEmailIdAttachmentsByAttachmentId: (
     emailId: Parameters<typeof getEmailsReceivingByEmailIdAttachmentsByAttachmentId>[0],
     attachmentId: Parameters<typeof getEmailsReceivingByEmailIdAttachmentsByAttachmentId>[1]
-  ) =>
+  ): readonly [
+    'emails',
+    'getEmailsReceivingByEmailIdAttachmentsByAttachmentId',
+    typeof emailId,
+    typeof attachmentId,
+  ] =>
     [
       'emails',
       'getEmailsReceivingByEmailIdAttachmentsByAttachmentId',
@@ -137,105 +158,163 @@ export const emailKeys = {
 
 export const domainKeys = {
   all: () => ['domains'] as const,
-  list: (params?: Parameters<typeof getDomains>[0]) => ['domains', 'list', params] as const,
-  detail: (domainId: Parameters<typeof getDomainsByDomainId>[0]) => ['domains', domainId] as const,
+  list: (params?: Parameters<typeof getDomains>[0]): readonly ['domains', 'list', typeof params] =>
+    ['domains', 'list', params] as const,
+  detail: (
+    domainId: Parameters<typeof getDomainsByDomainId>[0]
+  ): readonly ['domains', typeof domainId] => ['domains', domainId] as const,
 }
 
 export const apiKeyKeys = {
   all: () => ['api-keys'] as const,
-  list: (params?: Parameters<typeof getApiKeys>[0]) => ['api-keys', 'list', params] as const,
+  list: (params?: Parameters<typeof getApiKeys>[0]): readonly ['api-keys', 'list', typeof params] =>
+    ['api-keys', 'list', params] as const,
 }
 
 export const templateKeys = {
   all: () => ['templates'] as const,
-  list: (params?: Parameters<typeof getTemplates>[0]) => ['templates', 'list', params] as const,
-  detail: (id: Parameters<typeof getTemplatesById>[0]) => ['templates', id] as const,
+  list: (
+    params?: Parameters<typeof getTemplates>[0]
+  ): readonly ['templates', 'list', typeof params] => ['templates', 'list', params] as const,
+  detail: (id: Parameters<typeof getTemplatesById>[0]): readonly ['templates', typeof id] =>
+    ['templates', id] as const,
 }
 
 export const audienceKeys = {
   all: () => ['audiences'] as const,
   list: () => ['audiences', 'list'] as const,
-  detail: (id: Parameters<typeof getAudiencesById>[0]) => ['audiences', id] as const,
+  detail: (id: Parameters<typeof getAudiencesById>[0]): readonly ['audiences', typeof id] =>
+    ['audiences', id] as const,
 }
 
 export const contactKeys = {
   all: () => ['contacts'] as const,
-  list: (params?: Parameters<typeof getContacts>[0]) => ['contacts', 'list', params] as const,
-  getContactsById: (id: Parameters<typeof getContactsById>[0]) =>
+  list: (
+    params?: Parameters<typeof getContacts>[0]
+  ): readonly ['contacts', 'list', typeof params] => ['contacts', 'list', params] as const,
+  getContactsById: (
+    id: Parameters<typeof getContactsById>[0]
+  ): readonly ['contacts', 'getContactsById', typeof id] =>
     ['contacts', 'getContactsById', id] as const,
   getContactsByContactIdSegments: (
     contactId: Parameters<typeof getContactsByContactIdSegments>[0],
     params?: Parameters<typeof getContactsByContactIdSegments>[1]
-  ) => ['contacts', 'getContactsByContactIdSegments', contactId, params] as const,
+  ): readonly ['contacts', 'getContactsByContactIdSegments', typeof contactId, typeof params] =>
+    ['contacts', 'getContactsByContactIdSegments', contactId, params] as const,
   getContactsByContactIdTopics: (
     contactId: Parameters<typeof getContactsByContactIdTopics>[0],
     params?: Parameters<typeof getContactsByContactIdTopics>[1]
-  ) => ['contacts', 'getContactsByContactIdTopics', contactId, params] as const,
+  ): readonly ['contacts', 'getContactsByContactIdTopics', typeof contactId, typeof params] =>
+    ['contacts', 'getContactsByContactIdTopics', contactId, params] as const,
 }
 
 export const broadcastKeys = {
   all: () => ['broadcasts'] as const,
-  list: (params?: Parameters<typeof getBroadcasts>[0]) => ['broadcasts', 'list', params] as const,
-  detail: (id: Parameters<typeof getBroadcastsById>[0]) => ['broadcasts', id] as const,
+  list: (
+    params?: Parameters<typeof getBroadcasts>[0]
+  ): readonly ['broadcasts', 'list', typeof params] => ['broadcasts', 'list', params] as const,
+  detail: (id: Parameters<typeof getBroadcastsById>[0]): readonly ['broadcasts', typeof id] =>
+    ['broadcasts', id] as const,
 }
 
 export const webhookKeys = {
   all: () => ['webhooks'] as const,
-  list: (params?: Parameters<typeof getWebhooks>[0]) => ['webhooks', 'list', params] as const,
-  detail: (webhookId: Parameters<typeof getWebhooksByWebhookId>[0]) =>
-    ['webhooks', webhookId] as const,
+  list: (
+    params?: Parameters<typeof getWebhooks>[0]
+  ): readonly ['webhooks', 'list', typeof params] => ['webhooks', 'list', params] as const,
+  detail: (
+    webhookId: Parameters<typeof getWebhooksByWebhookId>[0]
+  ): readonly ['webhooks', typeof webhookId] => ['webhooks', webhookId] as const,
 }
 
 export const segmentKeys = {
   all: () => ['segments'] as const,
-  list: (params?: Parameters<typeof getSegments>[0]) => ['segments', 'list', params] as const,
-  detail: (id: Parameters<typeof getSegmentsById>[0]) => ['segments', id] as const,
+  list: (
+    params?: Parameters<typeof getSegments>[0]
+  ): readonly ['segments', 'list', typeof params] => ['segments', 'list', params] as const,
+  detail: (id: Parameters<typeof getSegmentsById>[0]): readonly ['segments', typeof id] =>
+    ['segments', id] as const,
 }
 
 export const topicKeys = {
   all: () => ['topics'] as const,
-  list: (params?: Parameters<typeof getTopics>[0]) => ['topics', 'list', params] as const,
-  detail: (id: Parameters<typeof getTopicsById>[0]) => ['topics', id] as const,
+  list: (params?: Parameters<typeof getTopics>[0]): readonly ['topics', 'list', typeof params] =>
+    ['topics', 'list', params] as const,
+  detail: (id: Parameters<typeof getTopicsById>[0]): readonly ['topics', typeof id] =>
+    ['topics', id] as const,
 }
 
 export const contactPropertyKeys = {
   all: () => ['contact-properties'] as const,
-  list: (params?: Parameters<typeof getContactProperties>[0]) =>
+  list: (
+    params?: Parameters<typeof getContactProperties>[0]
+  ): readonly ['contact-properties', 'list', typeof params] =>
     ['contact-properties', 'list', params] as const,
-  detail: (id: Parameters<typeof getContactPropertiesById>[0]) =>
-    ['contact-properties', id] as const,
+  detail: (
+    id: Parameters<typeof getContactPropertiesById>[0]
+  ): readonly ['contact-properties', typeof id] => ['contact-properties', id] as const,
 }
 
 export const logKeys = {
   all: () => ['logs'] as const,
-  list: (params?: Parameters<typeof getLogs>[0]) => ['logs', 'list', params] as const,
-  detail: (logId: Parameters<typeof getLogsByLogId>[0]) => ['logs', logId] as const,
+  list: (params?: Parameters<typeof getLogs>[0]): readonly ['logs', 'list', typeof params] =>
+    ['logs', 'list', params] as const,
+  detail: (logId: Parameters<typeof getLogsByLogId>[0]): readonly ['logs', typeof logId] =>
+    ['logs', logId] as const,
 }
 
 export const automationKeys = {
   all: () => ['automations'] as const,
-  list: (params?: Parameters<typeof getAutomations>[0]) => ['automations', 'list', params] as const,
+  list: (
+    params?: Parameters<typeof getAutomations>[0]
+  ): readonly ['automations', 'list', typeof params] => ['automations', 'list', params] as const,
   getAutomationsByAutomationId: (
     automationId: Parameters<typeof getAutomationsByAutomationId>[0]
-  ) => ['automations', 'getAutomationsByAutomationId', automationId] as const,
+  ): readonly ['automations', 'getAutomationsByAutomationId', typeof automationId] =>
+    ['automations', 'getAutomationsByAutomationId', automationId] as const,
   getAutomationsByAutomationIdRuns: (
     automationId: Parameters<typeof getAutomationsByAutomationIdRuns>[0],
     params?: Parameters<typeof getAutomationsByAutomationIdRuns>[1]
-  ) => ['automations', 'getAutomationsByAutomationIdRuns', automationId, params] as const,
+  ): readonly [
+    'automations',
+    'getAutomationsByAutomationIdRuns',
+    typeof automationId,
+    typeof params,
+  ] => ['automations', 'getAutomationsByAutomationIdRuns', automationId, params] as const,
   getAutomationsByAutomationIdRunsByRunId: (
     automationId: Parameters<typeof getAutomationsByAutomationIdRunsByRunId>[0],
     runId: Parameters<typeof getAutomationsByAutomationIdRunsByRunId>[1]
-  ) => ['automations', 'getAutomationsByAutomationIdRunsByRunId', automationId, runId] as const,
+  ): readonly [
+    'automations',
+    'getAutomationsByAutomationIdRunsByRunId',
+    typeof automationId,
+    typeof runId,
+  ] => ['automations', 'getAutomationsByAutomationIdRunsByRunId', automationId, runId] as const,
 }
 
 export const eventKeys = {
   all: () => ['events'] as const,
-  list: (params?: Parameters<typeof getEvents>[0]) => ['events', 'list', params] as const,
-  detail: (identifier: Parameters<typeof getEventsByIdentifier>[0]) =>
-    ['events', identifier] as const,
+  list: (params?: Parameters<typeof getEvents>[0]): readonly ['events', 'list', typeof params] =>
+    ['events', 'list', params] as const,
+  detail: (
+    identifier: Parameters<typeof getEventsByIdentifier>[0]
+  ): readonly ['events', typeof identifier] => ['events', identifier] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getEmailsQueryOptions<TData = Awaited<ReturnType<typeof getEmails>>>(
   params?: Parameters<typeof getEmails>[0],
@@ -243,13 +322,13 @@ function _getEmailsQueryOptions<TData = Awaited<ReturnType<typeof getEmails>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getEmails>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEmails>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEmails>>, ApiError, TData>({
     queryKey: emailKeys.getEmails(params),
     queryFn: () => getEmails(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -287,13 +366,13 @@ function _getEmailsByEmailIdQueryOptions<TData = Awaited<ReturnType<typeof getEm
     UseQueryOptions<Awaited<ReturnType<typeof getEmailsByEmailId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEmailsByEmailId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEmailsByEmailId>>, ApiError, TData>({
     queryKey: emailKeys.getEmailsByEmailId(emailId),
     queryFn: () => getEmailsByEmailId(emailId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -340,13 +419,13 @@ function _getEmailsByEmailIdAttachmentsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getEmailsByEmailIdAttachments>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEmailsByEmailIdAttachments>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEmailsByEmailIdAttachments>>, ApiError, TData>({
     queryKey: emailKeys.getEmailsByEmailIdAttachments(emailId, params),
     queryFn: () => getEmailsByEmailIdAttachments(emailId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -402,7 +481,11 @@ function _getEmailsByEmailIdAttachmentsByAttachmentIdQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getEmailsByEmailIdAttachmentsByAttachmentId>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getEmailsByEmailIdAttachmentsByAttachmentId>>,
     ApiError,
@@ -412,7 +495,7 @@ function _getEmailsByEmailIdAttachmentsByAttachmentIdQueryOptions<
     queryFn: () => getEmailsByEmailIdAttachmentsByAttachmentId(emailId, attachmentId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -469,13 +552,13 @@ function _getEmailsReceivingQueryOptions<TData = Awaited<ReturnType<typeof getEm
     UseQueryOptions<Awaited<ReturnType<typeof getEmailsReceiving>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEmailsReceiving>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEmailsReceiving>>, ApiError, TData>({
     queryKey: emailKeys.getEmailsReceiving(params),
     queryFn: () => getEmailsReceiving(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -521,13 +604,13 @@ function _getEmailsReceivingByEmailIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getEmailsReceivingByEmailId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEmailsReceivingByEmailId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEmailsReceivingByEmailId>>, ApiError, TData>({
     queryKey: emailKeys.getEmailsReceivingByEmailId(emailId),
     queryFn: () => getEmailsReceivingByEmailId(emailId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -580,7 +663,11 @@ function _getEmailsReceivingByEmailIdAttachmentsQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getEmailsReceivingByEmailIdAttachments>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getEmailsReceivingByEmailIdAttachments>>,
     ApiError,
@@ -590,7 +677,7 @@ function _getEmailsReceivingByEmailIdAttachmentsQueryOptions<
     queryFn: () => getEmailsReceivingByEmailIdAttachments(emailId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -654,7 +741,11 @@ function _getEmailsReceivingByEmailIdAttachmentsByAttachmentIdQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getEmailsReceivingByEmailIdAttachmentsByAttachmentId>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getEmailsReceivingByEmailIdAttachmentsByAttachmentId>>,
     ApiError,
@@ -664,7 +755,7 @@ function _getEmailsReceivingByEmailIdAttachmentsByAttachmentIdQueryOptions<
     queryFn: () => getEmailsReceivingByEmailIdAttachmentsByAttachmentId(emailId, attachmentId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -727,13 +818,13 @@ function _getDomainsQueryOptions<TData = Awaited<ReturnType<typeof getDomains>>>
     UseQueryOptions<Awaited<ReturnType<typeof getDomains>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDomains>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDomains>>, ApiError, TData>({
     queryKey: domainKeys.list(params),
     queryFn: () => getDomains(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -773,13 +864,13 @@ function _getDomainsByDomainIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getDomainsByDomainId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDomainsByDomainId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDomainsByDomainId>>, ApiError, TData>({
     queryKey: domainKeys.detail(domainId),
     queryFn: () => getDomainsByDomainId(domainId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -823,13 +914,13 @@ function _getApiKeysQueryOptions<TData = Awaited<ReturnType<typeof getApiKeys>>>
     UseQueryOptions<Awaited<ReturnType<typeof getApiKeys>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiKeys>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiKeys>>, ApiError, TData>({
     queryKey: apiKeyKeys.list(params),
     queryFn: () => getApiKeys(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -867,13 +958,13 @@ function _getTemplatesQueryOptions<TData = Awaited<ReturnType<typeof getTemplate
     UseQueryOptions<Awaited<ReturnType<typeof getTemplates>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTemplates>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTemplates>>, ApiError, TData>({
     queryKey: templateKeys.list(params),
     queryFn: () => getTemplates(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -911,13 +1002,13 @@ function _getTemplatesByIdQueryOptions<TData = Awaited<ReturnType<typeof getTemp
     UseQueryOptions<Awaited<ReturnType<typeof getTemplatesById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTemplatesById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTemplatesById>>, ApiError, TData>({
     queryKey: templateKeys.detail(id),
     queryFn: () => getTemplatesById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -954,13 +1045,13 @@ function _getAudiencesQueryOptions<TData = Awaited<ReturnType<typeof getAudience
     UseQueryOptions<Awaited<ReturnType<typeof getAudiences>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAudiences>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAudiences>>, ApiError, TData>({
     queryKey: audienceKeys.list(),
     queryFn: () => getAudiences(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -998,13 +1089,13 @@ function _getAudiencesByIdQueryOptions<TData = Awaited<ReturnType<typeof getAudi
     UseQueryOptions<Awaited<ReturnType<typeof getAudiencesById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAudiencesById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAudiencesById>>, ApiError, TData>({
     queryKey: audienceKeys.detail(id),
     queryFn: () => getAudiencesById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1045,13 +1136,13 @@ function _getContactsQueryOptions<TData = Awaited<ReturnType<typeof getContacts>
     UseQueryOptions<Awaited<ReturnType<typeof getContacts>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContacts>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContacts>>, ApiError, TData>({
     queryKey: contactKeys.list(params),
     queryFn: () => getContacts(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1089,13 +1180,13 @@ function _getContactsByIdQueryOptions<TData = Awaited<ReturnType<typeof getConta
     UseQueryOptions<Awaited<ReturnType<typeof getContactsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContactsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContactsById>>, ApiError, TData>({
     queryKey: contactKeys.getContactsById(id),
     queryFn: () => getContactsById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1133,13 +1224,13 @@ function _getBroadcastsQueryOptions<TData = Awaited<ReturnType<typeof getBroadca
     UseQueryOptions<Awaited<ReturnType<typeof getBroadcasts>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getBroadcasts>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getBroadcasts>>, ApiError, TData>({
     queryKey: broadcastKeys.list(params),
     queryFn: () => getBroadcasts(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1177,13 +1268,13 @@ function _getBroadcastsByIdQueryOptions<TData = Awaited<ReturnType<typeof getBro
     UseQueryOptions<Awaited<ReturnType<typeof getBroadcastsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getBroadcastsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getBroadcastsById>>, ApiError, TData>({
     queryKey: broadcastKeys.detail(id),
     queryFn: () => getBroadcastsById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1225,13 +1316,13 @@ function _getWebhooksQueryOptions<TData = Awaited<ReturnType<typeof getWebhooks>
     UseQueryOptions<Awaited<ReturnType<typeof getWebhooks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getWebhooks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getWebhooks>>, ApiError, TData>({
     queryKey: webhookKeys.list(params),
     queryFn: () => getWebhooks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1271,13 +1362,13 @@ function _getWebhooksByWebhookIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getWebhooksByWebhookId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getWebhooksByWebhookId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getWebhooksByWebhookId>>, ApiError, TData>({
     queryKey: webhookKeys.detail(webhookId),
     queryFn: () => getWebhooksByWebhookId(webhookId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1321,13 +1412,13 @@ function _getSegmentsQueryOptions<TData = Awaited<ReturnType<typeof getSegments>
     UseQueryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>({
     queryKey: segmentKeys.list(params),
     queryFn: () => getSegments(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1365,13 +1456,13 @@ function _getSegmentsByIdQueryOptions<TData = Awaited<ReturnType<typeof getSegme
     UseQueryOptions<Awaited<ReturnType<typeof getSegmentsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSegmentsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSegmentsById>>, ApiError, TData>({
     queryKey: segmentKeys.detail(id),
     queryFn: () => getSegmentsById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1409,13 +1500,13 @@ function _getTopicsQueryOptions<TData = Awaited<ReturnType<typeof getTopics>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getTopics>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTopics>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTopics>>, ApiError, TData>({
     queryKey: topicKeys.list(params),
     queryFn: () => getTopics(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1453,13 +1544,13 @@ function _getTopicsByIdQueryOptions<TData = Awaited<ReturnType<typeof getTopicsB
     UseQueryOptions<Awaited<ReturnType<typeof getTopicsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTopicsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTopicsById>>, ApiError, TData>({
     queryKey: topicKeys.detail(id),
     queryFn: () => getTopicsById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1499,13 +1590,13 @@ function _getContactPropertiesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getContactProperties>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContactProperties>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContactProperties>>, ApiError, TData>({
     queryKey: contactPropertyKeys.list(params),
     queryFn: () => getContactProperties(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1551,13 +1642,13 @@ function _getContactPropertiesByIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getContactPropertiesById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContactPropertiesById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContactPropertiesById>>, ApiError, TData>({
     queryKey: contactPropertyKeys.detail(id),
     queryFn: () => getContactPropertiesById(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1604,13 +1695,13 @@ function _getContactsByContactIdSegmentsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getContactsByContactIdSegments>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContactsByContactIdSegments>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContactsByContactIdSegments>>, ApiError, TData>({
     queryKey: contactKeys.getContactsByContactIdSegments(contactId, params),
     queryFn: () => getContactsByContactIdSegments(contactId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1662,13 +1753,13 @@ function _getContactsByContactIdTopicsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getContactsByContactIdTopics>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getContactsByContactIdTopics>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getContactsByContactIdTopics>>, ApiError, TData>({
     queryKey: contactKeys.getContactsByContactIdTopics(contactId, params),
     queryFn: () => getContactsByContactIdTopics(contactId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1717,13 +1808,13 @@ function _getLogsQueryOptions<TData = Awaited<ReturnType<typeof getLogs>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getLogs>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLogs>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLogs>>, ApiError, TData>({
     queryKey: logKeys.list(params),
     queryFn: () => getLogs(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1761,13 +1852,13 @@ function _getLogsByLogIdQueryOptions<TData = Awaited<ReturnType<typeof getLogsBy
     UseQueryOptions<Awaited<ReturnType<typeof getLogsByLogId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLogsByLogId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLogsByLogId>>, ApiError, TData>({
     queryKey: logKeys.detail(logId),
     queryFn: () => getLogsByLogId(logId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1805,13 +1896,13 @@ function _getAutomationsQueryOptions<TData = Awaited<ReturnType<typeof getAutoma
     UseQueryOptions<Awaited<ReturnType<typeof getAutomations>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAutomations>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAutomations>>, ApiError, TData>({
     queryKey: automationKeys.list(params),
     queryFn: () => getAutomations(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1851,13 +1942,13 @@ function _getAutomationsByAutomationIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAutomationsByAutomationId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAutomationsByAutomationId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAutomationsByAutomationId>>, ApiError, TData>({
     queryKey: automationKeys.getAutomationsByAutomationId(automationId),
     queryFn: () => getAutomationsByAutomationId(automationId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1906,7 +1997,7 @@ function _getAutomationsByAutomationIdRunsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAutomationsByAutomationIdRuns>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAutomationsByAutomationIdRuns>>, ApiError, TData> {
   return queryOptions<
     Awaited<ReturnType<typeof getAutomationsByAutomationIdRuns>>,
     ApiError,
@@ -1916,7 +2007,7 @@ function _getAutomationsByAutomationIdRunsQueryOptions<
     queryFn: () => getAutomationsByAutomationIdRuns(automationId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1972,7 +2063,11 @@ function _getAutomationsByAutomationIdRunsByRunIdQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getAutomationsByAutomationIdRunsByRunId>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getAutomationsByAutomationIdRunsByRunId>>,
     ApiError,
@@ -1982,7 +2077,7 @@ function _getAutomationsByAutomationIdRunsByRunIdQueryOptions<
     queryFn: () => getAutomationsByAutomationIdRunsByRunId(automationId, runId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2039,13 +2134,13 @@ function _getEventsQueryOptions<TData = Awaited<ReturnType<typeof getEvents>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEvents>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEvents>>, ApiError, TData>({
     queryKey: eventKeys.list(params),
     queryFn: () => getEvents(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2085,13 +2180,13 @@ function _getEventsByIdentifierQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getEventsByIdentifier>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getEventsByIdentifier>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getEventsByIdentifier>>, ApiError, TData>({
     queryKey: eventKeys.detail(identifier),
     queryFn: () => getEventsByIdentifier(identifier),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2168,13 +2263,7 @@ export function useGetEmails<TData = Awaited<ReturnType<typeof getEmails>>>(
 export function useGetEmailsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getEmails>>>>(
   params?: Parameters<typeof getEmails>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEmails>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEmails>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2184,9 +2273,7 @@ export function useGetEmailsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getEmails>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getEmails>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getEmails>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2194,13 +2281,7 @@ export function useGetEmailsInfinite(
 export function useGetEmailsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getEmails>>>>(
   params?: Parameters<typeof getEmails>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEmails>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEmails>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2214,7 +2295,7 @@ export function useGetEmailsInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     queryKey: [...emailKeys.getEmails(params), 'infinite'],
     queryFn: ({ pageParam }) => getEmails({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2395,13 +2476,7 @@ export function useGetEmailsReceivingInfinite<
 >(
   params?: Parameters<typeof getEmailsReceiving>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEmailsReceiving>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEmailsReceiving>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2411,9 +2486,7 @@ export function useGetEmailsReceivingInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getEmailsReceiving>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getEmailsReceiving>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getEmailsReceiving>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2423,13 +2496,7 @@ export function useGetEmailsReceivingInfinite<
 >(
   params?: Parameters<typeof getEmailsReceiving>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEmailsReceiving>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEmailsReceiving>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2443,7 +2510,7 @@ export function useGetEmailsReceivingInfinite<
     queryKey: [...emailKeys.getEmailsReceiving(params), 'infinite'],
     queryFn: ({ pageParam }) => getEmailsReceiving({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2647,13 +2714,7 @@ export function useGetDomains<TData = Awaited<ReturnType<typeof getDomains>>>(
 export function useGetDomainsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getDomains>>>>(
   params?: Parameters<typeof getDomains>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getDomains>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getDomains>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2663,9 +2724,7 @@ export function useGetDomainsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getDomains>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getDomains>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getDomains>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2673,13 +2732,7 @@ export function useGetDomainsInfinite(
 export function useGetDomainsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getDomains>>>>(
   params?: Parameters<typeof getDomains>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getDomains>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getDomains>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2693,7 +2746,7 @@ export function useGetDomainsInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     queryKey: [...domainKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getDomains({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2773,13 +2826,7 @@ export function useGetApiKeys<TData = Awaited<ReturnType<typeof getApiKeys>>>(
 export function useGetApiKeysInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getApiKeys>>>>(
   params?: Parameters<typeof getApiKeys>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getApiKeys>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getApiKeys>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2789,9 +2836,7 @@ export function useGetApiKeysInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getApiKeys>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getApiKeys>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getApiKeys>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2799,13 +2844,7 @@ export function useGetApiKeysInfinite(
 export function useGetApiKeysInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getApiKeys>>>>(
   params?: Parameters<typeof getApiKeys>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getApiKeys>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getApiKeys>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2819,7 +2858,7 @@ export function useGetApiKeysInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     queryKey: [...apiKeyKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getApiKeys({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -2866,13 +2905,7 @@ export function useGetTemplatesInfinite<
 >(
   params?: Parameters<typeof getTemplates>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTemplates>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTemplates>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -2882,9 +2915,7 @@ export function useGetTemplatesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getTemplates>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getTemplates>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getTemplates>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -2894,13 +2925,7 @@ export function useGetTemplatesInfinite<
 >(
   params?: Parameters<typeof getTemplates>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTemplates>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTemplates>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -2914,7 +2939,7 @@ export function useGetTemplatesInfinite<
     queryKey: [...templateKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getTemplates({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3068,13 +3093,7 @@ export function useGetContactsInfinite<
 >(
   params?: Parameters<typeof getContacts>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getContacts>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getContacts>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3084,9 +3103,7 @@ export function useGetContactsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getContacts>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getContacts>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getContacts>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3096,13 +3113,7 @@ export function useGetContactsInfinite<
 >(
   params?: Parameters<typeof getContacts>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getContacts>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getContacts>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3116,7 +3127,7 @@ export function useGetContactsInfinite<
     queryKey: [...contactKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getContacts({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3198,13 +3209,7 @@ export function useGetBroadcastsInfinite<
 >(
   params?: Parameters<typeof getBroadcasts>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getBroadcasts>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getBroadcasts>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3214,9 +3219,7 @@ export function useGetBroadcastsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getBroadcasts>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getBroadcasts>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getBroadcasts>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3226,13 +3229,7 @@ export function useGetBroadcastsInfinite<
 >(
   params?: Parameters<typeof getBroadcasts>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getBroadcasts>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getBroadcasts>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3246,7 +3243,7 @@ export function useGetBroadcastsInfinite<
     queryKey: [...broadcastKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getBroadcasts({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3328,13 +3325,7 @@ export function useGetWebhooksInfinite<
 >(
   params?: Parameters<typeof getWebhooks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getWebhooks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getWebhooks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3344,9 +3335,7 @@ export function useGetWebhooksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getWebhooks>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getWebhooks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getWebhooks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3356,13 +3345,7 @@ export function useGetWebhooksInfinite<
 >(
   params?: Parameters<typeof getWebhooks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getWebhooks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getWebhooks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3376,7 +3359,7 @@ export function useGetWebhooksInfinite<
     queryKey: [...webhookKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getWebhooks({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3462,13 +3445,7 @@ export function useGetSegmentsInfinite<
 >(
   params?: Parameters<typeof getSegments>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getSegments>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3478,9 +3455,7 @@ export function useGetSegmentsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getSegments>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getSegments>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getSegments>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3490,13 +3465,7 @@ export function useGetSegmentsInfinite<
 >(
   params?: Parameters<typeof getSegments>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getSegments>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getSegments>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3510,7 +3479,7 @@ export function useGetSegmentsInfinite<
     queryKey: [...segmentKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getSegments({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3590,13 +3559,7 @@ export function useGetTopics<TData = Awaited<ReturnType<typeof getTopics>>>(
 export function useGetTopicsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getTopics>>>>(
   params?: Parameters<typeof getTopics>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTopics>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTopics>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3606,9 +3569,7 @@ export function useGetTopicsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getTopics>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getTopics>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getTopics>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3616,13 +3577,7 @@ export function useGetTopicsInfinite(
 export function useGetTopicsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getTopics>>>>(
   params?: Parameters<typeof getTopics>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getTopics>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getTopics>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3636,7 +3591,7 @@ export function useGetTopicsInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     queryKey: [...topicKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getTopics({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3718,13 +3673,7 @@ export function useGetContactPropertiesInfinite<
 >(
   params?: Parameters<typeof getContactProperties>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getContactProperties>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getContactProperties>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3734,9 +3683,7 @@ export function useGetContactPropertiesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getContactProperties>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getContactProperties>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getContactProperties>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3746,13 +3693,7 @@ export function useGetContactPropertiesInfinite<
 >(
   params?: Parameters<typeof getContactProperties>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getContactProperties>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getContactProperties>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3766,7 +3707,7 @@ export function useGetContactPropertiesInfinite<
     queryKey: [...contactPropertyKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getContactProperties({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -3934,13 +3875,7 @@ export function useGetLogs<TData = Awaited<ReturnType<typeof getLogs>>>(
 export function useGetLogsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getLogs>>>>(
   params?: Parameters<typeof getLogs>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getLogs>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getLogs>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -3950,9 +3885,7 @@ export function useGetLogsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getLogs>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getLogs>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getLogs>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -3960,13 +3893,7 @@ export function useGetLogsInfinite(
 export function useGetLogsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getLogs>>>>(
   params?: Parameters<typeof getLogs>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getLogs>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getLogs>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -3974,7 +3901,7 @@ export function useGetLogsInfinite<TData = InfiniteData<Awaited<ReturnType<typeo
     queryKey: [...logKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getLogs({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4056,13 +3983,7 @@ export function useGetAutomationsInfinite<
 >(
   params?: Parameters<typeof getAutomations>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getAutomations>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getAutomations>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4072,9 +3993,7 @@ export function useGetAutomationsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getAutomations>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getAutomations>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getAutomations>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4084,13 +4003,7 @@ export function useGetAutomationsInfinite<
 >(
   params?: Parameters<typeof getAutomations>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getAutomations>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getAutomations>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4104,7 +4017,7 @@ export function useGetAutomationsInfinite<
     queryKey: [...automationKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getAutomations({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4284,13 +4197,7 @@ export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>>(
 export function useGetEventsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>>>(
   params?: Parameters<typeof getEvents>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEvents>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4300,9 +4207,7 @@ export function useGetEventsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getEvents>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getEvents>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getEvents>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4310,13 +4215,7 @@ export function useGetEventsInfinite(
 export function useGetEventsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>>>(
   params?: Parameters<typeof getEvents>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getEvents>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4330,7 +4229,7 @@ export function useGetEventsInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     queryKey: [...eventKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getEvents({ ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4384,7 +4283,11 @@ export function useCreateEmails(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createEmails>>,
+  ApiError,
+  { body: Parameters<typeof createEmails>[0]; params: Parameters<typeof createEmails>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createEmails>>,
     ApiError,
@@ -4404,7 +4307,11 @@ export function usePatchEmailsByEmailId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchEmailsByEmailId>>,
+  ApiError,
+  Parameters<typeof patchEmailsByEmailId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchEmailsByEmailId>>,
     ApiError,
@@ -4424,7 +4331,11 @@ export function useCreateEmailsByEmailIdCancel(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createEmailsByEmailIdCancel>>,
+  ApiError,
+  Parameters<typeof createEmailsByEmailIdCancel>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createEmailsByEmailIdCancel>>,
     ApiError,
@@ -4447,7 +4358,11 @@ export function useCreateEmailsBatch(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createEmailsBatch>>,
+  ApiError,
+  { body: Parameters<typeof createEmailsBatch>[0]; params: Parameters<typeof createEmailsBatch>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createEmailsBatch>>,
     ApiError,
@@ -4470,7 +4385,11 @@ export function useCreateDomains(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createDomains>>,
+  ApiError,
+  Parameters<typeof createDomains>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createDomains>>,
     ApiError,
@@ -4493,7 +4412,14 @@ export function usePatchDomainsByDomainId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchDomainsByDomainId>>,
+  ApiError,
+  {
+    domainId: Parameters<typeof patchDomainsByDomainId>[0]
+    body: Parameters<typeof patchDomainsByDomainId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchDomainsByDomainId>>,
     ApiError,
@@ -4516,7 +4442,11 @@ export function useDeleteDomainsByDomainId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteDomainsByDomainId>>,
+  ApiError,
+  Parameters<typeof deleteDomainsByDomainId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteDomainsByDomainId>>,
     ApiError,
@@ -4536,7 +4466,11 @@ export function useCreateDomainsByDomainIdVerify(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createDomainsByDomainIdVerify>>,
+  ApiError,
+  Parameters<typeof createDomainsByDomainIdVerify>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createDomainsByDomainIdVerify>>,
     ApiError,
@@ -4556,7 +4490,11 @@ export function useCreateApiKeys(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createApiKeys>>,
+  ApiError,
+  Parameters<typeof createApiKeys>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createApiKeys>>,
     ApiError,
@@ -4576,7 +4514,11 @@ export function useDeleteApiKeysByApiKeyId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteApiKeysByApiKeyId>>,
+  ApiError,
+  Parameters<typeof deleteApiKeysByApiKeyId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteApiKeysByApiKeyId>>,
     ApiError,
@@ -4596,7 +4538,11 @@ export function useCreateTemplates(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTemplates>>,
+  ApiError,
+  Parameters<typeof createTemplates>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTemplates>>,
     ApiError,
@@ -4619,7 +4565,11 @@ export function usePatchTemplatesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchTemplatesById>>,
+  ApiError,
+  { id: Parameters<typeof patchTemplatesById>[0]; body: Parameters<typeof patchTemplatesById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchTemplatesById>>,
     ApiError,
@@ -4639,7 +4589,11 @@ export function useDeleteTemplatesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTemplatesById>>,
+  ApiError,
+  Parameters<typeof deleteTemplatesById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteTemplatesById>>,
     ApiError,
@@ -4659,7 +4613,11 @@ export function useCreateTemplatesByIdPublish(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTemplatesByIdPublish>>,
+  ApiError,
+  Parameters<typeof createTemplatesByIdPublish>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTemplatesByIdPublish>>,
     ApiError,
@@ -4679,7 +4637,11 @@ export function useCreateTemplatesByIdDuplicate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTemplatesByIdDuplicate>>,
+  ApiError,
+  Parameters<typeof createTemplatesByIdDuplicate>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTemplatesByIdDuplicate>>,
     ApiError,
@@ -4700,7 +4662,11 @@ export function useCreateAudiences(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createAudiences>>,
+  ApiError,
+  Parameters<typeof createAudiences>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createAudiences>>,
     ApiError,
@@ -4721,7 +4687,11 @@ export function useDeleteAudiencesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAudiencesById>>,
+  ApiError,
+  Parameters<typeof deleteAudiencesById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteAudiencesById>>,
     ApiError,
@@ -4741,7 +4711,11 @@ export function useCreateContacts(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createContacts>>,
+  ApiError,
+  Parameters<typeof createContacts>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createContacts>>,
     ApiError,
@@ -4761,7 +4735,11 @@ export function usePatchContactsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchContactsById>>,
+  ApiError,
+  { id: Parameters<typeof patchContactsById>[0]; body: Parameters<typeof patchContactsById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchContactsById>>,
     ApiError,
@@ -4781,7 +4759,11 @@ export function useDeleteContactsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteContactsById>>,
+  ApiError,
+  Parameters<typeof deleteContactsById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteContactsById>>,
     ApiError,
@@ -4801,7 +4783,11 @@ export function useCreateBroadcasts(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createBroadcasts>>,
+  ApiError,
+  Parameters<typeof createBroadcasts>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createBroadcasts>>,
     ApiError,
@@ -4824,7 +4810,11 @@ export function usePatchBroadcastsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchBroadcastsById>>,
+  ApiError,
+  { id: Parameters<typeof patchBroadcastsById>[0]; body: Parameters<typeof patchBroadcastsById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchBroadcastsById>>,
     ApiError,
@@ -4847,7 +4837,11 @@ export function useDeleteBroadcastsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteBroadcastsById>>,
+  ApiError,
+  Parameters<typeof deleteBroadcastsById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteBroadcastsById>>,
     ApiError,
@@ -4870,7 +4864,14 @@ export function useCreateBroadcastsByIdSend(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createBroadcastsByIdSend>>,
+  ApiError,
+  {
+    id: Parameters<typeof createBroadcastsByIdSend>[0]
+    body: Parameters<typeof createBroadcastsByIdSend>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createBroadcastsByIdSend>>,
     ApiError,
@@ -4893,7 +4894,11 @@ export function useCreateWebhooks(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createWebhooks>>,
+  ApiError,
+  Parameters<typeof createWebhooks>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createWebhooks>>,
     ApiError,
@@ -4916,7 +4921,14 @@ export function usePatchWebhooksByWebhookId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchWebhooksByWebhookId>>,
+  ApiError,
+  {
+    webhookId: Parameters<typeof patchWebhooksByWebhookId>[0]
+    body: Parameters<typeof patchWebhooksByWebhookId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchWebhooksByWebhookId>>,
     ApiError,
@@ -4939,7 +4951,11 @@ export function useDeleteWebhooksByWebhookId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteWebhooksByWebhookId>>,
+  ApiError,
+  Parameters<typeof deleteWebhooksByWebhookId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteWebhooksByWebhookId>>,
     ApiError,
@@ -4959,7 +4975,11 @@ export function useCreateSegments(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createSegments>>,
+  ApiError,
+  Parameters<typeof createSegments>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createSegments>>,
     ApiError,
@@ -4979,7 +4999,11 @@ export function useDeleteSegmentsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSegmentsById>>,
+  ApiError,
+  Parameters<typeof deleteSegmentsById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteSegmentsById>>,
     ApiError,
@@ -4999,7 +5023,11 @@ export function useCreateTopics(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTopics>>,
+  ApiError,
+  Parameters<typeof createTopics>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTopics>>,
     ApiError,
@@ -5019,7 +5047,11 @@ export function usePatchTopicsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchTopicsById>>,
+  ApiError,
+  { id: Parameters<typeof patchTopicsById>[0]; body: Parameters<typeof patchTopicsById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchTopicsById>>,
     ApiError,
@@ -5039,7 +5071,11 @@ export function useDeleteTopicsById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTopicsById>>,
+  ApiError,
+  Parameters<typeof deleteTopicsById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteTopicsById>>,
     ApiError,
@@ -5059,7 +5095,11 @@ export function useCreateContactProperties(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createContactProperties>>,
+  ApiError,
+  Parameters<typeof createContactProperties>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createContactProperties>>,
     ApiError,
@@ -5082,7 +5122,14 @@ export function usePatchContactPropertiesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchContactPropertiesById>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchContactPropertiesById>[0]
+    body: Parameters<typeof patchContactPropertiesById>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchContactPropertiesById>>,
     ApiError,
@@ -5105,7 +5152,11 @@ export function useDeleteContactPropertiesById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteContactPropertiesById>>,
+  ApiError,
+  Parameters<typeof deleteContactPropertiesById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteContactPropertiesById>>,
     ApiError,
@@ -5128,7 +5179,14 @@ export function useCreateContactsByContactIdSegmentsBySegmentId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createContactsByContactIdSegmentsBySegmentId>>,
+  ApiError,
+  {
+    contactId: Parameters<typeof createContactsByContactIdSegmentsBySegmentId>[0]
+    segmentId: Parameters<typeof createContactsByContactIdSegmentsBySegmentId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createContactsByContactIdSegmentsBySegmentId>>,
     ApiError,
@@ -5155,7 +5213,14 @@ export function useDeleteContactsByContactIdSegmentsBySegmentId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteContactsByContactIdSegmentsBySegmentId>>,
+  ApiError,
+  {
+    contactId: Parameters<typeof deleteContactsByContactIdSegmentsBySegmentId>[0]
+    segmentId: Parameters<typeof deleteContactsByContactIdSegmentsBySegmentId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteContactsByContactIdSegmentsBySegmentId>>,
     ApiError,
@@ -5182,7 +5247,14 @@ export function usePatchContactsByContactIdTopics(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchContactsByContactIdTopics>>,
+  ApiError,
+  {
+    contactId: Parameters<typeof patchContactsByContactIdTopics>[0]
+    body: Parameters<typeof patchContactsByContactIdTopics>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchContactsByContactIdTopics>>,
     ApiError,
@@ -5205,7 +5277,11 @@ export function useCreateAutomations(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createAutomations>>,
+  ApiError,
+  Parameters<typeof createAutomations>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createAutomations>>,
     ApiError,
@@ -5228,7 +5304,14 @@ export function usePatchAutomationsByAutomationId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchAutomationsByAutomationId>>,
+  ApiError,
+  {
+    automationId: Parameters<typeof patchAutomationsByAutomationId>[0]
+    body: Parameters<typeof patchAutomationsByAutomationId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchAutomationsByAutomationId>>,
     ApiError,
@@ -5251,7 +5334,11 @@ export function useDeleteAutomationsByAutomationId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAutomationsByAutomationId>>,
+  ApiError,
+  Parameters<typeof deleteAutomationsByAutomationId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteAutomationsByAutomationId>>,
     ApiError,
@@ -5271,7 +5358,11 @@ export function useCreateAutomationsByAutomationIdStop(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createAutomationsByAutomationIdStop>>,
+  ApiError,
+  Parameters<typeof createAutomationsByAutomationIdStop>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createAutomationsByAutomationIdStop>>,
     ApiError,
@@ -5291,7 +5382,11 @@ export function useCreateEvents(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createEvents>>,
+  ApiError,
+  Parameters<typeof createEvents>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createEvents>>,
     ApiError,
@@ -5311,7 +5406,11 @@ export function useCreateEventsSend(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createEventsSend>>,
+  ApiError,
+  Parameters<typeof createEventsSend>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createEventsSend>>,
     ApiError,
@@ -5334,7 +5433,14 @@ export function usePatchEventsByIdentifier(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchEventsByIdentifier>>,
+  ApiError,
+  {
+    identifier: Parameters<typeof patchEventsByIdentifier>[0]
+    body: Parameters<typeof patchEventsByIdentifier>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchEventsByIdentifier>>,
     ApiError,
@@ -5357,7 +5463,11 @@ export function useDeleteEventsByIdentifier(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteEventsByIdentifier>>,
+  ApiError,
+  Parameters<typeof deleteEventsByIdentifier>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteEventsByIdentifier>>,
     ApiError,

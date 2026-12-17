@@ -12,11 +12,25 @@ import { getLatestByBaseCurrency, type ApiError } from './client.js'
 
 export const latestKeys = {
   all: () => ['latest'] as const,
-  detail: (baseCurrency: Parameters<typeof getLatestByBaseCurrency>[0]) =>
-    ['latest', baseCurrency] as const,
+  detail: (
+    baseCurrency: Parameters<typeof getLatestByBaseCurrency>[0]
+  ): readonly ['latest', typeof baseCurrency] => ['latest', baseCurrency] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getLatestByBaseCurrencyQueryOptions<
   TData = Awaited<ReturnType<typeof getLatestByBaseCurrency>>,
@@ -26,13 +40,13 @@ function _getLatestByBaseCurrencyQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getLatestByBaseCurrency>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLatestByBaseCurrency>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLatestByBaseCurrency>>, ApiError, TData>({
     queryKey: latestKeys.detail(baseCurrency),
     queryFn: () => getLatestByBaseCurrency(baseCurrency),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 

@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   deleteStoredPaymentMethodsStoredPaymentMethodId,
@@ -44,8 +45,9 @@ import {
 
 export const paymentLinkKeys = {
   all: () => ['paymentLinks'] as const,
-  detail: (linkId: Parameters<typeof getPaymentLinksLinkId>[0]) =>
-    ['paymentLinks', linkId] as const,
+  detail: (
+    linkId: Parameters<typeof getPaymentLinksLinkId>[0]
+  ): readonly ['paymentLinks', typeof linkId] => ['paymentLinks', linkId] as const,
 }
 
 export const sessionKeys = {
@@ -53,16 +55,32 @@ export const sessionKeys = {
   detail: (
     sessionId: Parameters<typeof getSessionsSessionId>[0],
     params: Parameters<typeof getSessionsSessionId>[1]
-  ) => ['sessions', sessionId, params] as const,
+  ): readonly ['sessions', typeof sessionId, typeof params] =>
+    ['sessions', sessionId, params] as const,
 }
 
 export const storedPaymentMethodKeys = {
   all: () => ['storedPaymentMethods'] as const,
-  list: (params?: Parameters<typeof getStoredPaymentMethods>[0]) =>
+  list: (
+    params?: Parameters<typeof getStoredPaymentMethods>[0]
+  ): readonly ['storedPaymentMethods', 'list', typeof params] =>
     ['storedPaymentMethods', 'list', params] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getPaymentLinksLinkIdQueryOptions<
   TData = Awaited<ReturnType<typeof getPaymentLinksLinkId>>,
@@ -72,13 +90,13 @@ function _getPaymentLinksLinkIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getPaymentLinksLinkId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPaymentLinksLinkId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPaymentLinksLinkId>>, ApiError, TData>({
     queryKey: paymentLinkKeys.detail(linkId),
     queryFn: () => getPaymentLinksLinkId(linkId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -125,13 +143,13 @@ function _getSessionsSessionIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getSessionsSessionId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSessionsSessionId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSessionsSessionId>>, ApiError, TData>({
     queryKey: sessionKeys.detail(sessionId, params),
     queryFn: () => getSessionsSessionId(sessionId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -180,13 +198,13 @@ function _getStoredPaymentMethodsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getStoredPaymentMethods>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getStoredPaymentMethods>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getStoredPaymentMethods>>, ApiError, TData>({
     queryKey: storedPaymentMethodKeys.list(params),
     queryFn: () => getStoredPaymentMethods(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -351,7 +369,14 @@ export function usePostApplePaySessions(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postApplePaySessions>>,
+  ApiError,
+  {
+    body: Parameters<typeof postApplePaySessions>[0]
+    params: Parameters<typeof postApplePaySessions>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postApplePaySessions>>,
     ApiError,
@@ -374,7 +399,11 @@ export function usePostCancels(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postCancels>>,
+  ApiError,
+  { body: Parameters<typeof postCancels>[0]; params: Parameters<typeof postCancels>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postCancels>>,
     ApiError,
@@ -394,7 +423,11 @@ export function usePostCardDetails(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postCardDetails>>,
+  ApiError,
+  { body: Parameters<typeof postCardDetails>[0]; params: Parameters<typeof postCardDetails>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postCardDetails>>,
     ApiError,
@@ -417,7 +450,14 @@ export function usePostDonationCampaigns(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postDonationCampaigns>>,
+  ApiError,
+  {
+    body: Parameters<typeof postDonationCampaigns>[0]
+    params: Parameters<typeof postDonationCampaigns>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postDonationCampaigns>>,
     ApiError,
@@ -440,7 +480,11 @@ export function usePostDonations(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postDonations>>,
+  ApiError,
+  { body: Parameters<typeof postDonations>[0]; params: Parameters<typeof postDonations>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postDonations>>,
     ApiError,
@@ -460,7 +504,11 @@ export function usePostForward(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postForward>>,
+  ApiError,
+  { body: Parameters<typeof postForward>[0]; params: Parameters<typeof postForward>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postForward>>,
     ApiError,
@@ -480,7 +528,11 @@ export function usePostOrders(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postOrders>>,
+  ApiError,
+  { body: Parameters<typeof postOrders>[0]; params: Parameters<typeof postOrders>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postOrders>>,
     ApiError,
@@ -503,7 +555,11 @@ export function usePostOrdersCancel(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postOrdersCancel>>,
+  ApiError,
+  { body: Parameters<typeof postOrdersCancel>[0]; params: Parameters<typeof postOrdersCancel>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postOrdersCancel>>,
     ApiError,
@@ -524,7 +580,11 @@ export function usePostOriginKeys(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postOriginKeys>>,
+  ApiError,
+  { body: Parameters<typeof postOriginKeys>[0]; params: Parameters<typeof postOriginKeys>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postOriginKeys>>,
     ApiError,
@@ -547,7 +607,11 @@ export function usePostPaymentLinks(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentLinks>>,
+  ApiError,
+  { body: Parameters<typeof postPaymentLinks>[0]; params: Parameters<typeof postPaymentLinks>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentLinks>>,
     ApiError,
@@ -570,7 +634,14 @@ export function usePatchPaymentLinksLinkId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchPaymentLinksLinkId>>,
+  ApiError,
+  {
+    linkId: Parameters<typeof patchPaymentLinksLinkId>[0]
+    body: Parameters<typeof patchPaymentLinksLinkId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchPaymentLinksLinkId>>,
     ApiError,
@@ -596,7 +667,14 @@ export function usePostPaymentMethods(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentMethods>>,
+  ApiError,
+  {
+    body: Parameters<typeof postPaymentMethods>[0]
+    params: Parameters<typeof postPaymentMethods>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentMethods>>,
     ApiError,
@@ -622,7 +700,14 @@ export function usePostPaymentMethodsBalance(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentMethodsBalance>>,
+  ApiError,
+  {
+    body: Parameters<typeof postPaymentMethodsBalance>[0]
+    params: Parameters<typeof postPaymentMethodsBalance>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentMethodsBalance>>,
     ApiError,
@@ -645,7 +730,11 @@ export function usePostPayments(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPayments>>,
+  ApiError,
+  { body: Parameters<typeof postPayments>[0]; params: Parameters<typeof postPayments>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPayments>>,
     ApiError,
@@ -668,7 +757,14 @@ export function usePostPaymentsDetails(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsDetails>>,
+  ApiError,
+  {
+    body: Parameters<typeof postPaymentsDetails>[0]
+    params: Parameters<typeof postPaymentsDetails>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsDetails>>,
     ApiError,
@@ -695,7 +791,15 @@ export function usePostPaymentsPaymentPspReferenceAmountUpdates(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceAmountUpdates>>,
+  ApiError,
+  {
+    paymentPspReference: Parameters<typeof postPaymentsPaymentPspReferenceAmountUpdates>[0]
+    body: Parameters<typeof postPaymentsPaymentPspReferenceAmountUpdates>[1]
+    params: Parameters<typeof postPaymentsPaymentPspReferenceAmountUpdates>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceAmountUpdates>>,
     ApiError,
@@ -724,7 +828,15 @@ export function usePostPaymentsPaymentPspReferenceCancels(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceCancels>>,
+  ApiError,
+  {
+    paymentPspReference: Parameters<typeof postPaymentsPaymentPspReferenceCancels>[0]
+    body: Parameters<typeof postPaymentsPaymentPspReferenceCancels>[1]
+    params: Parameters<typeof postPaymentsPaymentPspReferenceCancels>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceCancels>>,
     ApiError,
@@ -753,7 +865,15 @@ export function usePostPaymentsPaymentPspReferenceCaptures(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceCaptures>>,
+  ApiError,
+  {
+    paymentPspReference: Parameters<typeof postPaymentsPaymentPspReferenceCaptures>[0]
+    body: Parameters<typeof postPaymentsPaymentPspReferenceCaptures>[1]
+    params: Parameters<typeof postPaymentsPaymentPspReferenceCaptures>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceCaptures>>,
     ApiError,
@@ -782,7 +902,15 @@ export function usePostPaymentsPaymentPspReferenceRefunds(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceRefunds>>,
+  ApiError,
+  {
+    paymentPspReference: Parameters<typeof postPaymentsPaymentPspReferenceRefunds>[0]
+    body: Parameters<typeof postPaymentsPaymentPspReferenceRefunds>[1]
+    params: Parameters<typeof postPaymentsPaymentPspReferenceRefunds>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceRefunds>>,
     ApiError,
@@ -811,7 +939,15 @@ export function usePostPaymentsPaymentPspReferenceReversals(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceReversals>>,
+  ApiError,
+  {
+    paymentPspReference: Parameters<typeof postPaymentsPaymentPspReferenceReversals>[0]
+    body: Parameters<typeof postPaymentsPaymentPspReferenceReversals>[1]
+    params: Parameters<typeof postPaymentsPaymentPspReferenceReversals>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaymentsPaymentPspReferenceReversals>>,
     ApiError,
@@ -839,7 +975,14 @@ export function usePostPaypalUpdateOrder(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postPaypalUpdateOrder>>,
+  ApiError,
+  {
+    body: Parameters<typeof postPaypalUpdateOrder>[0]
+    params: Parameters<typeof postPaypalUpdateOrder>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postPaypalUpdateOrder>>,
     ApiError,
@@ -862,7 +1005,11 @@ export function usePostSessions(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postSessions>>,
+  ApiError,
+  { body: Parameters<typeof postSessions>[0]; params: Parameters<typeof postSessions>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postSessions>>,
     ApiError,
@@ -885,7 +1032,14 @@ export function usePostStoredPaymentMethods(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postStoredPaymentMethods>>,
+  ApiError,
+  {
+    body: Parameters<typeof postStoredPaymentMethods>[0]
+    params: Parameters<typeof postStoredPaymentMethods>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postStoredPaymentMethods>>,
     ApiError,
@@ -911,7 +1065,14 @@ export function useDeleteStoredPaymentMethodsStoredPaymentMethodId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteStoredPaymentMethodsStoredPaymentMethodId>>,
+  ApiError,
+  {
+    storedPaymentMethodId: Parameters<typeof deleteStoredPaymentMethodsStoredPaymentMethodId>[0]
+    params: Parameters<typeof deleteStoredPaymentMethodsStoredPaymentMethodId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteStoredPaymentMethodsStoredPaymentMethodId>>,
     ApiError,
@@ -935,7 +1096,11 @@ export function usePostValidateShopperId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postValidateShopperId>>,
+  ApiError,
+  Parameters<typeof postValidateShopperId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postValidateShopperId>>,
     ApiError,

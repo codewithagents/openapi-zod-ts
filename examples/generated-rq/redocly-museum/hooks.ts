@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   buyMuseumTickets,
@@ -29,23 +30,42 @@ import {
 
 export const museumHourKeys = {
   all: () => ['museum-hours'] as const,
-  list: (params?: Parameters<typeof getMuseumHours>[0]) =>
-    ['museum-hours', 'list', params] as const,
+  list: (
+    params?: Parameters<typeof getMuseumHours>[0]
+  ): readonly ['museum-hours', 'list', typeof params] => ['museum-hours', 'list', params] as const,
 }
 
 export const specialEventKeys = {
   all: () => ['special-events'] as const,
-  list: (params?: Parameters<typeof listSpecialEvents>[0]) =>
+  list: (
+    params?: Parameters<typeof listSpecialEvents>[0]
+  ): readonly ['special-events', 'list', typeof params] =>
     ['special-events', 'list', params] as const,
-  detail: (eventId: Parameters<typeof getSpecialEvent>[0]) => ['special-events', eventId] as const,
+  detail: (
+    eventId: Parameters<typeof getSpecialEvent>[0]
+  ): readonly ['special-events', typeof eventId] => ['special-events', eventId] as const,
 }
 
 export const ticketKeys = {
   all: () => ['tickets'] as const,
-  detail: (ticketId: Parameters<typeof getTicketCode>[0]) => ['tickets', ticketId] as const,
+  detail: (ticketId: Parameters<typeof getTicketCode>[0]): readonly ['tickets', typeof ticketId] =>
+    ['tickets', ticketId] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getMuseumHoursQueryOptions<TData = Awaited<ReturnType<typeof getMuseumHours>>>(
   params?: Parameters<typeof getMuseumHours>[0],
@@ -53,13 +73,13 @@ function _getMuseumHoursQueryOptions<TData = Awaited<ReturnType<typeof getMuseum
     UseQueryOptions<Awaited<ReturnType<typeof getMuseumHours>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMuseumHours>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMuseumHours>>, ApiError, TData>({
     queryKey: museumHourKeys.list(params),
     queryFn: () => getMuseumHours(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -97,13 +117,13 @@ function _listSpecialEventsQueryOptions<TData = Awaited<ReturnType<typeof listSp
     UseQueryOptions<Awaited<ReturnType<typeof listSpecialEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listSpecialEvents>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listSpecialEvents>>, ApiError, TData>({
     queryKey: specialEventKeys.list(params),
     queryFn: () => listSpecialEvents(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -145,13 +165,13 @@ function _getSpecialEventQueryOptions<TData = Awaited<ReturnType<typeof getSpeci
     UseQueryOptions<Awaited<ReturnType<typeof getSpecialEvent>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSpecialEvent>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSpecialEvent>>, ApiError, TData>({
     queryKey: specialEventKeys.detail(eventId),
     queryFn: () => getSpecialEvent(eventId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -189,13 +209,13 @@ function _getTicketCodeQueryOptions<TData = Awaited<ReturnType<typeof getTicketC
     UseQueryOptions<Awaited<ReturnType<typeof getTicketCode>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTicketCode>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTicketCode>>, ApiError, TData>({
     queryKey: ticketKeys.detail(ticketId),
     queryFn: () => getTicketCode(ticketId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -268,13 +288,7 @@ export function useGetMuseumHoursInfinite<
 >(
   params?: Parameters<typeof getMuseumHours>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getMuseumHours>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getMuseumHours>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -284,9 +298,7 @@ export function useGetMuseumHoursInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getMuseumHours>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getMuseumHours>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getMuseumHours>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -296,13 +308,7 @@ export function useGetMuseumHoursInfinite<
 >(
   params?: Parameters<typeof getMuseumHours>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getMuseumHours>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getMuseumHours>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -316,7 +322,7 @@ export function useGetMuseumHoursInfinite<
     queryKey: [...museumHourKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => getMuseumHours({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -363,13 +369,7 @@ export function useListSpecialEventsInfinite<
 >(
   params?: Parameters<typeof listSpecialEvents>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listSpecialEvents>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listSpecialEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -379,9 +379,7 @@ export function useListSpecialEventsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof listSpecialEvents>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof listSpecialEvents>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof listSpecialEvents>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -391,13 +389,7 @@ export function useListSpecialEventsInfinite<
 >(
   params?: Parameters<typeof listSpecialEvents>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listSpecialEvents>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listSpecialEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -411,7 +403,7 @@ export function useListSpecialEventsInfinite<
     queryKey: [...specialEventKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) => listSpecialEvents({ ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -500,7 +492,11 @@ export function useCreateSpecialEvent(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createSpecialEvent>>,
+  ApiError,
+  Parameters<typeof createSpecialEvent>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createSpecialEvent>>,
     ApiError,
@@ -523,7 +519,14 @@ export function useUpdateSpecialEvent(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateSpecialEvent>>,
+  ApiError,
+  {
+    eventId: Parameters<typeof updateSpecialEvent>[0]
+    body: Parameters<typeof updateSpecialEvent>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateSpecialEvent>>,
     ApiError,
@@ -546,7 +549,11 @@ export function useDeleteSpecialEvent(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSpecialEvent>>,
+  ApiError,
+  Parameters<typeof deleteSpecialEvent>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteSpecialEvent>>,
     ApiError,
@@ -566,7 +573,11 @@ export function useBuyMuseumTickets(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof buyMuseumTickets>>,
+  ApiError,
+  Parameters<typeof buyMuseumTickets>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof buyMuseumTickets>>,
     ApiError,

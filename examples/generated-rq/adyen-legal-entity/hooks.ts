@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   deleteBusinessLinesId,
@@ -50,7 +51,8 @@ import {
 
 export const businessLineKeys = {
   all: () => ['businessLines'] as const,
-  detail: (id: Parameters<typeof getBusinessLinesId>[0]) => ['businessLines', id] as const,
+  detail: (id: Parameters<typeof getBusinessLinesId>[0]): readonly ['businessLines', typeof id] =>
+    ['businessLines', id] as const,
 }
 
 export const documentKeys = {
@@ -58,12 +60,14 @@ export const documentKeys = {
   detail: (
     id: Parameters<typeof getDocumentsId>[0],
     params?: Parameters<typeof getDocumentsId>[1]
-  ) => ['documents', id, params] as const,
+  ): readonly ['documents', typeof id, typeof params] => ['documents', id, params] as const,
 }
 
 export const legalEntityKeys = {
   all: () => ['legalEntities'] as const,
-  getLegalEntitiesId: (id: Parameters<typeof getLegalEntitiesId>[0]) =>
+  getLegalEntitiesId: (
+    id: Parameters<typeof getLegalEntitiesId>[0]
+  ): readonly ['legalEntities', 'getLegalEntitiesId', typeof id] =>
     ['legalEntities', 'getLegalEntitiesId', id] as const,
   getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptancereference: (
     id: Parameters<
@@ -75,7 +79,13 @@ export const legalEntityKeys = {
     params?: Parameters<
       typeof getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptancereference
     >[2]
-  ) =>
+  ): readonly [
+    'legalEntities',
+    'getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptancereference',
+    typeof id,
+    typeof termsofserviceacceptancereference,
+    typeof params,
+  ] =>
     [
       'legalEntities',
       'getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptancereference',
@@ -83,36 +93,61 @@ export const legalEntityKeys = {
       termsofserviceacceptancereference,
       params,
     ] as const,
-  getLegalEntitiesIdBusinessLines: (id: Parameters<typeof getLegalEntitiesIdBusinessLines>[0]) =>
+  getLegalEntitiesIdBusinessLines: (
+    id: Parameters<typeof getLegalEntitiesIdBusinessLines>[0]
+  ): readonly ['legalEntities', 'getLegalEntitiesIdBusinessLines', typeof id] =>
     ['legalEntities', 'getLegalEntitiesIdBusinessLines', id] as const,
   getLegalEntitiesIdPciQuestionnaires: (
     id: Parameters<typeof getLegalEntitiesIdPciQuestionnaires>[0]
-  ) => ['legalEntities', 'getLegalEntitiesIdPciQuestionnaires', id] as const,
+  ): readonly ['legalEntities', 'getLegalEntitiesIdPciQuestionnaires', typeof id] =>
+    ['legalEntities', 'getLegalEntitiesIdPciQuestionnaires', id] as const,
   getLegalEntitiesIdPciQuestionnairesPciid: (
     id: Parameters<typeof getLegalEntitiesIdPciQuestionnairesPciid>[0],
     pciid: Parameters<typeof getLegalEntitiesIdPciQuestionnairesPciid>[1]
-  ) => ['legalEntities', 'getLegalEntitiesIdPciQuestionnairesPciid', id, pciid] as const,
+  ): readonly [
+    'legalEntities',
+    'getLegalEntitiesIdPciQuestionnairesPciid',
+    typeof id,
+    typeof pciid,
+  ] => ['legalEntities', 'getLegalEntitiesIdPciQuestionnairesPciid', id, pciid] as const,
   getLegalEntitiesIdTermsOfServiceAcceptanceInfos: (
     id: Parameters<typeof getLegalEntitiesIdTermsOfServiceAcceptanceInfos>[0]
-  ) => ['legalEntities', 'getLegalEntitiesIdTermsOfServiceAcceptanceInfos', id] as const,
+  ): readonly ['legalEntities', 'getLegalEntitiesIdTermsOfServiceAcceptanceInfos', typeof id] =>
+    ['legalEntities', 'getLegalEntitiesIdTermsOfServiceAcceptanceInfos', id] as const,
   getLegalEntitiesIdTermsOfServiceStatus: (
     id: Parameters<typeof getLegalEntitiesIdTermsOfServiceStatus>[0]
-  ) => ['legalEntities', 'getLegalEntitiesIdTermsOfServiceStatus', id] as const,
+  ): readonly ['legalEntities', 'getLegalEntitiesIdTermsOfServiceStatus', typeof id] =>
+    ['legalEntities', 'getLegalEntitiesIdTermsOfServiceStatus', id] as const,
 }
 
 export const themeKeys = {
   all: () => ['themes'] as const,
   list: () => ['themes', 'list'] as const,
-  detail: (id: Parameters<typeof getThemesId>[0]) => ['themes', id] as const,
+  detail: (id: Parameters<typeof getThemesId>[0]): readonly ['themes', typeof id] =>
+    ['themes', id] as const,
 }
 
 export const transferInstrumentKeys = {
   all: () => ['transferInstruments'] as const,
-  detail: (id: Parameters<typeof getTransferInstrumentsId>[0]) =>
-    ['transferInstruments', id] as const,
+  detail: (
+    id: Parameters<typeof getTransferInstrumentsId>[0]
+  ): readonly ['transferInstruments', typeof id] => ['transferInstruments', id] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getBusinessLinesIdQueryOptions<TData = Awaited<ReturnType<typeof getBusinessLinesId>>>(
   id: Parameters<typeof getBusinessLinesId>[0],
@@ -120,13 +155,13 @@ function _getBusinessLinesIdQueryOptions<TData = Awaited<ReturnType<typeof getBu
     UseQueryOptions<Awaited<ReturnType<typeof getBusinessLinesId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getBusinessLinesId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getBusinessLinesId>>, ApiError, TData>({
     queryKey: businessLineKeys.detail(id),
     queryFn: () => getBusinessLinesId(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -171,13 +206,13 @@ function _getDocumentsIdQueryOptions<TData = Awaited<ReturnType<typeof getDocume
     UseQueryOptions<Awaited<ReturnType<typeof getDocumentsId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDocumentsId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDocumentsId>>, ApiError, TData>({
     queryKey: documentKeys.detail(id, params),
     queryFn: () => getDocumentsId(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -218,13 +253,13 @@ function _getLegalEntitiesIdQueryOptions<TData = Awaited<ReturnType<typeof getLe
     UseQueryOptions<Awaited<ReturnType<typeof getLegalEntitiesId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLegalEntitiesId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLegalEntitiesId>>, ApiError, TData>({
     queryKey: legalEntityKeys.getLegalEntitiesId(id),
     queryFn: () => getLegalEntitiesId(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -290,7 +325,15 @@ function _getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptan
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<
+    ReturnType<
+      typeof getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptancereference
+    >
+  >,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<
       ReturnType<
@@ -314,7 +357,7 @@ function _getLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofserviceacceptan
       ),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -431,14 +474,14 @@ function _getLegalEntitiesIdBusinessLinesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getLegalEntitiesIdBusinessLines>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getLegalEntitiesIdBusinessLines>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getLegalEntitiesIdBusinessLines>>, ApiError, TData>(
     {
       queryKey: legalEntityKeys.getLegalEntitiesIdBusinessLines(id),
       queryFn: () => getLegalEntitiesIdBusinessLines(id),
       staleTime: 0,
       gcTime: 300000,
-      ...options,
+      ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
     }
   )
 }
@@ -491,7 +534,11 @@ function _getLegalEntitiesIdPciQuestionnairesQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getLegalEntitiesIdPciQuestionnaires>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getLegalEntitiesIdPciQuestionnaires>>,
     ApiError,
@@ -501,7 +548,7 @@ function _getLegalEntitiesIdPciQuestionnairesQueryOptions<
     queryFn: () => getLegalEntitiesIdPciQuestionnaires(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -562,7 +609,11 @@ function _getLegalEntitiesIdPciQuestionnairesPciidQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getLegalEntitiesIdPciQuestionnairesPciid>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getLegalEntitiesIdPciQuestionnairesPciid>>,
     ApiError,
@@ -572,7 +623,7 @@ function _getLegalEntitiesIdPciQuestionnairesPciidQueryOptions<
     queryFn: () => getLegalEntitiesIdPciQuestionnairesPciid(id, pciid),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -635,7 +686,11 @@ function _getLegalEntitiesIdTermsOfServiceAcceptanceInfosQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getLegalEntitiesIdTermsOfServiceAcceptanceInfos>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getLegalEntitiesIdTermsOfServiceAcceptanceInfos>>,
     ApiError,
@@ -645,7 +700,7 @@ function _getLegalEntitiesIdTermsOfServiceAcceptanceInfosQueryOptions<
     queryFn: () => getLegalEntitiesIdTermsOfServiceAcceptanceInfos(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -705,7 +760,11 @@ function _getLegalEntitiesIdTermsOfServiceStatusQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getLegalEntitiesIdTermsOfServiceStatus>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getLegalEntitiesIdTermsOfServiceStatus>>,
     ApiError,
@@ -715,7 +774,7 @@ function _getLegalEntitiesIdTermsOfServiceStatusQueryOptions<
     queryFn: () => getLegalEntitiesIdTermsOfServiceStatus(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -768,13 +827,13 @@ function _getThemesQueryOptions<TData = Awaited<ReturnType<typeof getThemes>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getThemes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getThemes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getThemes>>, ApiError, TData>({
     queryKey: themeKeys.list(),
     queryFn: () => getThemes(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -809,13 +868,13 @@ function _getThemesIdQueryOptions<TData = Awaited<ReturnType<typeof getThemesId>
     UseQueryOptions<Awaited<ReturnType<typeof getThemesId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getThemesId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getThemesId>>, ApiError, TData>({
     queryKey: themeKeys.detail(id),
     queryFn: () => getThemesId(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -855,13 +914,13 @@ function _getTransferInstrumentsIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTransferInstrumentsId>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTransferInstrumentsId>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTransferInstrumentsId>>, ApiError, TData>({
     queryKey: transferInstrumentKeys.detail(id),
     queryFn: () => getTransferInstrumentsId(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1510,7 +1569,11 @@ export function usePostBusinessLines(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postBusinessLines>>,
+  ApiError,
+  Parameters<typeof postBusinessLines>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postBusinessLines>>,
     ApiError,
@@ -1533,7 +1596,14 @@ export function usePatchBusinessLinesId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchBusinessLinesId>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchBusinessLinesId>[0]
+    body: Parameters<typeof patchBusinessLinesId>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchBusinessLinesId>>,
     ApiError,
@@ -1556,7 +1626,11 @@ export function useDeleteBusinessLinesId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteBusinessLinesId>>,
+  ApiError,
+  Parameters<typeof deleteBusinessLinesId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteBusinessLinesId>>,
     ApiError,
@@ -1576,7 +1650,11 @@ export function usePostDocuments(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postDocuments>>,
+  ApiError,
+  { body: Parameters<typeof postDocuments>[0]; params: Parameters<typeof postDocuments>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postDocuments>>,
     ApiError,
@@ -1600,7 +1678,15 @@ export function usePatchDocumentsId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchDocumentsId>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchDocumentsId>[0]
+    body: Parameters<typeof patchDocumentsId>[1]
+    params: Parameters<typeof patchDocumentsId>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchDocumentsId>>,
     ApiError,
@@ -1624,7 +1710,11 @@ export function useDeleteDocumentsId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteDocumentsId>>,
+  ApiError,
+  Parameters<typeof deleteDocumentsId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteDocumentsId>>,
     ApiError,
@@ -1647,7 +1737,11 @@ export function usePostLegalEntities(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntities>>,
+  ApiError,
+  { body: Parameters<typeof postLegalEntities>[0]; params: Parameters<typeof postLegalEntities>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntities>>,
     ApiError,
@@ -1674,7 +1768,15 @@ export function usePatchLegalEntitiesId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchLegalEntitiesId>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchLegalEntitiesId>[0]
+    body: Parameters<typeof patchLegalEntitiesId>[1]
+    params: Parameters<typeof patchLegalEntitiesId>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchLegalEntitiesId>>,
     ApiError,
@@ -1698,7 +1800,11 @@ export function usePostLegalEntitiesIdCheckTaxElectronicDeliveryConsent(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdCheckTaxElectronicDeliveryConsent>>,
+  ApiError,
+  Parameters<typeof postLegalEntitiesIdCheckTaxElectronicDeliveryConsent>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdCheckTaxElectronicDeliveryConsent>>,
     ApiError,
@@ -1718,7 +1824,11 @@ export function usePostLegalEntitiesIdCheckVerificationErrors(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdCheckVerificationErrors>>,
+  ApiError,
+  Parameters<typeof postLegalEntitiesIdCheckVerificationErrors>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdCheckVerificationErrors>>,
     ApiError,
@@ -1738,7 +1848,11 @@ export function usePostLegalEntitiesIdConfirmDataReview(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdConfirmDataReview>>,
+  ApiError,
+  Parameters<typeof postLegalEntitiesIdConfirmDataReview>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdConfirmDataReview>>,
     ApiError,
@@ -1761,7 +1875,14 @@ export function usePostLegalEntitiesIdOnboardingLinks(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdOnboardingLinks>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdOnboardingLinks>[0]
+    body: Parameters<typeof postLegalEntitiesIdOnboardingLinks>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdOnboardingLinks>>,
     ApiError,
@@ -1787,7 +1908,14 @@ export function usePostLegalEntitiesIdPciQuestionnairesGeneratePciTemplates(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesGeneratePciTemplates>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdPciQuestionnairesGeneratePciTemplates>[0]
+    body: Parameters<typeof postLegalEntitiesIdPciQuestionnairesGeneratePciTemplates>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesGeneratePciTemplates>>,
     ApiError,
@@ -1814,7 +1942,14 @@ export function usePostLegalEntitiesIdPciQuestionnairesSignPciTemplates(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesSignPciTemplates>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdPciQuestionnairesSignPciTemplates>[0]
+    body: Parameters<typeof postLegalEntitiesIdPciQuestionnairesSignPciTemplates>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesSignPciTemplates>>,
     ApiError,
@@ -1840,7 +1975,14 @@ export function usePostLegalEntitiesIdPciQuestionnairesSigningRequired(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesSigningRequired>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdPciQuestionnairesSigningRequired>[0]
+    body: Parameters<typeof postLegalEntitiesIdPciQuestionnairesSigningRequired>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdPciQuestionnairesSigningRequired>>,
     ApiError,
@@ -1866,7 +2008,14 @@ export function usePostLegalEntitiesIdSetTaxElectronicDeliveryConsent(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdSetTaxElectronicDeliveryConsent>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdSetTaxElectronicDeliveryConsent>[0]
+    body: Parameters<typeof postLegalEntitiesIdSetTaxElectronicDeliveryConsent>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdSetTaxElectronicDeliveryConsent>>,
     ApiError,
@@ -1892,7 +2041,14 @@ export function usePostLegalEntitiesIdTermsOfService(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdTermsOfService>>,
+  ApiError,
+  {
+    id: Parameters<typeof postLegalEntitiesIdTermsOfService>[0]
+    body: Parameters<typeof postLegalEntitiesIdTermsOfService>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdTermsOfService>>,
     ApiError,
@@ -1921,7 +2077,17 @@ export function usePatchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid>[0]
+    termsofservicedocumentid: Parameters<
+      typeof patchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid
+    >[1]
+    body: Parameters<typeof patchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchLegalEntitiesIdTermsOfServiceTermsofservicedocumentid>>,
     ApiError,
@@ -1955,7 +2121,14 @@ export function usePostTransferInstruments(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postTransferInstruments>>,
+  ApiError,
+  {
+    body: Parameters<typeof postTransferInstruments>[0]
+    params: Parameters<typeof postTransferInstruments>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postTransferInstruments>>,
     ApiError,
@@ -1982,7 +2155,15 @@ export function usePatchTransferInstrumentsId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchTransferInstrumentsId>>,
+  ApiError,
+  {
+    id: Parameters<typeof patchTransferInstrumentsId>[0]
+    body: Parameters<typeof patchTransferInstrumentsId>[1]
+    params: Parameters<typeof patchTransferInstrumentsId>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchTransferInstrumentsId>>,
     ApiError,
@@ -2006,7 +2187,11 @@ export function useDeleteTransferInstrumentsId(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTransferInstrumentsId>>,
+  ApiError,
+  Parameters<typeof deleteTransferInstrumentsId>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteTransferInstrumentsId>>,
     ApiError,
@@ -2026,7 +2211,11 @@ export function usePostLegalEntitiesIdRequestPeriodicReview(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postLegalEntitiesIdRequestPeriodicReview>>,
+  ApiError,
+  Parameters<typeof postLegalEntitiesIdRequestPeriodicReview>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof postLegalEntitiesIdRequestPeriodicReview>>,
     ApiError,

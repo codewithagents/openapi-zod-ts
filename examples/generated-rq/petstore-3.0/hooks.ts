@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   addPet,
@@ -35,27 +36,49 @@ import {
 
 export const petKeys = {
   all: () => ['pet'] as const,
-  findPetsByStatus: (params: Parameters<typeof findPetsByStatus>[0]) =>
+  findPetsByStatus: (
+    params: Parameters<typeof findPetsByStatus>[0]
+  ): readonly ['pet', 'findPetsByStatus', typeof params] =>
     ['pet', 'findPetsByStatus', params] as const,
-  findPetsByTags: (params: Parameters<typeof findPetsByTags>[0]) =>
+  findPetsByTags: (
+    params: Parameters<typeof findPetsByTags>[0]
+  ): readonly ['pet', 'findPetsByTags', typeof params] =>
     ['pet', 'findPetsByTags', params] as const,
-  detail: (petId: Parameters<typeof getPetById>[0]) => ['pet', petId] as const,
+  detail: (petId: Parameters<typeof getPetById>[0]): readonly ['pet', typeof petId] =>
+    ['pet', petId] as const,
 }
 
 export const storeKeys = {
   all: () => ['store'] as const,
   list: () => ['store', 'list'] as const,
-  detail: (orderId: Parameters<typeof getOrderById>[0]) => ['store', orderId] as const,
+  detail: (orderId: Parameters<typeof getOrderById>[0]): readonly ['store', typeof orderId] =>
+    ['store', orderId] as const,
 }
 
 export const userKeys = {
   all: () => ['user'] as const,
-  loginUser: (params?: Parameters<typeof loginUser>[0]) => ['user', 'loginUser', params] as const,
+  loginUser: (
+    params?: Parameters<typeof loginUser>[0]
+  ): readonly ['user', 'loginUser', typeof params] => ['user', 'loginUser', params] as const,
   logoutUser: () => ['user', 'logoutUser'] as const,
-  detail: (username: Parameters<typeof getUserByName>[0]) => ['user', username] as const,
+  detail: (username: Parameters<typeof getUserByName>[0]): readonly ['user', typeof username] =>
+    ['user', username] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _findPetsByStatusQueryOptions<TData = Awaited<ReturnType<typeof findPetsByStatus>>>(
   params: Parameters<typeof findPetsByStatus>[0],
@@ -63,13 +86,13 @@ function _findPetsByStatusQueryOptions<TData = Awaited<ReturnType<typeof findPet
     UseQueryOptions<Awaited<ReturnType<typeof findPetsByStatus>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findPetsByStatus>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findPetsByStatus>>, ApiError, TData>({
     queryKey: petKeys.findPetsByStatus(params),
     queryFn: () => findPetsByStatus(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -107,13 +130,13 @@ function _findPetsByTagsQueryOptions<TData = Awaited<ReturnType<typeof findPetsB
     UseQueryOptions<Awaited<ReturnType<typeof findPetsByTags>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findPetsByTags>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findPetsByTags>>, ApiError, TData>({
     queryKey: petKeys.findPetsByTags(params),
     queryFn: () => findPetsByTags(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -151,13 +174,13 @@ function _getPetByIdQueryOptions<TData = Awaited<ReturnType<typeof getPetById>>>
     UseQueryOptions<Awaited<ReturnType<typeof getPetById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPetById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPetById>>, ApiError, TData>({
     queryKey: petKeys.detail(petId),
     queryFn: () => getPetById(petId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -194,13 +217,13 @@ function _getInventoryQueryOptions<TData = Awaited<ReturnType<typeof getInventor
     UseQueryOptions<Awaited<ReturnType<typeof getInventory>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getInventory>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getInventory>>, ApiError, TData>({
     queryKey: storeKeys.list(),
     queryFn: () => getInventory(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -235,13 +258,13 @@ function _getOrderByIdQueryOptions<TData = Awaited<ReturnType<typeof getOrderByI
     UseQueryOptions<Awaited<ReturnType<typeof getOrderById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOrderById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOrderById>>, ApiError, TData>({
     queryKey: storeKeys.detail(orderId),
     queryFn: () => getOrderById(orderId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -279,13 +302,13 @@ function _loginUserQueryOptions<TData = Awaited<ReturnType<typeof loginUser>>>(
     UseQueryOptions<Awaited<ReturnType<typeof loginUser>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof loginUser>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof loginUser>>, ApiError, TData>({
     queryKey: userKeys.loginUser(params),
     queryFn: () => loginUser(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -322,13 +345,13 @@ function _logoutUserQueryOptions<TData = Awaited<ReturnType<typeof logoutUser>>>
     UseQueryOptions<Awaited<ReturnType<typeof logoutUser>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof logoutUser>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof logoutUser>>, ApiError, TData>({
     queryKey: userKeys.logoutUser(),
     queryFn: () => logoutUser(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -363,13 +386,13 @@ function _getUserByNameQueryOptions<TData = Awaited<ReturnType<typeof getUserByN
     UseQueryOptions<Awaited<ReturnType<typeof getUserByName>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserByName>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserByName>>, ApiError, TData>({
     queryKey: userKeys.detail(username),
     queryFn: () => getUserByName(username),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -679,7 +702,7 @@ export function useAddPet(
     UseMutationOptions<Awaited<ReturnType<typeof addPet>>, ApiError, Parameters<typeof addPet>[0]>,
     'mutationFn'
   >
-) {
+): UseMutationResult<Awaited<ReturnType<typeof addPet>>, ApiError, Parameters<typeof addPet>[0]> {
   return useMutation<Awaited<ReturnType<typeof addPet>>, ApiError, Parameters<typeof addPet>[0]>({
     mutationFn: (vars) => addPet(vars),
     ...options,
@@ -695,7 +718,11 @@ export function useUpdatePet(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updatePet>>,
+  ApiError,
+  Parameters<typeof updatePet>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof updatePet>>,
     ApiError,
@@ -718,7 +745,14 @@ export function useUpdatePetWithForm(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updatePetWithForm>>,
+  ApiError,
+  {
+    petId: Parameters<typeof updatePetWithForm>[0]
+    params: Parameters<typeof updatePetWithForm>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updatePetWithForm>>,
     ApiError,
@@ -741,7 +775,11 @@ export function useDeletePet(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deletePet>>,
+  ApiError,
+  { petId: Parameters<typeof deletePet>[0]; params: Parameters<typeof deletePet>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof deletePet>>,
     ApiError,
@@ -765,7 +803,15 @@ export function useUploadFile(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadFile>>,
+  ApiError,
+  {
+    petId: Parameters<typeof uploadFile>[0]
+    body: Parameters<typeof uploadFile>[1]
+    params: Parameters<typeof uploadFile>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof uploadFile>>,
     ApiError,
@@ -789,7 +835,11 @@ export function usePlaceOrder(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof placeOrder>>,
+  ApiError,
+  Parameters<typeof placeOrder>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof placeOrder>>,
     ApiError,
@@ -809,7 +859,11 @@ export function useDeleteOrder(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteOrder>>,
+  ApiError,
+  Parameters<typeof deleteOrder>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteOrder>>,
     ApiError,
@@ -829,7 +883,11 @@ export function useCreateUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createUser>>,
+  ApiError,
+  Parameters<typeof createUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createUser>>,
     ApiError,
@@ -849,7 +907,11 @@ export function useCreateUsersWithListInput(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createUsersWithListInput>>,
+  ApiError,
+  Parameters<typeof createUsersWithListInput>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createUsersWithListInput>>,
     ApiError,
@@ -869,7 +931,11 @@ export function useUpdateUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateUser>>,
+  ApiError,
+  { username: Parameters<typeof updateUser>[0]; body: Parameters<typeof updateUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateUser>>,
     ApiError,
@@ -889,7 +955,11 @@ export function useDeleteUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteUser>>,
+  ApiError,
+  Parameters<typeof deleteUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteUser>>,
     ApiError,

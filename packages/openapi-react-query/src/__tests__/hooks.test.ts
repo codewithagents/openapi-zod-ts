@@ -1769,8 +1769,8 @@ describe('Bug #105: cache key collision when multiple GET ops share same path pa
   })
 
   it('the two key arrays are structurally distinct (no collision)', () => {
-    const byIdLine = multiDetailResult.match(/getItemById:.*?as const/)
-    const usageLine = multiDetailResult.match(/getItemUsage:.*?as const/)
+    const byIdLine = multiDetailResult.match(/getItemById:.*?as const/s)
+    const usageLine = multiDetailResult.match(/getItemUsage:.*?as const/s)
     expect(byIdLine).toBeTruthy()
     expect(usageLine).toBeTruthy()
     expect(byIdLine![0]).not.toBe(usageLine![0])
@@ -2552,11 +2552,12 @@ describe('generateHooks — #189: infinite query generation', () => {
     expect(hookBody).toContain('"cursor": pageParam as never')
   })
 
-  it('...options spread is last so caller can override getNextPageParam and initialPageParam', () => {
+  it('...options spread is last but pagination controls are not public options', () => {
     const { content } = generateHooks(makeListSpec(['page']), { staleTime: 0, gcTime: 0 })
     const hookStart = content.indexOf('export function useListItemsInfinite')
     const hookEnd = content.indexOf('\n}', hookStart) + 2
     const hookBody = content.slice(hookStart, hookEnd)
+    expect(hookBody).not.toContain('Override getNextPageParam')
     const getNextPageParamIdx = hookBody.indexOf('getNextPageParam:')
     const spreadIdx = hookBody.indexOf('...options,')
     expect(getNextPageParamIdx).toBeGreaterThan(-1)
@@ -2565,8 +2566,6 @@ describe('generateHooks — #189: infinite query generation', () => {
 
   it('options type omits queryKey, queryFn, getNextPageParam, initialPageParam so partial options like { enabled } typecheck', () => {
     const { content } = generateHooks(makeListSpec(['page']), { staleTime: 0, gcTime: 0 })
-    // Omitting getNextPageParam and initialPageParam from the options type makes them
-    // optional at the call site; the hook body provides defaults and ...options overrides.
     expect(content).toContain(`Omit<UseInfiniteQueryOptions<`)
     expect(content).toContain(`'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'`)
   })
@@ -2856,7 +2855,7 @@ describe('generateHooks: mutationKeys option', () => {
       [
         'export function useCreateTask(',
         "  options?: Omit<UseMutationOptions<Awaited<ReturnType<typeof createTask>>, ApiError, Parameters<typeof createTask>[0]>, 'mutationFn'>,",
-        ') {',
+        '): UseMutationResult<Awaited<ReturnType<typeof createTask>>, ApiError, Parameters<typeof createTask>[0]> {',
         '  return useMutation<Awaited<ReturnType<typeof createTask>>, ApiError, Parameters<typeof createTask>[0]>({',
         '    mutationKey: ["createTask"],',
         '    mutationFn: (vars) => createTask(vars),',
