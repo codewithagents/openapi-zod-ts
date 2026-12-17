@@ -28,6 +28,33 @@ import type {
   MxTupleWithRest,
 } from './models.js'
 import { getConfig, type ClientConfig } from './client-config.js'
+import {
+  MxAllOfRefsSchema,
+  MxAllOfWithSiblingPropsSchema,
+  MxAllPrimitivesContainerSchema,
+  MxAnyOfRefsSchema,
+  MxAnyOfWithNullSchema,
+  MxArraysContainerSchema,
+  MxCompositionContainerSchema,
+  MxCycleCompASchema,
+  MxCycleCompBSchema,
+  MxCyclicContainerSchema,
+  MxEnumConstContainerSchema,
+  MxFormatsContainerSchema,
+  MxIntegerEnumSchema,
+  MxMultiTypeContainerSchema,
+  MxMutualASchema,
+  MxMutualBSchema,
+  MxNullableContainerSchema,
+  MxObjectsContainerSchema,
+  MxOneOfDiscriminatorSchema,
+  MxOneOfRefsSchema,
+  MxRecordSchema,
+  MxStringSchema,
+  MxTreeNodeSchema,
+  MxTupleSchema,
+  MxTupleWithRestSchema,
+} from './schemas.js'
 
 export class ApiError<Status extends number = number, Body = unknown> extends Error {
   constructor(
@@ -133,7 +160,7 @@ export async function getPrimitiveEcho(
   if (params?.numParam != null) searchParams.set('numParam', String(params.numParam))
   if (params?.boolParam != null) searchParams.set('boolParam', String(params.boolParam))
   const res = await _request('GET', '/matrix/primitives', { searchParams }, config)
-  return res.json()
+  return MxAllPrimitivesContainerSchema.parse(await res.json())
 }
 
 export async function getPrimitiveByPath(
@@ -147,7 +174,7 @@ export async function getPrimitiveByPath(
     {},
     config
   )
-  return res.json()
+  return MxFormatsContainerSchema.parse(await res.json())
 }
 
 export async function getEnumEcho(
@@ -161,7 +188,7 @@ export async function getEnumEcho(
   if (params?.strEnum != null) searchParams.set('strEnum', String(params.strEnum))
   if (params?.intEnum != null) searchParams.set('intEnum', String(params.intEnum))
   const res = await _request('GET', '/matrix/enums', { searchParams }, config)
-  return res.json()
+  return MxEnumConstContainerSchema.parse(await res.json())
 }
 
 export async function getEnumByPath(
@@ -169,122 +196,136 @@ export async function getEnumByPath(
   config?: Partial<ClientConfig>
 ): Promise<MxIntegerEnum> {
   const res = await _request('GET', `/matrix/enums/${encodeURIComponent(pathEnum)}`, {}, config)
-  return res.json()
+  return MxIntegerEnumSchema.parse(await res.json())
 }
 
 export async function postArrays(
   body: MxArraysContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxArraysContainer> {
+  MxArraysContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/arrays', { body }, config)
-  return res.json()
+  return MxArraysContainerSchema.parse(await res.json())
 }
 
 export async function postObjects(
   body: MxObjectsContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxObjectsContainer> {
+  MxObjectsContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/objects', { body }, config)
-  return res.json()
+  return MxObjectsContainerSchema.parse(await res.json())
 }
 
 export async function postNullable(
   body: MxNullableContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxNullableContainer> {
+  MxNullableContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/nullable', { body }, config)
-  return res.json()
+  return MxNullableContainerSchema.parse(await res.json())
 }
 
 export async function postComposition(
   body: MxCompositionContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxCompositionContainer> {
+  MxCompositionContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/composition', { body }, config)
-  return res.json()
+  return MxCompositionContainerSchema.parse(await res.json())
 }
 
 export async function postCyclic(
   body: MxCyclicContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxCyclicContainer> {
+  MxCyclicContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/cyclic', { body }, config)
-  return res.json()
+  return MxCyclicContainerSchema.parse(await res.json())
 }
 
 export async function postMultiTypes(
   body: MxMultiTypeContainer,
   config?: Partial<ClientConfig>
 ): Promise<MxMultiTypeContainer> {
+  MxMultiTypeContainerSchema.parse(body)
   const res = await _request('POST', '/matrix/multitypes', { body }, config)
-  return res.json()
+  return MxMultiTypeContainerSchema.parse(await res.json())
 }
 
 export async function getPrimitiveDirect(config?: Partial<ClientConfig>): Promise<MxString> {
   const res = await _request('GET', '/matrix/primitives-direct', {}, config)
-  return res.json()
+  return MxStringSchema.parse(await res.json())
 }
 
 export async function postRecordDirect(
   body: MxRecord,
   config?: Partial<ClientConfig>
 ): Promise<MxRecord> {
+  MxRecordSchema.parse(body)
   const res = await _request('POST', '/matrix/record-direct', { body }, config)
-  return res.json()
+  return MxRecordSchema.parse(await res.json())
 }
 
 export async function postAllOfDirect(
   body: MxAllOfRefs,
   config?: Partial<ClientConfig>
 ): Promise<MxAllOfWithSiblingProps> {
+  MxAllOfRefsSchema.parse(body)
   const res = await _request('POST', '/matrix/allof-direct', { body }, config)
-  return res.json()
+  return MxAllOfWithSiblingPropsSchema.parse(await res.json())
 }
 
 export async function postAnyOfDirect(
   body: MxAnyOfRefs,
   config?: Partial<ClientConfig>
 ): Promise<MxAnyOfWithNull> {
+  MxAnyOfRefsSchema.parse(body)
   const res = await _request('POST', '/matrix/anyof-direct', { body }, config)
-  return res.json()
+  return MxAnyOfWithNullSchema.parse(await res.json())
 }
 
 export async function postOneOfDirect(
   body: MxOneOfRefs,
   config?: Partial<ClientConfig>
 ): Promise<MxOneOfDiscriminator> {
+  MxOneOfRefsSchema.parse(body)
   const res = await _request('POST', '/matrix/oneof-direct', { body }, config)
-  return res.json()
+  return MxOneOfDiscriminatorSchema.parse(await res.json())
 }
 
 export async function postSelfRecursive(
   body: MxTreeNode,
   config?: Partial<ClientConfig>
 ): Promise<MxTreeNode> {
+  MxTreeNodeSchema.parse(body)
   const res = await _request('POST', '/matrix/self-recursive', { body }, config)
-  return res.json()
+  return MxTreeNodeSchema.parse(await res.json())
 }
 
 export async function postMutualCycle(
   body: MxMutualA,
   config?: Partial<ClientConfig>
 ): Promise<MxMutualB> {
+  MxMutualASchema.parse(body)
   const res = await _request('POST', '/matrix/mutual-cycle', { body }, config)
-  return res.json()
+  return MxMutualBSchema.parse(await res.json())
 }
 
 export async function postCycleComposition(
   body: MxCycleCompA,
   config?: Partial<ClientConfig>
 ): Promise<MxCycleCompB> {
+  MxCycleCompASchema.parse(body)
   const res = await _request('POST', '/matrix/cycle-composition', { body }, config)
-  return res.json()
+  return MxCycleCompBSchema.parse(await res.json())
 }
 
 export async function postTupleDirect(
   body: MxTuple,
   config?: Partial<ClientConfig>
 ): Promise<MxTupleWithRest> {
+  MxTupleSchema.parse(body)
   const res = await _request('POST', '/matrix/tuple-direct', { body }, config)
-  return res.json()
+  return MxTupleWithRestSchema.parse(await res.json())
 }

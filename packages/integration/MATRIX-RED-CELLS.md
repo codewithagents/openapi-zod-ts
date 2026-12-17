@@ -74,3 +74,16 @@ fires on real unknowns and pinning those cases as intentional.
 committed `generated-matrix/` output deterministically. The matrix output is
 typechecked by integration's `lint` (`tsc --noEmit`), which runs in CI via
 `typecheck:generated`, and the scans run under integration's `test`.
+
+`generated-matrix/schemas.ts` is a committed **input**, not a drift target.
+Both `openapi-zod-ts.matrix.config.json` and `openapi-server.matrix.config.json`
+set `"input_schema": "generated-matrix/schemas.ts"`. As its header notes, the
+core CLI bootstraps this file only when absent. Keep it when regenerating:
+its `MxOneOfDiscriminatorSchema` pairs `typeA` and `typeB` with the variants
+specified by the OpenAPI discriminator mapping. A fresh bootstrap only checks
+that `kind` is a string.
+
+After `pnpm build`, run `pnpm --filter @codewithagents/integration exec vitest run matrix-drift`.
+The test copies just the spec, configs and editable schema into a temporary
+directory, runs the core and server CLIs in order, and checks the output tree
+against the committed fixture. Run it again after merging generator changes.
