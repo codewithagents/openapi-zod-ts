@@ -3,6 +3,9 @@ import type { Dirent } from 'node:fs'
 
 // Mock node:fs/promises so we can control the file system in tests.
 vi.mock('node:fs/promises', () => ({
+  lstat: vi.fn(async () => {
+    throw Object.assign(new Error(), { code: 'ENOENT' })
+  }),
   readdir: vi.fn(),
   readFile: vi.fn(),
 }))

@@ -1,6 +1,8 @@
 import { appendFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { SPLIT_CLIENT_DIR } from './plugins/client.js'
+import { staleSplitModules } from './split-output.js'
 
 /**
  * The result of comparing in-memory generator output against files on disk.
@@ -64,16 +66,19 @@ async function classifyFiles(
 
 /**
  * List the files inside every subdirectory the generator writes into (e.g. client/ for a
- * split_by_tag client), as '/'-separated paths relative to outputDir. Only directories
- * that hold at least one expected file are scanned, so unrelated subdirectories in the
- * output dir (e.g. another generator's) are never reported as extra.
+ * split_by_tag client), as '/'-separated paths relative to outputDir. Unrelated subdirectories
+ * are ignored. For a flat client, only owned leftovers from a previous split count.
  */
 async function listExpectedSubdirFiles(
   expected: Map<string, string>,
   outputDir: string
 ): Promise<string[]> {
   const files: string[] = []
-  for (const subdir of expectedSubdirs(expected)) {
+  const subdirs = expectedSubdirs(expected)
+  if (expected.has('client.ts') && !subdirs.has(SPLIT_CLIENT_DIR)) {
+    files.push(...(await staleSplitModules(outputDir, expected)))
+  }
+  for (const subdir of subdirs) {
     files.push(...(await listSubdirFiles(outputDir, subdir)))
   }
   return files
