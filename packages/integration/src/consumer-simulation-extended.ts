@@ -189,10 +189,10 @@ function _returnTypeOfQueriesHooks() {
   assertType<
     Equal<ReturnType<typeof useListTasksQueries>, UseQueryResult<TaskPage, ListTasksError>[]>
   >()
-  // @ts-expect-error a custom combined result requires a combine function
-  useGetTaskQueries<number>(['a'])
-  // @ts-expect-error explicitly passing undefined does not transform results either
-  useGetTaskQueries<number>(['a'], {}, undefined)
+  // A custom result requires the third argument, and undefined isn't a combiner.
+  type CombinedArgs = Parameters<typeof useGetTaskQueries<number>>
+  assertType<Equal<CombinedArgs['length'], 3>>()
+  assertType<Equal<CombinedArgs[2], (results: UseQueryResult<Task, GetTaskError>[]) => number>>()
   const explicit = useGetTaskQueries<number>(['a'], undefined, (results) => results.length)
   assertType<Equal<typeof explicit, number>>()
   const count = useGetTaskQueries(['a'], undefined, (results) => results.length)

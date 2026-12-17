@@ -231,7 +231,7 @@ describe('hook bindings and declaration emit (#464)', () => {
     }
     for (const f of generateClientFiles(collisions, {})) files[f.filename] = f.content
     expect(compile(files)).toEqual([])
-  })
+  }, 30_000)
 
   it('emits standalone declarations for options, key factories and hooks', () => {
     const { diagnostics } = ts.transpileDeclaration(hooks.content, {

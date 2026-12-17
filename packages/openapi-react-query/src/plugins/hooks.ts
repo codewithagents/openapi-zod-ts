@@ -672,6 +672,11 @@ function buildQueriesHook(op: OperationMeta, hookName: string): string | undefin
 
 // ── Infinite query hook generation ────────────────────────────────────────────
 
+function clientIdentifier(name: string): string {
+  if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) throw new Error('Invalid client identifier')
+  return name
+}
+
 /**
  * Builds a `useXxxInfinite` hook for a paginated list operation.
  *
@@ -706,7 +711,10 @@ function buildInfiniteQueryHook(
   // The initial request has no pageParam. Preserve the caller's value then,
   // and override only when TanStack supplies a page (including zero).
   const page = `pageParam === undefined ? params : { ...params, ${JSON.stringify(pageParamName)}: pageParam as never }`
-  const queryFnBody = `({ pageParam }) => ${funcName}(${[...pathParams, page].join(', ')})`
+  // Keep identifier positions distinct from the JSON-quoted property above.
+  const args = pathParams.map(clientIdentifier)
+  args.push(page)
+  const queryFnBody = `({ pageParam }) => ${clientIdentifier(funcName)}(${args.join(', ')})`
 
   lines.push(
     ...buildOverloadedHead({
