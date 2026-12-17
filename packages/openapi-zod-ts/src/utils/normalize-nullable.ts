@@ -180,7 +180,8 @@ function walkParameterSchema(
   param: OpenAPIV3_1.ParameterObject | OpenAPIV3_1.ReferenceObject,
   walk: Walk
 ): void {
-  if ('schema' in param && param.schema !== undefined) {
+  // An empty YAML list item parses as null. Keep walking the other parameters.
+  if (param && typeof param === 'object' && 'schema' in param) {
     walkInline(param, walk)
   }
 }

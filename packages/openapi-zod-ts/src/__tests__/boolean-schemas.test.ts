@@ -377,9 +377,12 @@ it.each([false, true])(
         description: 'result',
         content: { 'application/json': { schema: schema as never } },
       }
-      const spec = makeSpec({
-        paths: { '/test': { get: { operationId: 'readTest', responses: { 200: response } } } },
-      })
+      const operation = {
+        operationId: 'readTest',
+        parameters: [null as never],
+        responses: { 200: response },
+      }
+      const spec = makeSpec({ paths: { '/test': { get: operation } } })
       if (named) spec.components = { schemas: { Unrelated: true as never } }
       else delete spec.components
       const file = join(dir, 'schemas.mjs')
