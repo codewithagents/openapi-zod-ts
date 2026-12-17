@@ -1,3 +1,4 @@
+import { preservePointerEdges } from './ref-resolver.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 
 // openapi-types omits JSON Schema 2020-12 boolean schemas and prefixItems.
@@ -125,6 +126,8 @@ function replaceConstraints(schema: OpenAPIV3_1.SchemaObject, members: SchemaNod
 export function simplifyComposition(schema: OpenAPIV3_1.SchemaObject): void {
   const all = schema.allOf as SchemaNode[] | undefined
   const any = schema.anyOf as SchemaNode[] | undefined
+  if (!(all || any || schema.oneOf) || !containsBoolean(schema)) return
+  preservePointerEdges(schema)
   if (all?.some(impossible) || (any?.length && any.every(impossible))) {
     return replaceConstraints(schema, [false])
   }
@@ -146,8 +149,7 @@ function simplifyUnion(schema: OpenAPIV3_1.SchemaObject, members: SchemaNode[]):
 }
 
 function intersectSiblings(schema: OpenAPIV3_1.SchemaObject): void {
-  if (schema.type === undefined && !schema.enum && !('const' in schema)) return
-  if (!(schema.allOf || schema.anyOf || schema.oneOf) || !containsBoolean(schema)) return
+  if (!(schema.allOf || schema.anyOf || schema.oneOf) || !hasSiblingValue(schema)) return
   const { allOf, anyOf, oneOf, ...value } = schema
   // A sibling type and its constraints must apply regardless of the order
   // in which each renderer handles primitive, tuple and composite keywords.
@@ -161,6 +163,10 @@ function intersectSiblings(schema: OpenAPIV3_1.SchemaObject): void {
     members.push(exclusive)
   }
   replaceConstraints(schema, members)
+}
+
+function hasSiblingValue(schema: OpenAPIV3_1.SchemaObject): boolean {
+  return schema.type !== undefined || schema.enum !== undefined || 'const' in schema
 }
 
 /** Intersected tuples still need a writable value alias, not an object interface. */

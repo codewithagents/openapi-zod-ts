@@ -3,6 +3,14 @@ import type { OpenAPIV3_1 } from 'openapi-types'
 type SchemaObject = OpenAPIV3_1.SchemaObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 
+// Composition can move a property or remove/reorder alternatives. Keep the
+// original edges for pointer traversal, but return the normalized target node.
+const pointerEdges = new WeakMap<object, SchemaObject>()
+
+export function preservePointerEdges(schema: SchemaObject): void {
+  pointerEdges.set(schema, { ...schema })
+}
+
 /**
  * A ref is "top-level" (a component schema) only when it has the exact shape
  * `#/components/schemas/{name}` with a single trailing segment. Those names are
@@ -40,7 +48,8 @@ export function resolveJsonPointer(
   let current: unknown = spec
   for (const seg of segments) {
     if (current === null || typeof current !== 'object') return undefined
-    current = (current as Record<string, unknown>)[seg]
+    const edges = pointerEdges.get(current) ?? current
+    current = (edges as Record<string, unknown>)[seg]
     if (current === undefined) return undefined
   }
   if (current === null || typeof current !== 'object') return undefined

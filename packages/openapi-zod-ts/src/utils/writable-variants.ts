@@ -65,7 +65,7 @@ export function schemaHasSplitProperties(schema: SchemaObject | ReferenceObject)
  * Returns undefined when the ref is not a standard component schema ref.
  * E.g. '#/components/schemas/CreateUserRequest' -> 'CreateUserRequest'
  */
-export function rawSchemaNameFromRef(ref: string): string | undefined {
+function rawSchemaNameFromRef(ref: string): string | undefined {
   const match = /^#\/components\/schemas\/(.+)$/.exec(ref)
   return match?.[1]
 }

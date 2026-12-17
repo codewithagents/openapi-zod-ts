@@ -435,6 +435,13 @@ it('keeps definition pointers on the original component through composition and 
           $defs: { Label: { type: 'string' } },
         } as never,
         Rejected: { allOf: [false], definitions: { Count: { type: 'integer' } } } as never,
+        Box: {
+          type: 'object',
+          properties: { label: { type: 'string' }, denied: { type: 'string', allOf: [false] } },
+          oneOf: [true, false],
+        } as never,
+        BoxText: { $ref: '#/components/schemas/Box/properties/label' },
+        BoxDenied: { $ref: '#/components/schemas/Box/properties/denied' },
         Text: { $ref: '#/components/schemas/Container/$defs/Label' },
         Size: { $ref: '#/components/schemas/Rejected/definitions/Count' },
       },
@@ -450,7 +457,13 @@ it('keeps definition pointers on the original component through composition and 
         `
     const text: Text = 'ok'
     const size: Size = 2
+    const label: BoxText = 'ok'
+    // @ts-expect-error a pointer into a composed object still denotes a string
+    const invalidLabel: BoxText = 1
+    // @ts-expect-error the containing object keeps its own validation
+    const invalidBox: Box = { label: 1 }
     type Expect<T extends true> = T
+    type NestedTargetIsNormalized = Expect<[BoxDenied] extends [never] ? true : false>
     type NoNumber = Expect<number extends Text ? false : true>
     type NoString = Expect<string extends Size ? false : true>
   `
