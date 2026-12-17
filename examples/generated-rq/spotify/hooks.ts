@@ -4260,7 +4260,10 @@ export function useGetUsersSavedAudiobooksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedAudiobooks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedAudiobooks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedAudiobooks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -4522,7 +4525,8 @@ export function useSearchInfinite<TData = InfiniteData<Awaited<ReturnType<typeof
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof search>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...searchKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => search({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      search(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -4771,7 +4775,9 @@ export function useGetAListOfCurrentUsersPlaylistsInfinite<
   >({
     queryKey: [...meKeys.getAListOfCurrentUsersPlaylists(params), 'infinite'],
     queryFn: ({ pageParam }) =>
-      getAListOfCurrentUsersPlaylists({ ...params, offset: pageParam as never }),
+      getAListOfCurrentUsersPlaylists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -4886,7 +4892,10 @@ export function useGetUsersSavedAlbumsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedAlbums(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedAlbums({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedAlbums(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5004,7 +5013,10 @@ export function useGetUsersSavedTracksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedTracks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedTracks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedTracks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5122,7 +5134,10 @@ export function useGetUsersSavedEpisodesInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedEpisodes(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedEpisodes({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedEpisodes(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5244,7 +5259,10 @@ export function useGetUsersSavedShowsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedShows(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedShows({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedShows(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5447,7 +5465,10 @@ export function useGetFeaturedPlaylistsInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getFeaturedPlaylists(params), 'infinite'],
-    queryFn: ({ pageParam }) => getFeaturedPlaylists({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getFeaturedPlaylists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5534,7 +5555,8 @@ export function useGetCategoriesInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getCategories(params), 'infinite'],
-    queryFn: ({ pageParam }) => getCategories({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getCategories(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5742,7 +5764,8 @@ export function useGetNewReleasesInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getNewReleases(params), 'infinite'],
-    queryFn: ({ pageParam }) => getNewReleases({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getNewReleases(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5823,7 +5846,8 @@ export function useGetFollowedInfinite<
     unknown
   >({
     queryKey: [...meKeys.getFollowed(params), 'infinite'],
-    queryFn: ({ pageParam }) => getFollowed({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getFollowed(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6305,7 +6329,10 @@ export function useGetRecentlyPlayedInfinite<
     unknown
   >({
     queryKey: [...meKeys.getRecentlyPlayed(params), 'infinite'],
-    queryFn: ({ pageParam }) => getRecentlyPlayed({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getRecentlyPlayed(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6451,7 +6478,10 @@ export function useGetUsersTopArtistsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersTopArtists(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersTopArtists({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersTopArtists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6532,7 +6562,10 @@ export function useGetUsersTopTracksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersTopTracks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersTopTracks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersTopTracks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

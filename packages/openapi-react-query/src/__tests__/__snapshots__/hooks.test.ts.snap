@@ -121,7 +121,7 @@ export function useListPostsInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listPosts>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...postKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listPosts({ ...params, "cursor": pageParam as never }),
+    queryFn: ({ pageParam }) => listPosts(pageParam === undefined ? params : { ...params, "cursor": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -287,7 +287,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listTasks>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, "page": pageParam as never }),
+    queryFn: ({ pageParam }) => listTasks(pageParam === undefined ? params : { ...params, "page": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -509,7 +509,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listTasks>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, "page": pageParam as never }),
+    queryFn: ({ pageParam }) => listTasks(pageParam === undefined ? params : { ...params, "page": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -731,7 +731,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listTasks>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, "page": pageParam as never }),
+    queryFn: ({ pageParam }) => listTasks(pageParam === undefined ? params : { ...params, "page": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -915,7 +915,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listTasks>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, "page": pageParam as never }),
+    queryFn: ({ pageParam }) => listTasks(pageParam === undefined ? params : { ...params, "page": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -1120,7 +1120,7 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof listTasks>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, "page": pageParam as never }),
+    queryFn: ({ pageParam }) => listTasks(pageParam === undefined ? params : { ...params, "page": pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

@@ -320,7 +320,8 @@ export function useGetMuseumHoursInfinite<
     unknown
   >({
     queryKey: [...museumHourKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => getMuseumHours({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getMuseumHours(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -401,7 +402,8 @@ export function useListSpecialEventsInfinite<
     unknown
   >({
     queryKey: [...specialEventKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listSpecialEvents({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listSpecialEvents(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

@@ -2831,6 +2831,10 @@ describe('generateHooks — #189: infinite query generation', () => {
     const { content } = generateHooks(spec as OpenAPIV3_1.Document, { staleTime: 0, gcTime: 0 })
     // x-infinite: true overrides the "no path params" heuristic guard
     expect(content).toContain('export function useGetItemInfinite')
+    expect(content).toContain("[...itemKeys.detail(id, params), 'infinite']")
+    expect(content).toContain(
+      'getItem(id, pageParam === undefined ? params : { ...params, "cursor": pageParam as never })'
+    )
   })
 })
 

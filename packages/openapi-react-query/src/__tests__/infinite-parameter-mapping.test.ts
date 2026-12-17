@@ -1,3 +1,6 @@
+import { runInNewContext } from 'node:vm'
+import { generateClient } from 'openapi-zod-ts'
+import ts from 'typescript'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { describe, expect, it } from 'vitest'
 import { generateHooks } from '../plugins/hooks.js'
@@ -8,7 +11,7 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
     { wire: 'max_results', client: 'maxResults', mode: 'config' },
     { wire: 'page', client: 'page', mode: 'auto' },
     { wire: 'cursor', client: 'cursor', mode: 'auto' },
-  ])('substitutes pageParam for $wire as $client ($mode)', ({ wire, client, mode }) => {
+  ])('substitutes pageParam for $wire as $client ($mode)', async ({ wire, client, mode }) => {
     const spec: OpenAPIV3_1.Document = {
       openapi: '3.1.0',
       info: { title: 'Moon catalog', version: '1.0.0' },
@@ -20,6 +23,7 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
             parameters: [
               {
                 name: wire,
+                required: true,
                 in: 'query',
                 schema: { type: wire === 'cursor' ? 'string' : 'integer' },
               },
@@ -35,7 +39,42 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
       gcTime: 0,
       infiniteQuery: mode === 'config' ? true : 'auto',
     })
-    const queryFn = content.split('\n').find((line) => line.includes('queryFn: ({ pageParam })'))
-    expect(queryFn).toContain(`listMoons({ ...params, "${client}": pageParam as never })`)
+    const requests: string[] = []
+    const api = loadModule(generateClient(spec).content, {
+      './client-config.js': {
+        getConfig: () => ({
+          fetch: async (url: string) => {
+            requests.push(url)
+            return Response.json([])
+          },
+        }),
+      },
+    })
+    const hooks = loadModule(content, {
+      './client.js': api,
+      '@tanstack/react-query': { useInfiniteQuery: (options: unknown) => options },
+    }) as {
+      useListMoonsInfinite(params: Record<string, unknown>): {
+        queryFn(context: { pageParam: unknown }): Promise<unknown>
+        initialPageParam: unknown
+      }
+    }
+    const { queryFn, initialPageParam } = hooks.useListMoonsInfinite({
+      [client]: wire === 'cursor' ? '25' : 25,
+      planet: 'Mars',
+    })
+    await queryFn({ pageParam: initialPageParam })
+    await queryFn({ pageParam: wire === 'cursor' ? '50' : 50 })
+    expect(requests).toEqual([`/moons?${wire}=25&planet=Mars`, `/moons?${wire}=50&planet=Mars`])
   })
 })
+
+// Execute the real hook and client with only React Query and transport stubbed.
+function loadModule(source: string, imports: Record<string, unknown>): unknown {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const exports = {}
+  runInNewContext(js, { exports, require: (id: string) => imports[id], URLSearchParams })
+  return exports
+}

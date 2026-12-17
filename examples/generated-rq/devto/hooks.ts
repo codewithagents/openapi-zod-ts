@@ -2087,7 +2087,8 @@ export function useGetArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getArticles(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2168,7 +2169,8 @@ export function useGetLatestArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getLatestArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getLatestArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getLatestArticles(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2322,7 +2324,8 @@ export function useGetUserArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getUserArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUserArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUserArticles(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2410,7 +2413,10 @@ export function useGetUserPublishedArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getUserPublishedArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUserPublishedArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUserPublishedArticles(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2506,7 +2512,10 @@ export function useGetUserUnpublishedArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getUserUnpublishedArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUserUnpublishedArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUserUnpublishedArticles(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2587,7 +2596,10 @@ export function useGetUserAllArticlesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getUserAllArticles(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUserAllArticles({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUserAllArticles(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2848,7 +2860,10 @@ export function useGetCommentsByArticleIdInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getCommentsByArticleId(params), 'infinite'],
-    queryFn: ({ pageParam }) => getCommentsByArticleId({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getCommentsByArticleId(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -2995,7 +3010,8 @@ export function useGetFollowersInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getFollowers(params), 'infinite'],
-    queryFn: ({ pageParam }) => getFollowers({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getFollowers(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3187,7 +3203,8 @@ export function useGetOrganizationsInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getOrganizations(params), 'infinite'],
-    queryFn: ({ pageParam }) => getOrganizations({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getOrganizations(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3369,7 +3386,10 @@ export function useGetPodcastEpisodesInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getPodcastEpisodes(params), 'infinite'],
-    queryFn: ({ pageParam }) => getPodcastEpisodes({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getPodcastEpisodes(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3485,7 +3505,8 @@ export function useGetReadinglistInfinite<
     unknown
   >({
     queryKey: [...apiKeys.getReadinglist(params), 'infinite'],
-    queryFn: ({ pageParam }) => getReadinglist({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getReadinglist(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3562,7 +3583,8 @@ export function useGetSurveysInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     unknown
   >({
     queryKey: [...apiKeys.getSurveys(params), 'infinite'],
-    queryFn: ({ pageParam }) => getSurveys({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getSurveys(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3748,7 +3770,8 @@ export function useGetTagsInfinite<TData = InfiniteData<Awaited<ReturnType<typeo
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof getTags>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...apiKeys.getTags(params), 'infinite'],
-    queryFn: ({ pageParam }) => getTags({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getTags(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -3885,7 +3908,8 @@ export function useVideosInfinite<TData = InfiniteData<Awaited<ReturnType<typeof
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof videos>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...apiKeys.videos(params), 'infinite'],
-    queryFn: ({ pageParam }) => videos({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      videos(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

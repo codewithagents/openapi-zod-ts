@@ -714,7 +714,8 @@ export function useGetApiActivityInfinite<
     unknown
   >({
     queryKey: [...activityKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => getApiActivity({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getApiActivity(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

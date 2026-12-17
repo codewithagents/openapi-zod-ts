@@ -263,7 +263,8 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listTasks(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

@@ -5843,7 +5843,8 @@ export function useListAssistantsInfinite<
     unknown
   >({
     queryKey: [...assistantKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listAssistants({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listAssistants(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -5962,7 +5963,10 @@ export function useListVoiceConsentsInfinite<
     unknown
   >({
     queryKey: [...audioKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listVoiceConsents({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listVoiceConsents(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6078,7 +6082,8 @@ export function useListBatchesInfinite<
     unknown
   >({
     queryKey: [...batchKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listBatches({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listBatches(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6194,7 +6199,10 @@ export function useListChatCompletionsInfinite<
     unknown
   >({
     queryKey: [...chatKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listChatCompletions({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listChatCompletions(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6352,7 +6360,8 @@ export function useListContainersInfinite<
     unknown
   >({
     queryKey: [...containerKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listContainers({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listContainers(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6661,7 +6670,8 @@ export function useListEvalsInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...evalKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listEvals({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listEvals(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -6931,7 +6941,8 @@ export function useListFilesInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...fileKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listFiles({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listFiles(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7156,7 +7167,9 @@ export function useListPaginatedFineTuningJobsInfinite<
   >({
     queryKey: [...fineTuningKeys.list(params), 'infinite'],
     queryFn: ({ pageParam }) =>
-      listPaginatedFineTuningJobs({ ...params, after: pageParam as never }),
+      listPaginatedFineTuningJobs(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7418,7 +7431,8 @@ export function useAdminApiKeysListInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.adminApiKeysList(params), 'infinite'],
-    queryFn: ({ pageParam }) => adminApiKeysList({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      adminApiKeysList(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7534,7 +7548,8 @@ export function useListAuditLogsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.listAuditLogs(params), 'infinite'],
-    queryFn: ({ pageParam }) => listAuditLogs({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listAuditLogs(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7631,7 +7646,9 @@ export function useListOrganizationCertificatesInfinite<
   >({
     queryKey: [...organizationKeys.listOrganizationCertificates(params), 'infinite'],
     queryFn: ({ pageParam }) =>
-      listOrganizationCertificates({ ...params, after: pageParam as never }),
+      listOrganizationCertificates(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7746,7 +7763,8 @@ export function useUsageCostsInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     unknown
   >({
     queryKey: [...organizationKeys.usageCosts(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageCosts({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageCosts(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7823,7 +7841,8 @@ export function useListGroupsInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     unknown
   >({
     queryKey: [...organizationKeys.listGroups(params), 'infinite'],
-    queryFn: ({ pageParam }) => listGroups({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listGroups(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -7984,7 +8003,8 @@ export function useListInvitesInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.listInvites(params), 'infinite'],
-    queryFn: ({ pageParam }) => listInvites({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listInvites(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8100,7 +8120,8 @@ export function useListProjectsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.listProjects(params), 'infinite'],
-    queryFn: ({ pageParam }) => listProjects({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listProjects(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8566,7 +8587,8 @@ export function useListRolesInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...organizationKeys.listRoles(params), 'infinite'],
-    queryFn: ({ pageParam }) => listRoles({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listRoles(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8647,7 +8669,10 @@ export function useUsageAudioSpeechesInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageAudioSpeeches(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageAudioSpeeches({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageAudioSpeeches(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8735,7 +8760,10 @@ export function useUsageAudioTranscriptionsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageAudioTranscriptions(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageAudioTranscriptions({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageAudioTranscriptions(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8832,7 +8860,9 @@ export function useUsageCodeInterpreterSessionsInfinite<
   >({
     queryKey: [...organizationKeys.usageCodeInterpreterSessions(params), 'infinite'],
     queryFn: ({ pageParam }) =>
-      usageCodeInterpreterSessions({ ...params, page: pageParam as never }),
+      usageCodeInterpreterSessions(
+        pageParam === undefined ? params : { ...params, page: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8913,7 +8943,8 @@ export function useUsageCompletionsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageCompletions(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageCompletions({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageCompletions(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -8994,7 +9025,8 @@ export function useUsageEmbeddingsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageEmbeddings(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageEmbeddings({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageEmbeddings(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -9075,7 +9107,8 @@ export function useUsageImagesInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageImages(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageImages({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageImages(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -9156,7 +9189,8 @@ export function useUsageModerationsInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageModerations(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageModerations({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageModerations(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -9237,7 +9271,8 @@ export function useUsageVectorStoresInfinite<
     unknown
   >({
     queryKey: [...organizationKeys.usageVectorStores(params), 'infinite'],
-    queryFn: ({ pageParam }) => usageVectorStores({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      usageVectorStores(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -9314,7 +9349,8 @@ export function useListUsersInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...organizationKeys.listUsers(params), 'infinite'],
-    queryFn: ({ pageParam }) => listUsers({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listUsers(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -9948,7 +9984,8 @@ export function useListVectorStoresInfinite<
     unknown
   >({
     queryKey: [...vectorStoreKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listVectorStores({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listVectorStores(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -10300,7 +10337,8 @@ export function useListVideosInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     unknown
   >({
     queryKey: [...videoKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listVideos({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listVideos(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -10485,7 +10523,8 @@ export function useListSkillsInfinite<TData = InfiniteData<Awaited<ReturnType<ty
     unknown
   >({
     queryKey: [...skillKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listSkills({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listSkills(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
@@ -10827,7 +10866,10 @@ export function useListThreadsMethodInfinite<
     unknown
   >({
     queryKey: [...chatkitKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listThreadsMethod({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listThreadsMethod(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
     // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,

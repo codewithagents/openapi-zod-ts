@@ -673,21 +673,6 @@ function buildQueriesHook(op: OperationMeta, hookName: string): string | undefin
 // ── Infinite query hook generation ────────────────────────────────────────────
 
 /**
- * Builds the query key call for the infinite hook.
- * Reuses the existing list key entry with an appended 'infinite' segment so
- * infinite queries are namespaced away from regular list queries.
- */
-function buildInfiniteQueryKeyCall(
-  keyFactoryName: string,
-  keyEntry: KeyEntry,
-  hasQueryParams: boolean
-): string {
-  const base = `${keyFactoryName}.${keyEntry.key}`
-  const listCall = hasQueryParams ? `${base}(params)` : `${base}()`
-  return `[...${listCall}, 'infinite']`
-}
-
-/**
  * Builds a `useXxxInfinite` hook for a paginated list operation.
  *
  * The hook:
@@ -707,28 +692,21 @@ function buildInfiniteQueryHook(
   gcTime: number
 ): string {
   const lines: string[] = []
-  const { funcName, hasQueryParams, hasRequiredQueryParams, deprecated } = op
+  const { funcName, pathParams, deprecated } = op
   const dataType = queryDataType(funcName)
 
-  const leadingParts: string[] = []
-  if (hasQueryParams) {
-    const paramsToken = hasRequiredQueryParams ? 'params' : 'params?'
-    leadingParts.push(`${paramsToken}: Parameters<typeof ${funcName}>[0]`)
-  }
+  const leadingParts = buildQueryParams(op, keyEntry, false)
   // v5.0 had an extra TQueryData before QueryKey; rely on the shared defaults.
   const optionsPart = (typeArg: string) =>
     `options?: Omit<UseInfiniteQueryOptions<${dataType}, ${op.errorType}, ${typeArg}>, 'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'>`
   const infiniteDataType = `InfiniteData<${dataType}>`
 
-  const queryKeyCall = buildInfiniteQueryKeyCall(keyFactoryName, keyEntry, hasQueryParams)
-
-  // Build queryFn: merges pageParam into the params object under the detected param name
-  let queryFnBody: string
-  if (hasQueryParams) {
-    queryFnBody = `({ pageParam }) => ${funcName}({ ...params, ${JSON.stringify(pageParamName)}: pageParam as never })`
-  } else {
-    queryFnBody = `({ pageParam }) => ${funcName}({ ${JSON.stringify(pageParamName)}: pageParam as never } as never)`
-  }
+  const key = buildQueryKeyCall(keyFactoryName, keyEntry, pathParams, true, false)
+  const queryKeyCall = `[...${key}, 'infinite']`
+  // The initial request has no pageParam. Preserve the caller's value then,
+  // and override only when TanStack supplies a page (including zero).
+  const page = `pageParam === undefined ? params : { ...params, ${JSON.stringify(pageParamName)}: pageParam as never }`
+  const queryFnBody = `({ pageParam }) => ${funcName}(${[...pathParams, page].join(', ')})`
 
   lines.push(
     ...buildOverloadedHead({
