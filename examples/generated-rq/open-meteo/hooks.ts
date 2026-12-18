@@ -12,10 +12,24 @@ import { getV1Forecast, type ApiError } from './client.js'
 
 export const v1Keys = {
   all: () => ['v1'] as const,
-  list: (params: Parameters<typeof getV1Forecast>[0]) => ['v1', 'list', params] as const,
+  list: (params: Parameters<typeof getV1Forecast>[0]): readonly ['v1', 'list', typeof params] =>
+    ['v1', 'list', params] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _getV1ForecastQueryOptions<TData = Awaited<ReturnType<typeof getV1Forecast>>>(
   params: Parameters<typeof getV1Forecast>[0],
@@ -23,13 +37,13 @@ function _getV1ForecastQueryOptions<TData = Awaited<ReturnType<typeof getV1Forec
     UseQueryOptions<Awaited<ReturnType<typeof getV1Forecast>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getV1Forecast>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getV1Forecast>>, ApiError, TData>({
     queryKey: v1Keys.list(params),
     queryFn: () => getV1Forecast(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 

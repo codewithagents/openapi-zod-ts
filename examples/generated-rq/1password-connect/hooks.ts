@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   createVaultItem,
@@ -36,38 +37,54 @@ import {
 
 export const activityKeys = {
   all: () => ['activity'] as const,
-  list: (params?: Parameters<typeof getApiActivity>[0]) => ['activity', 'list', params] as const,
+  list: (
+    params?: Parameters<typeof getApiActivity>[0]
+  ): readonly ['activity', 'list', typeof params] => ['activity', 'list', params] as const,
 }
 
 export const vaultKeys = {
   all: () => ['vaults'] as const,
-  list: (params?: Parameters<typeof getVaults>[0]) => ['vaults', 'list', params] as const,
-  getVaultById: (vaultUuid: Parameters<typeof getVaultById>[0]) =>
+  list: (params?: Parameters<typeof getVaults>[0]): readonly ['vaults', 'list', typeof params] =>
+    ['vaults', 'list', params] as const,
+  getVaultById: (
+    vaultUuid: Parameters<typeof getVaultById>[0]
+  ): readonly ['vaults', 'getVaultById', typeof vaultUuid] =>
     ['vaults', 'getVaultById', vaultUuid] as const,
   getVaultItems: (
     vaultUuid: Parameters<typeof getVaultItems>[0],
     params?: Parameters<typeof getVaultItems>[1]
-  ) => ['vaults', 'getVaultItems', vaultUuid, params] as const,
+  ): readonly ['vaults', 'getVaultItems', typeof vaultUuid, typeof params] =>
+    ['vaults', 'getVaultItems', vaultUuid, params] as const,
   getVaultItemById: (
     vaultUuid: Parameters<typeof getVaultItemById>[0],
     itemUuid: Parameters<typeof getVaultItemById>[1]
-  ) => ['vaults', 'getVaultItemById', vaultUuid, itemUuid] as const,
+  ): readonly ['vaults', 'getVaultItemById', typeof vaultUuid, typeof itemUuid] =>
+    ['vaults', 'getVaultItemById', vaultUuid, itemUuid] as const,
   getItemFiles: (
     vaultUuid: Parameters<typeof getItemFiles>[0],
     itemUuid: Parameters<typeof getItemFiles>[1],
     params?: Parameters<typeof getItemFiles>[2]
-  ) => ['vaults', 'getItemFiles', vaultUuid, itemUuid, params] as const,
+  ): readonly ['vaults', 'getItemFiles', typeof vaultUuid, typeof itemUuid, typeof params] =>
+    ['vaults', 'getItemFiles', vaultUuid, itemUuid, params] as const,
   getDetailsOfFileById: (
     vaultUuid: Parameters<typeof getDetailsOfFileById>[0],
     itemUuid: Parameters<typeof getDetailsOfFileById>[1],
     fileUuid: Parameters<typeof getDetailsOfFileById>[2],
     params?: Parameters<typeof getDetailsOfFileById>[3]
-  ) => ['vaults', 'getDetailsOfFileById', vaultUuid, itemUuid, fileUuid, params] as const,
+  ): readonly [
+    'vaults',
+    'getDetailsOfFileById',
+    typeof vaultUuid,
+    typeof itemUuid,
+    typeof fileUuid,
+    typeof params,
+  ] => ['vaults', 'getDetailsOfFileById', vaultUuid, itemUuid, fileUuid, params] as const,
   downloadFileByID: (
     vaultUuid: Parameters<typeof downloadFileByID>[0],
     itemUuid: Parameters<typeof downloadFileByID>[1],
     fileUuid: Parameters<typeof downloadFileByID>[2]
-  ) => ['vaults', 'downloadFileByID', vaultUuid, itemUuid, fileUuid] as const,
+  ): readonly ['vaults', 'downloadFileByID', typeof vaultUuid, typeof itemUuid, typeof fileUuid] =>
+    ['vaults', 'downloadFileByID', vaultUuid, itemUuid, fileUuid] as const,
 }
 
 export const heartbeatKeys = {
@@ -87,19 +104,32 @@ export const metricKeys = {
 
 // ── Query options factories ──────────────────────────────────
 
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
+
 function _getApiActivityQueryOptions<TData = Awaited<ReturnType<typeof getApiActivity>>>(
   params?: Parameters<typeof getApiActivity>[0],
   options?: Omit<
     UseQueryOptions<Awaited<ReturnType<typeof getApiActivity>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getApiActivity>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getApiActivity>>, ApiError, TData>({
     queryKey: activityKeys.list(params),
     queryFn: () => getApiActivity(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -137,13 +167,13 @@ function _getVaultsQueryOptions<TData = Awaited<ReturnType<typeof getVaults>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getVaults>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getVaults>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getVaults>>, ApiError, TData>({
     queryKey: vaultKeys.list(params),
     queryFn: () => getVaults(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -181,13 +211,13 @@ function _getVaultByIdQueryOptions<TData = Awaited<ReturnType<typeof getVaultByI
     UseQueryOptions<Awaited<ReturnType<typeof getVaultById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getVaultById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getVaultById>>, ApiError, TData>({
     queryKey: vaultKeys.getVaultById(vaultUuid),
     queryFn: () => getVaultById(vaultUuid),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -226,13 +256,13 @@ function _getVaultItemsQueryOptions<TData = Awaited<ReturnType<typeof getVaultIt
     UseQueryOptions<Awaited<ReturnType<typeof getVaultItems>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getVaultItems>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getVaultItems>>, ApiError, TData>({
     queryKey: vaultKeys.getVaultItems(vaultUuid, params),
     queryFn: () => getVaultItems(vaultUuid, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -274,13 +304,13 @@ function _getVaultItemByIdQueryOptions<TData = Awaited<ReturnType<typeof getVaul
     UseQueryOptions<Awaited<ReturnType<typeof getVaultItemById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getVaultItemById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getVaultItemById>>, ApiError, TData>({
     queryKey: vaultKeys.getVaultItemById(vaultUuid, itemUuid),
     queryFn: () => getVaultItemById(vaultUuid, itemUuid),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -323,13 +353,13 @@ function _getItemFilesQueryOptions<TData = Awaited<ReturnType<typeof getItemFile
     UseQueryOptions<Awaited<ReturnType<typeof getItemFiles>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getItemFiles>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getItemFiles>>, ApiError, TData>({
     queryKey: vaultKeys.getItemFiles(vaultUuid, itemUuid, params),
     queryFn: () => getItemFiles(vaultUuid, itemUuid, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -378,13 +408,13 @@ function _getDetailsOfFileByIdQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getDetailsOfFileById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDetailsOfFileById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDetailsOfFileById>>, ApiError, TData>({
     queryKey: vaultKeys.getDetailsOfFileById(vaultUuid, itemUuid, fileUuid, params),
     queryFn: () => getDetailsOfFileById(vaultUuid, itemUuid, fileUuid, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -439,13 +469,13 @@ function _downloadFileByIDQueryOptions<TData = Awaited<ReturnType<typeof downloa
     UseQueryOptions<Awaited<ReturnType<typeof downloadFileByID>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof downloadFileByID>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof downloadFileByID>>, ApiError, TData>({
     queryKey: vaultKeys.downloadFileByID(vaultUuid, itemUuid, fileUuid),
     queryFn: () => downloadFileByID(vaultUuid, itemUuid, fileUuid),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -488,13 +518,13 @@ function _getHeartbeatQueryOptions<TData = Awaited<ReturnType<typeof getHeartbea
     UseQueryOptions<Awaited<ReturnType<typeof getHeartbeat>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getHeartbeat>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getHeartbeat>>, ApiError, TData>({
     queryKey: heartbeatKeys.list(),
     queryFn: () => getHeartbeat(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -528,13 +558,13 @@ function _getServerHealthQueryOptions<TData = Awaited<ReturnType<typeof getServe
     UseQueryOptions<Awaited<ReturnType<typeof getServerHealth>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getServerHealth>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getServerHealth>>, ApiError, TData>({
     queryKey: healthKeys.list(),
     queryFn: () => getServerHealth(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -570,13 +600,13 @@ function _getPrometheusMetricsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getPrometheusMetrics>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPrometheusMetrics>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPrometheusMetrics>>, ApiError, TData>({
     queryKey: metricKeys.list(),
     queryFn: () => getPrometheusMetrics(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -652,13 +682,7 @@ export function useGetApiActivityInfinite<
 >(
   params?: Parameters<typeof getApiActivity>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getApiActivity>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getApiActivity>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -668,9 +692,7 @@ export function useGetApiActivityInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getApiActivity>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getApiActivity>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getApiActivity>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -680,13 +702,7 @@ export function useGetApiActivityInfinite<
 >(
   params?: Parameters<typeof getApiActivity>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getApiActivity>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getApiActivity>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -698,9 +714,10 @@ export function useGetApiActivityInfinite<
     unknown
   >({
     queryKey: [...activityKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => getApiActivity({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getApiActivity(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -772,8 +789,8 @@ export function useGetVaultById<TData = Awaited<ReturnType<typeof getVaultById>>
     queryFn: () => getVaultById(vaultUuid!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -810,8 +827,8 @@ export function useGetVaultItems<TData = Awaited<ReturnType<typeof getVaultItems
     queryFn: () => getVaultItems(vaultUuid!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -848,8 +865,8 @@ export function useGetVaultItemById<TData = Awaited<ReturnType<typeof getVaultIt
     queryFn: () => getVaultItemById(vaultUuid!, itemUuid!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -889,8 +906,8 @@ export function useGetItemFiles<TData = Awaited<ReturnType<typeof getItemFiles>>
     queryFn: () => getItemFiles(vaultUuid!, itemUuid!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -933,9 +950,9 @@ export function useGetDetailsOfFileById<TData = Awaited<ReturnType<typeof getDet
     queryFn: () => getDetailsOfFileById(vaultUuid!, itemUuid!, fileUuid!, params),
     staleTime: 0,
     gcTime: 300000,
+    ...options,
     enabled:
       vaultUuid != null && itemUuid != null && fileUuid != null && (options?.enabled ?? true),
-    ...options,
   })
 }
 
@@ -975,9 +992,9 @@ export function useDownloadFileByID<TData = Awaited<ReturnType<typeof downloadFi
     queryFn: () => downloadFileByID(vaultUuid!, itemUuid!, fileUuid!),
     staleTime: 0,
     gcTime: 300000,
+    ...options,
     enabled:
       vaultUuid != null && itemUuid != null && fileUuid != null && (options?.enabled ?? true),
-    ...options,
   })
 }
 
@@ -1088,7 +1105,11 @@ export function useCreateVaultItem(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createVaultItem>>,
+  ApiError,
+  { vaultUuid: Parameters<typeof createVaultItem>[0]; body: Parameters<typeof createVaultItem>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createVaultItem>>,
     ApiError,
@@ -1115,7 +1136,15 @@ export function useUpdateVaultItem(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateVaultItem>>,
+  ApiError,
+  {
+    vaultUuid: Parameters<typeof updateVaultItem>[0]
+    itemUuid: Parameters<typeof updateVaultItem>[1]
+    body: Parameters<typeof updateVaultItem>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateVaultItem>>,
     ApiError,
@@ -1143,7 +1172,15 @@ export function usePatchVaultItem(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof patchVaultItem>>,
+  ApiError,
+  {
+    vaultUuid: Parameters<typeof patchVaultItem>[0]
+    itemUuid: Parameters<typeof patchVaultItem>[1]
+    body: Parameters<typeof patchVaultItem>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof patchVaultItem>>,
     ApiError,
@@ -1170,7 +1207,14 @@ export function useDeleteVaultItem(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVaultItem>>,
+  ApiError,
+  {
+    vaultUuid: Parameters<typeof deleteVaultItem>[0]
+    itemUuid: Parameters<typeof deleteVaultItem>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteVaultItem>>,
     ApiError,

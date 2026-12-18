@@ -120,9 +120,8 @@ npx openapi-react-query --config ./config/openapi-react-query.config.json
 <Aside type="note">
   When `infinite_query` is `'auto'` or `true`, paginated list endpoints (those with a recognised
   pagination param such as `page`, `cursor`, or `offset`) also get a generated `useXxxInfinite` hook
-  powered by React Query's `useInfiniteQuery`. Provide `getNextPageParam` and `initialPageParam` via
-  `options` to activate real pagination. Shipped in 3.11.0 (#189). See
-  [Infinite query hooks](#infinite-query-hooks) for a worked example.
+  powered by React Query's `useInfiniteQuery`. The generated hook fetches one page. See
+  [Infinite query hooks](#infinite-query-hooks) for how to request a specific page.
 </Aside>
 
 **Full config example:**
@@ -228,8 +227,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 ```
@@ -412,41 +411,18 @@ Suspense hooks require a non-nullish path parameter. They do not support the `en
 ### Infinite query hooks
 
 When `infinite_query` is `'auto'` (the default) or `true`, paginated list endpoints get a
-`useXxxInfinite` hook on top of React Query's `useInfiniteQuery`. The hook is generated, but you
-supply `getNextPageParam` and `initialPageParam` through `options` to drive real pagination, because
-only your API knows how its cursor or page field is named:
+`useXxxInfinite` hook on top of React Query's `useInfiniteQuery`. The hook returns an infinite query result, but
+fetches **only the initial page**. Pass the desired page in the client's parameters:
 
 ```tsx
-import { useListTasksInfinite } from './src/api/hooks'
-
-function TaskFeed() {
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useListTasksInfinite(
-    { status: 'open' },
-    {
-      initialPageParam: 1,
-      getNextPageParam: (lastPage, allPages) =>
-        lastPage.items.length > 0 ? allPages.length + 1 : undefined,
-    }
-  )
-
-  return (
-    <>
-      {data?.pages
-        .flatMap((page) => page.items)
-        .map((task) => (
-          <Task key={task.id} task={task} />
-        ))}
-      <button onClick={() => fetchNextPage()} disabled={!hasNextPage || isFetchingNextPage}>
-        Load more
-      </button>
-    </>
-  )
-}
+const { data } = useListTasksInfinite({ status: 'pending', page: 2 })
+const tasks = data?.pages[0]?.items
 ```
 
-The `params` argument feeds the first page. React Query passes `pageParam` to subsequent fetches,
-so your `getNextPageParam` return value flows back into the page key. Set `infinite_query: false` to
-turn this generation off entirely.
+The generated hook sets `initialPageParam` to `undefined` so the first request keeps your parameters.
+Its `getNextPageParam` returns `undefined`, and neither field is part of the hook's public options.
+For automatic page advancement, use React Query's `useInfiniteQuery` directly with the generated
+client and your API's pagination rules.
 
 ### Auto-invalidate on mutation success
 
@@ -839,8 +815,8 @@ export function useGetLegacyTask<TData = Awaited<ReturnType<typeof getLegacyTask
     queryFn: () => getLegacyTask(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 ```
@@ -883,9 +859,9 @@ Check two things:
 1. `auto_invalidate` must be set to `true` in your config file.
 2. Auto-invalidation only fires for resources that have at least one GET operation in the spec. A mutation-only resource has no key factory, so no invalidation is generated.
 
-### Detail hook fires even with a nullish id
+### Can I override the path parameter guard?
 
-The generated hook emits `enabled: id != null && (options?.enabled ?? true)` and then `...options`. Because `...options` is spread after the built-in `enabled` line, any `enabled` key you pass inside `options` overwrites the entire guard expression via the spread. Omit `enabled` from `options` (or pass `enabled: undefined`) to keep the null guard in effect.
+No. The hook applies the guard after spreading your options. If any path parameter is nullish, even `enabled: true` cannot start an automatic request. Once all path parameters are present, React Query uses your `enabled` value (a boolean or, on versions that support it, a predicate).
 
 ### Hooks do not work in React Server Components
 
