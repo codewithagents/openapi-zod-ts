@@ -91,7 +91,6 @@ export function emitIntegerInput(
     'function _integerInput(value: unknown) {',
     "  if (typeof value !== 'string') return typeof value === 'number' ? value : NaN",
     '  const text = value.trim()',
-    '  if (!text) return value',
     '  if (!' + NUMERIC_LITERAL + '.test(text)) return NaN',
     "  const [mantissa = '', exponent = '0'] = text.split(/[eE]/)",
     "  const [whole = '', fraction = ''] = mantissa.split('.')",
@@ -164,11 +163,22 @@ function numericWireExpr(members: number[] | undefined, bounds: string): string 
   )
 }
 
+function numericAlternative(schema: OpenAPIV3_1.SchemaObject): string {
+  return schema.type === 'integer'
+    ? integerWireExpr(undefined, schema)
+    : numericWireExpr(undefined, numberConstraintSuffix(schema) + '.finite()')
+}
+
 /** Apply string checks before narrowing to an enum: ZodEnum has no string methods. */
 function stringParamExpr(p: Omit<HeaderParam, 'required' | 'rawName' | 'default'>): string {
   const base = (formatToZodModifier(p.format ?? '') ?? 'z.string()') + stringConstraintSuffix(p)
   if (p.enum?.length === 0) return 'z.never()'
-  if (!p.enum) return base + numericCheck(p.numericEnum, true)
+  if (!p.enum) {
+    let expr = base + numericCheck(p.numericEnum, true)
+    if (p.allowBooleanWire) expr += '.or(z.enum(["true", "false"]))'
+    if (p.numberAlternative) expr += '.or(' + numericAlternative(p.numberAlternative) + ')'
+    return expr
+  }
   const values = 'z.enum([' + p.enum.map((v) => JSON.stringify(v)).join(', ') + '])'
   return base === 'z.string()' ? values : base + '.pipe(' + values + ')'
 }
@@ -178,7 +188,7 @@ function stringParamExpr(p: Omit<HeaderParam, 'required' | 'rawName' | 'default'
 function allowsStructuredPath(
   s: OpenAPIV3_1.SchemaObject,
   spec: OpenAPIV3_1.Document,
-  visited = new Set<string>()
+  visited = new WeakSet<object>()
 ): boolean {
   const types = [s.type].flat()
   if (s.enum?.length) {
@@ -198,10 +208,10 @@ function allowsStructuredPath(
           (branches) =>
             Array.isArray(branches) &&
             branches.some((branch) => {
-              if (isRef(branch)) {
-                if (visited.has(branch.$ref)) return false
-                visited.add(branch.$ref)
-              }
+              // Each original edge has fixed siblings. Traverse it once, even if a
+              // reference resolves to a fresh merged object on each visit.
+              if (!branch || typeof branch !== 'object' || visited.has(branch)) return false
+              visited.add(branch)
               const child = resolveSchemaRef(branch, spec)
               return !!child && !isRef(child) && allowsStructuredPath(child, spec, visited)
             })
@@ -297,10 +307,16 @@ function queryParamBaseExpr(param: QueryParam, input: BooleanInput): string {
 
 export function queryParamZodExpr(param: QueryParam, input: BooleanInput): string {
   const base = queryParamBaseExpr(param, input)
-  // Bracket parsers assemble {} for an absent object. Absence of an optional
-  // parent must not be mistaken for a present object missing required children.
-  if (!param.required && param.deepObjectProperties?.some((p) => p.required)) {
-    return `z.preprocess(v => v && typeof v === 'object' && !Object.keys(v).length ? undefined : v, ${base}.optional())`
+  // Empty bracket maps denote absence. Preserve the legacy {} for optional
+  // objects with only optional children; otherwise validate presence explicitly.
+  if (
+    param.isDeepObject &&
+    (param.required ||
+      param.tsType === 'never' ||
+      param.deepObjectProperties?.some((p) => p.required))
+  ) {
+    const validator = param.required ? base : base + '.optional()'
+    return `z.preprocess(v => v && typeof v === 'object' && !Object.keys(v).length ? undefined : v, ${validator})`
   }
   if (!param.required && param.default !== undefined) {
     return `${base}.default(${JSON.stringify(param.default)})`

@@ -472,6 +472,8 @@ export interface QueryParam {
   itemsEnum?: string[]
   numericItemsEnum?: number[]
   itemConstraints?: Partial<QueryParam>
+  allowBooleanWire?: boolean
+  numberAlternative?: OpenAPIV3_1.SchemaObject
   integer?: boolean
   /**
    * Declared schema default, read through a component $ref. Only set when its type is one the
@@ -490,6 +492,12 @@ function applyDeepObjectStyle(
 ): void {
   if (resolvedStyle !== 'deepObject' || schema === undefined || isRef(schema)) return
   const s = schema as OpenAPIV3_1.SchemaObject
+  // A false schema still uses the parameter's bracket serialization. Keep
+  // the never validator, rather than losing supplied keys during extraction.
+  if (schema === rejectParameter) {
+    param.isDeepObject = true
+    return
+  }
   if (parameterType(s.type) !== 'object' || !isObjectNode(s.properties)) return
   param.isDeepObject = true
   param.deepObjectProperties = Object.entries(s.properties!).map(([key, propSchema]) => {
@@ -591,17 +599,25 @@ function applyScalarConstraints(
   applyStringConstraints(param, s)
 }
 
+function applyWireAlternatives(param: Partial<QueryParam>, s: OpenAPIV3_1.SchemaObject): void {
+  if (Array.isArray(s.type)) {
+    if (s.type.includes('boolean')) param.allowBooleanWire = true
+    if (s.type.includes('number')) param.numberAlternative = { ...s, type: 'number' }
+    else if (s.type.includes('integer')) param.numberAlternative = { ...s, type: 'integer' }
+  }
+  if (parameterType(s.type) === 'string' || param.allowBooleanWire) param.format = s.format
+}
+
 export function applyStringConstraints(
-  param: Pick<QueryParam, 'minLength' | 'maxLength' | 'pattern' | 'format'>,
+  param: Pick<
+    QueryParam,
+    'minLength' | 'maxLength' | 'pattern' | 'format' | 'allowBooleanWire' | 'numberAlternative'
+  >,
   s: OpenAPIV3_1.SchemaObject
 ): void {
-  if (
-    hasMixedEnum(s) ||
-    (s.type !== undefined && !isStringType(s.type)) ||
-    parameterType(s.type, s.enum) === 'boolean'
-  )
-    return
-  applyFormatConstraint(param, s)
+  if (hasMixedEnum(s) || parameterType(s.type, s.enum) === 'boolean') return
+  if (s.type !== undefined && !isStringType(s.type)) return
+  applyWireAlternatives(param, s)
   if (typeof s.minLength === 'number') param.minLength = s.minLength
   if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
   if (typeof s.pattern === 'string') param.pattern = s.pattern
@@ -685,19 +701,8 @@ export function numericEnum(
   return value.filter((n) => Number.isFinite(n) && permitsNumber(schema, n))
 }
 
-/** `type: 'string'`, or the 3.1 nullable form `['string', 'null']` (3.0 `nullable` normalizes to it). */
 function isStringType(type: unknown): boolean {
-  if (type === 'string') return true
-  return (
-    Array.isArray(type) &&
-    type.includes('string') &&
-    type.every((t) => t === 'string' || t === 'null')
-  )
-}
-
-/** Copy a string `format` onto the param. */
-function applyFormatConstraint(param: Partial<QueryParam>, schema: OpenAPIV3_1.SchemaObject): void {
-  if (isStringType(schema.type) && typeof schema.format === 'string') param.format = schema.format
+  return type === 'string' || (Array.isArray(type) && type.includes('string'))
 }
 
 /** True when `value` has the JS type a scalar of this tsType validates to. */

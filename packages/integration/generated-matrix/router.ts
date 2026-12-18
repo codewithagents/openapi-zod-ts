@@ -55,7 +55,6 @@ export { HttpError } from './_shared/errors.js'
 function _integerInput(value: unknown) {
   if (typeof value !== 'string') return typeof value === 'number' ? value : NaN
   const text = value.trim()
-  if (!text) return value
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return NaN
   const [mantissa = '', exponent = '0'] = text.split(/[eE]/)
   const [whole = '', fraction = ''] = mantissa.split('.')

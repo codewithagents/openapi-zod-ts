@@ -1,6 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { buildWritableVariantMap, uniquifyName } from 'openapi-zod-ts'
+import { buildWritableVariantMap, uniquifyName, RESERVED } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -226,6 +226,21 @@ export interface ServiceOptions {
   contextType?: string
 }
 
+// Module/strict-mode bindings also exclude these context-sensitive identifiers.
+const reservedBindings = new Set([
+  ...RESERVED,
+  'await',
+  'enum',
+  'implements',
+  'interface',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'arguments',
+  'eval',
+])
+
 // fallow-ignore-next-line complexity
 function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): string {
   const args: string[] = []
@@ -234,7 +249,9 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
   // Path params as positional string args (in template order).
   // Raw names are sanitized to valid TypeScript identifiers here.
   for (const p of op.pathParams) {
-    args.push(`${uniquifyName(sanitizeOperationId(p), bindings)}: string`)
+    const name = sanitizeOperationId(p)
+    const binding = reservedBindings.has(name) ? '_' + name : name
+    args.push(`${uniquifyName(binding, bindings)}: string`)
   }
 
   // Body arg: synthesized names (inline schemas, not $ref) live only in schemas.ts

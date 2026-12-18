@@ -13,7 +13,7 @@
  */
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { parseSpec } from 'openapi-zod-ts'
 import express from 'express'
@@ -1099,6 +1099,28 @@ describe('effective operation parameters', () => {
       '/composed/{id}': matrix('readComposed', {
         oneOf: [{ type: 'object', properties: { role: { type: 'string' } }, required: ['role'] }],
       }),
+      '/recursive/{id}': matrix('readRecursive', ref('RecursiveShape')),
+      '/branches/{id}': matrix('readBranches', {
+        oneOf: [
+          { ...ref('Shape'), type: 'string' },
+          { ...ref('Shape'), type: 'object' },
+        ],
+      }),
+      '/nested/{class}': {
+        parameters: [
+          { in: 'path', name: 'class', required: true, schema: { type: 'string' } },
+          query('filter', { type: 'string' }),
+          {
+            ...query('filter[advanced]', {
+              type: 'object',
+              properties: { color: { type: 'string', enum: ['red'] } },
+            }),
+            style: 'deepObject',
+            required: true,
+          },
+        ],
+        get: { operationId: 'readNested', responses: JSON_OK },
+      },
       '/extra/{id}': matrix('readExtra', { additionalProperties: { type: 'string' } }),
       '/empty/{id}': matrix('readEmpty', { type: 'string', enum: ['', 'abc'] }),
       '/nonempty/{id}': matrix('readNonempty', { type: 'string', minLength: 1 }),
@@ -1110,6 +1132,13 @@ describe('effective operation parameters', () => {
           query('rank', rank),
           query('mode', { type: 'string', enum: ['old', 'new', 'x'], minLength: 2 }),
           query('numeric', { enum: [1, 2] }),
+          query('mixedRank', { type: ['string', 'integer'], pattern: '^abc', minimum: 1 }),
+          query('mixedRate', { type: ['string', 'number'], pattern: '^abc', maximum: 2 }),
+          query('union', { type: ['string', 'boolean'], minLength: 3, pattern: '^abc' }),
+          {
+            ...query('hidden', { type: 'object', properties: { color: { type: 'string' } } }),
+            style: 'deepObject',
+          },
           query('price', { type: 'number' }),
           query('label', { type: 'string', enum: ['a'] }),
           query('label[]', { type: 'string', enum: ['b'] }),
@@ -1138,6 +1167,8 @@ describe('effective operation parameters', () => {
           parameters: [
             query('direct', booleanSchema(true)),
             query('alias', ref('Allow')),
+            { ...query('hidden', ref('Deny')), style: 'deepObject' },
+            { ...query('disabled', booleanSchema(false)), style: 'deepObject' },
             query('deny', booleanSchema(false)),
             query('blocked', ref('Deny')),
           ],
@@ -1311,6 +1342,8 @@ describe('effective operation parameters', () => {
       },
     }),
     {
+      Shape: {},
+      RecursiveShape: { anyOf: [ref('RecursiveShape'), { type: 'object' }] },
       Allow: booleanSchema(true),
       Deny: booleanSchema(false),
       Switch: { type: 'boolean', default: true, minLength: 5, format: 'uuid', pattern: '^x' },
@@ -1421,6 +1454,28 @@ describe('effective operation parameters', () => {
       query: { companyId: PET_ID },
     })
   })
+  it('bounds path classification by distinct components in a shared schema graph', () => {
+    const nodes: Record<string, OpenAPIV3_1.SchemaObject> = { N30: { type: 'string' } }
+    for (let i = 0; i < 30; i++)
+      nodes['N' + i] = { anyOf: [ref('N' + (i + 1)), ref('N' + (i + 1))] }
+    const doc = withLookupBudget(
+      withSchemas(makeSpec({ '/graph/{id}': matrix('readGraph', ref('N0')) }), nodes)
+    )
+    for (const generate of [generateRouter, generateExpressRouter, generateFastifyRouter])
+      expect(generate(doc).content).toContain(';id=')
+  })
+  it('compiles a standalone Express scalar colliding with a bracket-named deepObject', () => {
+    const path = '/nested/{class}'
+    const doc = makeSpec({ [path]: spec.paths![path]! })
+    assertNoTsDiagnostics(
+      compileGeneratedFiles({
+        'router.ts': generateExpressRouter(doc).content,
+        'service.ts': generateService(doc).content,
+        '_shared/errors.ts': emitSharedErrorsFile().content,
+      }),
+      'Express literal deepObject keys'
+    )
+  })
   it('respects exclusive enum bounds from 3.0', async () => {
     const spec = {
       ...listPetsSpec([
@@ -1483,6 +1538,9 @@ describe('effective operation parameters', () => {
       params,
       method: ctx.req?.method ?? ctx.method,
     }),
+    readNested: async (kind: string, query: object) => ({ kind, ...query }),
+    readRecursive: async (id: string) => ({ id }),
+    readBranches: async (id: string) => ({ id }),
     readComposed: async (id: string) => ({ id }),
     readExtra: async (id: string) => ({ id }),
     readEmpty: async (id: string) => ({ id }),
@@ -1543,6 +1601,16 @@ describe('effective operation parameters', () => {
         nullable: 'abc',
       })
     for (const q of [
+      'disabled[color]=red',
+      'hidden[color]=red',
+      'hidden=yes',
+      'mixedRank=xyz',
+      'mixedRank=1.5',
+      'mixedRank=0',
+      'mixedRate=2.1',
+      'mixedRate=1e999',
+      'union=x',
+      'union=xxx',
       'rank=1.0000000000000001',
       'ids=1&ids=1.0000000000000001',
       'rank=10000000000000001e-16',
@@ -1557,6 +1625,8 @@ describe('effective operation parameters', () => {
       expect.soft((await request('?' + q)).status, q).toBe(invalid)
     }
     for (const path of [
+      '/recursive/;role=admin',
+      '/branches/;role=admin',
       '/composed/;role=admin',
       '/extra/;role=admin',
       '/empty/;id',
@@ -1567,6 +1637,17 @@ describe('effective operation parameters', () => {
       expect.soft((await get(path)).status, path).toBe(invalid)
   }
   async function check(get: Get, invalid: number) {
+    expect
+      .soft(await (await get('/rules/test?mixedRank=42&mixedRate=1.5', '', '')).json())
+      .toMatchObject({ mixedRank: '42', mixedRate: '1.5' })
+    expect.soft((await get('/rules/test?mixedRank=abc', '', '')).status).toBe(200)
+    expect.soft((await get('/nested/toys')).status).toBe(invalid)
+    expect
+      .soft(await (await get('/nested/toys?filter=basic&filter[advanced][color]=red')).json())
+      .toEqual({ kind: 'toys', filter: 'basic', filterAdvanced: { color: 'red' } })
+    for (const value of ['abc', 'true', 'false'])
+      expect.soft((await get('/rules/test?union=' + value, '', '')).status, value).toBe(200)
+    expect.soft((await get(url.replace('plain=42', 'plain=0'))).status).toBe(200)
     await checkRules(get, invalid)
     expect.soft(await (await get(url)).json()).toEqual({
       safeCsv: ['42'],
@@ -1676,6 +1757,9 @@ describe('effective operation parameters', () => {
       url + '&scores=-1',
       url + '&scores=1.5',
       url + '&scores=1.0000000000000001',
+      url.replace('plain=42', 'plain='),
+      url.replace('plain=42', 'plain=%20'),
+      url + '&scores=',
       url.replace('plain=42', 'plain=42.0000000000000001'),
       url + '&counts=1,bogus',
       url + '&uuids=bad',
@@ -1726,7 +1810,8 @@ describe('effective operation parameters', () => {
         req.cookies = { tier: req.headers.cookie?.slice(5) }
         next()
       })
-      app.use(mod.createRouter(service))
+      const readNested = vi.fn(service.readNested)
+      app.use(mod.createRouter({ ...service, readNested }))
       const server = app.listen(0, '127.0.0.1')
       try {
         await new Promise<void>((r) => server.once('listening', r))
@@ -1735,6 +1820,15 @@ describe('effective operation parameters', () => {
           fetch(`http://127.0.0.1:${port}${path}`, {
             headers: header ? { 'X-Tier': header, cookie: 'tier=' + cookie } : {},
           })
+        const key = '/nested/toys?filter[advanced][color]='
+        for (const pair of [
+          ['bad', 'red'],
+          ['red', 'bad'],
+        ])
+          expect.soft((await get(key + pair.join('&filter[advanced][color]='))).status).toBe(422)
+        expect.soft(readNested).not.toHaveBeenCalled()
+        expect((await get(key + 'red')).status).toBe(200)
+        expect(readNested).toHaveBeenCalledTimes(1)
         const rewritten = (suffix: string) => get('/rules/test?' + suffix, '', '')
         expect(
           await (await rewritten('label=a&label[]=b&ids[]=1&ids=2&ids[]=1')).json()
@@ -1780,6 +1874,12 @@ describe('effective operation parameters', () => {
     try {
       await app.register(
         mod.createRouter({
+          readNested: async (input: { params: { class: string }; query: object }) => ({
+            kind: input.params.class,
+            ...input.query,
+          }),
+          readRecursive: async (input: { params: object }) => input.params,
+          readBranches: async (input: { params: object }) => input.params,
           readComposed: async (input: { params: object }) => input.params,
           readExtra: async (input: { params: object }) => input.params,
           readEmpty: async (input: { params: object }) => input.params,

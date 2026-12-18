@@ -202,7 +202,7 @@ function needsQueryBoolHelper(operations: RouteOperation[]): boolean {
 }
 
 function usesWireQuery(q: QueryParam): boolean {
-  return !q.isDeepObject && !!(q.isArray || q.delimiterStyle || q.rawName.includes('['))
+  return !!(q.isArray || q.delimiterStyle || q.rawName.includes('['))
 }
 
 function acceptsBracketAlias(q: QueryParam, params: QueryParam[]): boolean {
@@ -222,10 +222,22 @@ function exactScalar(q: QueryParam, params: QueryParam[]): boolean {
   )
 }
 
+function needsWireQuery(op: RouteOperation): boolean {
+  return op.queryParams.some((q) => usesWireQuery(q) || exactScalar(q, op.queryParams))
+}
+
 function needsParsedArrays(op: RouteOperation): boolean {
   return op.queryParams.some(
     (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
   )
+}
+
+// qs reshapes bracketed names, so decode literal bracket prefixes from the current URL.
+function expressDeepObjectExpr(q: QueryParam): string {
+  const name = JSON.stringify(q.rawName)
+  if (q.rawName.includes('['))
+    return `(_wireQuery.get(${name}) ?? _bracketQuery(_wireFields(_wireQuery), ${name}, false))`
+  return `(req.query[${name}] ?? _bracketQuery(req.query, ${name}, false))`
 }
 
 function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
@@ -765,7 +777,8 @@ function buildRouteHandler(
       .map((q) => {
         if (q.isDeepObject === true) {
           // Already assembled above as a local variable
-          return `    ${q.name}: _deep_${q.name}`
+          const direct = q.tsType === 'never' ? `c.req.query(${queryKey(q.rawName)}) ?? ` : ''
+          return `    ${q.name}: ${direct}_deep_${q.name}`
         }
         if (q.delimiterStyle || q.isArray) {
           const base = `c.req.queries(${queryKey(q.rawName)})`
@@ -1004,7 +1017,7 @@ function buildExpressRouteHandler(
 
   // Query params extraction
   if (op.queryParams.length > 0) {
-    const exactKeys = op.queryParams.some(usesWireQuery)
+    const exactKeys = needsWireQuery(op)
     if (exactKeys) {
       lines.push(
         `${indent}  const _wireQuery = new URLSearchParams(req.url.split('?').slice(1).join('?'))`
@@ -1022,15 +1035,10 @@ function buildExpressRouteHandler(
       )
     }
     const scalarSource = parsedScalars ? '_parsedQuery' : 'req.query'
-    // Express (qs, extended:true) parses bracket-notation automatically:
-    // filter[gte]=10 → req.query.filter = { gte: '10' }.
-    // DeepObject params are already assembled; just cast the nested object.
     const fields = op.queryParams
       .map((q) => {
         if (q.isDeepObject === true) {
-          // Express with qs: req.query['filter'] is already { gte: '10', lte: '20' }
-          const name = JSON.stringify(q.rawName)
-          return `    ${q.name}: (req.query[${name}] ?? _bracketQuery(req.query, ${name}, false))`
+          return `    ${q.name}: ${expressDeepObjectExpr(q)}`
         }
         if (q.isArray === true || q.delimiterStyle !== undefined) {
           return `    ${q.name}: ${expressArrayQueryExpr(q, op.queryParams)}`
@@ -1268,7 +1276,30 @@ export function generateExpressRouter(
   lines.push(`export { HttpError } from '${expressErrorsPath}'`)
   lines.push('')
 
-  if (operations.some((op) => op.queryParams.some(usesWireQuery))) {
+  if (
+    operations.some((op) => op.queryParams.some((q) => q.isDeepObject && q.rawName.includes('[')))
+  ) {
+    // Do not collapse duplicate keys: scalar property validators must see an array.
+    lines.push(
+      'function _wireFields(query: URLSearchParams) {',
+      '  const fields: Record<string, string | string[]> = Object.create(null)',
+      '  query.forEach((value, key) => {',
+      '    const prev = fields[key]',
+      '    if (Array.isArray(prev)) prev.push(value)',
+      '    else fields[key] = prev === undefined ? value : [prev, value]',
+      '  })',
+      '  return fields',
+      '}',
+      ''
+    )
+  }
+  const hasExactScalar = operations.some((op) =>
+    op.queryParams.some((q) => exactScalar(q, op.queryParams))
+  )
+  if (
+    hasExactScalar ||
+    operations.some((op) => op.queryParams.some((q) => q.isArray || q.delimiterStyle))
+  ) {
     if (operations.some(needsParsedArrays)) {
       lines.push(
         'function _invalidArrayShape(value: unknown): boolean {',
@@ -1286,13 +1317,7 @@ export function generateExpressRouter(
     )
     lines.push('  return values.length ? values : undefined')
     lines.push('}', '')
-    if (
-      operations.some(
-        (op) =>
-          op.queryParams.some(usesWireQuery) &&
-          op.queryParams.some((q) => exactScalar(q, op.queryParams))
-      )
-    ) {
+    if (hasExactScalar) {
       lines.push('function _queryScalar(query: URLSearchParams, key: string) {')
       lines.push('  const values = _toQueryArray(query, key)')
       lines.push('  return values?.length === 1 ? values[0] : values')

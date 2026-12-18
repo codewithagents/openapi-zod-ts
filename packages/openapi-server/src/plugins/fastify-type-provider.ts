@@ -521,8 +521,9 @@ function buildPreValidationLines(queryParams: QueryParam[]): string[] | undefine
     if (q.isDeepObject === true) {
       const prefixLen = q.rawName.length + 1
       const bracketPrefix = q.rawName + '['
+      const direct = q.tsType === 'never' ? `_dq[${JSON.stringify(q.rawName)}] ?? ` : ''
       reshapedFields.push(
-        `        ${key}: Object.fromEntries(Object.entries(_dq).filter(([k]) => k.startsWith(${JSON.stringify(bracketPrefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefixLen}, -1), v]))`
+        `        ${key}: ${direct}Object.fromEntries(Object.entries(_dq).filter(([k]) => k.startsWith(${JSON.stringify(bracketPrefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefixLen}, -1), v]))`
       )
     } else if (q.delimiterStyle !== undefined) {
       const delim = JSON.stringify(delimiterChar(q.delimiterStyle))

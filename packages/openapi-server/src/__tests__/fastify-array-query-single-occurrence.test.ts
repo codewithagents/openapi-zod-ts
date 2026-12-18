@@ -9,7 +9,7 @@
  * occurrence (`_toQueryArray`, `c.req.queries`), so they are exercised as the parity reference.
  *
  * An empty value (`?statuses=`) is boxed like any other single value on all three routers, so the
- * item check answers instead of a shape error on the parameter. Empty enum and boolean items fail validation on every router.
+ * item check answers instead of a shape error on the parameter. Empty enum, integer and boolean items fail validation on every router.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -173,7 +173,7 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: '8', parsed: 8 },
     defaultValue: [1, 2],
     invalidWire: 'abc',
-    itemCheck: 'all',
+    itemCheck: 'reject-empty',
     emptyItem: 0,
   },
   {

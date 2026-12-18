@@ -25,6 +25,8 @@ export interface HeaderParam {
   enum?: string[]
   numericEnum?: number[]
   default?: string
+  allowBooleanWire?: boolean
+  numberAlternative?: OpenAPIV3_1.SchemaObject
   numericSchema?: OpenAPIV3_1.SchemaObject
   format?: string
   /** Minimum string length from schema.minLength. */
