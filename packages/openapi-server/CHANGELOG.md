@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.3](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v3.0.2...openapi-server-v3.0.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* enforce OpenAPI numeric bounds and validate recursive defaults ([#486](https://github.com/codewithagents/openapi-zod-ts/issues/486)) ([839304b](https://github.com/codewithagents/openapi-zod-ts/commit/839304bb35bc4ba9186fc0b07f44337be74bd380))
+* **openapi-server:** reject fractions in inline integer responses ([#487](https://github.com/codewithagents/openapi-zod-ts/issues/487)) ([e1e3f34](https://github.com/codewithagents/openapi-zod-ts/commit/e1e3f341c0482786f579b0e9ea25b53b80c464e0))
+* **openapi-server:** resolve inherited parameters and validate wire values across routers ([#492](https://github.com/codewithagents/openapi-zod-ts/issues/492)) ([b75106b](https://github.com/codewithagents/openapi-zod-ts/commit/b75106b0224660eb160e8520456a8955dce24ad0))
+
 ## [3.0.2](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-server-v3.0.1...openapi-server-v3.0.2) (2026-12-06)
 
 
