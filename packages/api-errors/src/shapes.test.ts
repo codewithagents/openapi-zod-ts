@@ -225,6 +225,46 @@ describe('JSON:API errors[] shape', () => {
     expect(extractErrors({ errors: [item, { title: 'Other' }] }).format).toBe(format)
   })
 
+  it('keeps string details, including empty strings, ahead of titles', () => {
+    expect(
+      extractErrors({
+        errors: [
+          { source: { pointer: '/email' }, detail: 'Already taken', title: 'Invalid' },
+          { source: { pointer: '/name' }, detail: '', title: 'Invalid' },
+          { detail: '', title: 'Invalid form' },
+        ],
+      })
+    ).toEqual({
+      format: 'json-api',
+      fieldErrors: [
+        { field: 'email', message: 'Already taken' },
+        { field: 'name', message: '' },
+      ],
+      formErrors: [''],
+    })
+  })
+
+  it('ignores non-string messages and preserves title fallback in each bucket', () => {
+    expect(
+      extractErrors({
+        errors: [
+          { source: { pointer: '/data/attributes/address/city' }, detail: null, title: 'Required' },
+          { source: { pointer: '/name' }, title: 42 },
+          { source: { pointer: '' }, detail: false, title: 'Rejected' },
+          { source: { parameter: 'page' }, title: 'Bad page' },
+          { title: ['Not a string'] },
+        ],
+      })
+    ).toEqual({
+      format: 'json-api',
+      fieldErrors: [
+        { field: 'address.city', message: 'Required' },
+        { field: 'name', message: 'Unknown error' },
+      ],
+      formErrors: ['Rejected', 'Bad page'],
+    })
+  })
+
   it('maps multiple pointer fields', () => {
     const result = extractFieldErrors({
       errors: [
@@ -262,7 +302,7 @@ describe('JSON:API errors[] shape', () => {
     assertEmailAddressTransformed(result)
   })
 
-  it('uses "Unknown error" when detail is absent', () => {
+  it('uses "Unknown error" for a field without detail or title', () => {
     const result = extractFieldErrors({
       errors: [{ source: { pointer: '/data/attributes/email' } }],
     })

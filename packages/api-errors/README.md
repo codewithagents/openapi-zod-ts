@@ -250,7 +250,7 @@ The format is detected automatically. Custom parsers run first; if the body is a
 | RFC 9457 `violations` | `violations: [{ field, message }]` array |
 | RFC 9457 `invalid-params` | `"invalid-params": [{ name, reason }]` array |
 | RFC 9457 `detail` | top-level `detail` string (last-resort fallback) |
-| JSON:API | `errors: [{ source: { pointer }, detail }]` array. Uses `title` when `detail` is absent. Errors without a field pointer are form errors. |
+| JSON:API | `errors: [{ source: { pointer }, detail }]` array. A string `detail` (even `""`) takes precedence over a string `title`. Without a field pointer, messages become form errors. If neither is a string, fields get `Unknown error` and form errors are skipped. |
 | GraphQL | `errors: [{ message, extensions: { field \| path } }]` array |
 | Spring Boot (pre-3) | `errors: [{ field, defaultMessage }]` array |
 | Laravel / DRF | top-level field map `{ field: string \| string[] }` |
