@@ -135,7 +135,7 @@ describe('#195 ReturnType of generated functions: non-generic signature last', (
     const data = 'Awaited<ReturnType<typeof listItems>>'
     expect(declarations(content, 'useListItemsInfinite')).toHaveLength(3)
     expect(generic).toContain('): UseInfiniteQueryResult<NoInfer<TData>, ApiError>\n')
-    expect(defaulted).toContain(`ApiError, InfiniteData<${data}>, QueryKey, unknown>`)
+    expect(defaulted).toContain(`ApiError, InfiniteData<${data}>>`)
     expect(defaulted).toContain(`): UseInfiniteQueryResult<InfiniteData<${data}>, ApiError>\n`)
     expect(content).toContain('type UseInfiniteQueryResult')
   })

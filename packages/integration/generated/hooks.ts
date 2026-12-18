@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   createTask,
@@ -28,8 +29,10 @@ import {
 
 export const taskKeys = {
   all: () => ['tasks'] as const,
-  list: (params?: Parameters<typeof listTasks>[0]) => ['tasks', 'list', params] as const,
-  detail: (id: Parameters<typeof getTask>[0]) => ['tasks', id] as const,
+  list: (params?: Parameters<typeof listTasks>[0]): readonly ['tasks', 'list', typeof params] =>
+    ['tasks', 'list', params] as const,
+  detail: (id: Parameters<typeof getTask>[0]): readonly ['tasks', typeof id] =>
+    ['tasks', id] as const,
 }
 
 export const userKeys = {
@@ -37,10 +40,23 @@ export const userKeys = {
   detail: (
     userId: Parameters<typeof listUserTasks>[0],
     params?: Parameters<typeof listUserTasks>[1]
-  ) => ['users', userId, params] as const,
+  ): readonly ['users', typeof userId, typeof params] => ['users', userId, params] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _listTasksQueryOptions<TData = Awaited<ReturnType<typeof listTasks>>>(
   params?: Parameters<typeof listTasks>[0],
@@ -48,13 +64,13 @@ function _listTasksQueryOptions<TData = Awaited<ReturnType<typeof listTasks>>>(
     UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listTasks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listTasks>>, ApiError, TData>({
     queryKey: taskKeys.list(params),
     queryFn: () => listTasks(params),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -93,13 +109,13 @@ function _listUserTasksQueryOptions<TData = Awaited<ReturnType<typeof listUserTa
     UseQueryOptions<Awaited<ReturnType<typeof listUserTasks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listUserTasks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listUserTasks>>, ApiError, TData>({
     queryKey: userKeys.detail(userId, params),
     queryFn: () => listUserTasks(userId, params),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -140,13 +156,13 @@ function _getTaskQueryOptions<TData = Awaited<ReturnType<typeof getTask>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getTask>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTask>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTask>>, ApiError, TData>({
     queryKey: taskKeys.detail(id),
     queryFn: () => getTask(id),
     staleTime: 30000,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -217,13 +233,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>>(
 export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listTasks>>>>(
   params?: Parameters<typeof listTasks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listTasks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listTasks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -233,9 +243,7 @@ export function useListTasksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof listTasks>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof listTasks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof listTasks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -243,13 +251,7 @@ export function useListTasksInfinite(
 export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listTasks>>>>(
   params?: Parameters<typeof listTasks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof listTasks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof listTasks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -261,9 +263,10 @@ export function useListTasksInfinite<TData = InfiniteData<Awaited<ReturnType<typ
     unknown
   >({
     queryKey: [...taskKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => listTasks({ ...params, page: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      listTasks(pageParam === undefined ? params : { ...params, page: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 30000,
     gcTime: 300000,
@@ -304,8 +307,8 @@ export function useListUserTasks<TData = Awaited<ReturnType<typeof listUserTasks
     queryFn: () => listUserTasks(userId!, params),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -339,8 +342,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -355,7 +358,11 @@ export function useCreateTask(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTask>>,
+  ApiError,
+  Parameters<typeof createTask>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTask>>,
     ApiError,
@@ -375,7 +382,11 @@ export function useUploadTaskAttachment(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadTaskAttachment>>,
+  ApiError,
+  Parameters<typeof uploadTaskAttachment>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof uploadTaskAttachment>>,
     ApiError,
@@ -395,7 +406,11 @@ export function useUpdateTask(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateTask>>,
+  ApiError,
+  { id: Parameters<typeof updateTask>[0]; body: Parameters<typeof updateTask>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof updateTask>>,
     ApiError,
@@ -415,7 +430,11 @@ export function useDeleteTask(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTask>>,
+  ApiError,
+  Parameters<typeof deleteTask>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteTask>>,
     ApiError,

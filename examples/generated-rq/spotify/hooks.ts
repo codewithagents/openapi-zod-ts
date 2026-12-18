@@ -12,6 +12,7 @@ import {
   type QueryKey,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   addItemsToPlaylist,
@@ -118,129 +119,198 @@ import {
 
 export const albumKeys = {
   all: () => ['albums'] as const,
-  list: (params: Parameters<typeof getMultipleAlbums>[0]) => ['albums', 'list', params] as const,
-  getAnAlbum: (id: Parameters<typeof getAnAlbum>[0], params?: Parameters<typeof getAnAlbum>[1]) =>
+  list: (
+    params: Parameters<typeof getMultipleAlbums>[0]
+  ): readonly ['albums', 'list', typeof params] => ['albums', 'list', params] as const,
+  getAnAlbum: (
+    id: Parameters<typeof getAnAlbum>[0],
+    params?: Parameters<typeof getAnAlbum>[1]
+  ): readonly ['albums', 'getAnAlbum', typeof id, typeof params] =>
     ['albums', 'getAnAlbum', id, params] as const,
   getAnAlbumsTracks: (
     id: Parameters<typeof getAnAlbumsTracks>[0],
     params?: Parameters<typeof getAnAlbumsTracks>[1]
-  ) => ['albums', 'getAnAlbumsTracks', id, params] as const,
+  ): readonly ['albums', 'getAnAlbumsTracks', typeof id, typeof params] =>
+    ['albums', 'getAnAlbumsTracks', id, params] as const,
 }
 
 export const artistKeys = {
   all: () => ['artists'] as const,
-  list: (params: Parameters<typeof getMultipleArtists>[0]) => ['artists', 'list', params] as const,
-  getAnArtist: (id: Parameters<typeof getAnArtist>[0]) => ['artists', 'getAnArtist', id] as const,
+  list: (
+    params: Parameters<typeof getMultipleArtists>[0]
+  ): readonly ['artists', 'list', typeof params] => ['artists', 'list', params] as const,
+  getAnArtist: (
+    id: Parameters<typeof getAnArtist>[0]
+  ): readonly ['artists', 'getAnArtist', typeof id] => ['artists', 'getAnArtist', id] as const,
   getAnArtistsAlbums: (
     id: Parameters<typeof getAnArtistsAlbums>[0],
     params?: Parameters<typeof getAnArtistsAlbums>[1]
-  ) => ['artists', 'getAnArtistsAlbums', id, params] as const,
+  ): readonly ['artists', 'getAnArtistsAlbums', typeof id, typeof params] =>
+    ['artists', 'getAnArtistsAlbums', id, params] as const,
   getAnArtistsTopTracks: (
     id: Parameters<typeof getAnArtistsTopTracks>[0],
     params?: Parameters<typeof getAnArtistsTopTracks>[1]
-  ) => ['artists', 'getAnArtistsTopTracks', id, params] as const,
-  getAnArtistsRelatedArtists: (id: Parameters<typeof getAnArtistsRelatedArtists>[0]) =>
+  ): readonly ['artists', 'getAnArtistsTopTracks', typeof id, typeof params] =>
+    ['artists', 'getAnArtistsTopTracks', id, params] as const,
+  getAnArtistsRelatedArtists: (
+    id: Parameters<typeof getAnArtistsRelatedArtists>[0]
+  ): readonly ['artists', 'getAnArtistsRelatedArtists', typeof id] =>
     ['artists', 'getAnArtistsRelatedArtists', id] as const,
 }
 
 export const showKeys = {
   all: () => ['shows'] as const,
-  list: (params: Parameters<typeof getMultipleShows>[0]) => ['shows', 'list', params] as const,
-  getAShow: (id: Parameters<typeof getAShow>[0], params?: Parameters<typeof getAShow>[1]) =>
+  list: (
+    params: Parameters<typeof getMultipleShows>[0]
+  ): readonly ['shows', 'list', typeof params] => ['shows', 'list', params] as const,
+  getAShow: (
+    id: Parameters<typeof getAShow>[0],
+    params?: Parameters<typeof getAShow>[1]
+  ): readonly ['shows', 'getAShow', typeof id, typeof params] =>
     ['shows', 'getAShow', id, params] as const,
   getAShowsEpisodes: (
     id: Parameters<typeof getAShowsEpisodes>[0],
     params?: Parameters<typeof getAShowsEpisodes>[1]
-  ) => ['shows', 'getAShowsEpisodes', id, params] as const,
+  ): readonly ['shows', 'getAShowsEpisodes', typeof id, typeof params] =>
+    ['shows', 'getAShowsEpisodes', id, params] as const,
 }
 
 export const episodeKeys = {
   all: () => ['episodes'] as const,
-  list: (params: Parameters<typeof getMultipleEpisodes>[0]) =>
-    ['episodes', 'list', params] as const,
-  detail: (id: Parameters<typeof getAnEpisode>[0], params?: Parameters<typeof getAnEpisode>[1]) =>
-    ['episodes', id, params] as const,
+  list: (
+    params: Parameters<typeof getMultipleEpisodes>[0]
+  ): readonly ['episodes', 'list', typeof params] => ['episodes', 'list', params] as const,
+  detail: (
+    id: Parameters<typeof getAnEpisode>[0],
+    params?: Parameters<typeof getAnEpisode>[1]
+  ): readonly ['episodes', typeof id, typeof params] => ['episodes', id, params] as const,
 }
 
 export const audiobookKeys = {
   all: () => ['audiobooks'] as const,
-  list: (params: Parameters<typeof getMultipleAudiobooks>[0]) =>
-    ['audiobooks', 'list', params] as const,
+  list: (
+    params: Parameters<typeof getMultipleAudiobooks>[0]
+  ): readonly ['audiobooks', 'list', typeof params] => ['audiobooks', 'list', params] as const,
   getAnAudiobook: (
     id: Parameters<typeof getAnAudiobook>[0],
     params?: Parameters<typeof getAnAudiobook>[1]
-  ) => ['audiobooks', 'getAnAudiobook', id, params] as const,
+  ): readonly ['audiobooks', 'getAnAudiobook', typeof id, typeof params] =>
+    ['audiobooks', 'getAnAudiobook', id, params] as const,
   getAudiobookChapters: (
     id: Parameters<typeof getAudiobookChapters>[0],
     params?: Parameters<typeof getAudiobookChapters>[1]
-  ) => ['audiobooks', 'getAudiobookChapters', id, params] as const,
+  ): readonly ['audiobooks', 'getAudiobookChapters', typeof id, typeof params] =>
+    ['audiobooks', 'getAudiobookChapters', id, params] as const,
 }
 
 export const meKeys = {
   all: () => ['me'] as const,
-  getUsersSavedAudiobooks: (params?: Parameters<typeof getUsersSavedAudiobooks>[0]) =>
+  getUsersSavedAudiobooks: (
+    params?: Parameters<typeof getUsersSavedAudiobooks>[0]
+  ): readonly ['me', 'getUsersSavedAudiobooks', typeof params] =>
     ['me', 'getUsersSavedAudiobooks', params] as const,
-  checkUsersSavedAudiobooks: (params: Parameters<typeof checkUsersSavedAudiobooks>[0]) =>
+  checkUsersSavedAudiobooks: (
+    params: Parameters<typeof checkUsersSavedAudiobooks>[0]
+  ): readonly ['me', 'checkUsersSavedAudiobooks', typeof params] =>
     ['me', 'checkUsersSavedAudiobooks', params] as const,
   getCurrentUsersProfile: () => ['me', 'getCurrentUsersProfile'] as const,
   getAListOfCurrentUsersPlaylists: (
     params?: Parameters<typeof getAListOfCurrentUsersPlaylists>[0]
-  ) => ['me', 'getAListOfCurrentUsersPlaylists', params] as const,
-  checkLibraryContains: (params: Parameters<typeof checkLibraryContains>[0]) =>
+  ): readonly ['me', 'getAListOfCurrentUsersPlaylists', typeof params] =>
+    ['me', 'getAListOfCurrentUsersPlaylists', params] as const,
+  checkLibraryContains: (
+    params: Parameters<typeof checkLibraryContains>[0]
+  ): readonly ['me', 'checkLibraryContains', typeof params] =>
     ['me', 'checkLibraryContains', params] as const,
-  getUsersSavedAlbums: (params?: Parameters<typeof getUsersSavedAlbums>[0]) =>
+  getUsersSavedAlbums: (
+    params?: Parameters<typeof getUsersSavedAlbums>[0]
+  ): readonly ['me', 'getUsersSavedAlbums', typeof params] =>
     ['me', 'getUsersSavedAlbums', params] as const,
-  checkUsersSavedAlbums: (params: Parameters<typeof checkUsersSavedAlbums>[0]) =>
+  checkUsersSavedAlbums: (
+    params: Parameters<typeof checkUsersSavedAlbums>[0]
+  ): readonly ['me', 'checkUsersSavedAlbums', typeof params] =>
     ['me', 'checkUsersSavedAlbums', params] as const,
-  getUsersSavedTracks: (params?: Parameters<typeof getUsersSavedTracks>[0]) =>
+  getUsersSavedTracks: (
+    params?: Parameters<typeof getUsersSavedTracks>[0]
+  ): readonly ['me', 'getUsersSavedTracks', typeof params] =>
     ['me', 'getUsersSavedTracks', params] as const,
-  checkUsersSavedTracks: (params: Parameters<typeof checkUsersSavedTracks>[0]) =>
+  checkUsersSavedTracks: (
+    params: Parameters<typeof checkUsersSavedTracks>[0]
+  ): readonly ['me', 'checkUsersSavedTracks', typeof params] =>
     ['me', 'checkUsersSavedTracks', params] as const,
-  getUsersSavedEpisodes: (params?: Parameters<typeof getUsersSavedEpisodes>[0]) =>
+  getUsersSavedEpisodes: (
+    params?: Parameters<typeof getUsersSavedEpisodes>[0]
+  ): readonly ['me', 'getUsersSavedEpisodes', typeof params] =>
     ['me', 'getUsersSavedEpisodes', params] as const,
-  checkUsersSavedEpisodes: (params: Parameters<typeof checkUsersSavedEpisodes>[0]) =>
+  checkUsersSavedEpisodes: (
+    params: Parameters<typeof checkUsersSavedEpisodes>[0]
+  ): readonly ['me', 'checkUsersSavedEpisodes', typeof params] =>
     ['me', 'checkUsersSavedEpisodes', params] as const,
-  getUsersSavedShows: (params?: Parameters<typeof getUsersSavedShows>[0]) =>
+  getUsersSavedShows: (
+    params?: Parameters<typeof getUsersSavedShows>[0]
+  ): readonly ['me', 'getUsersSavedShows', typeof params] =>
     ['me', 'getUsersSavedShows', params] as const,
-  checkUsersSavedShows: (params: Parameters<typeof checkUsersSavedShows>[0]) =>
+  checkUsersSavedShows: (
+    params: Parameters<typeof checkUsersSavedShows>[0]
+  ): readonly ['me', 'checkUsersSavedShows', typeof params] =>
     ['me', 'checkUsersSavedShows', params] as const,
-  getFollowed: (params: Parameters<typeof getFollowed>[0]) =>
-    ['me', 'getFollowed', params] as const,
-  checkCurrentUserFollows: (params: Parameters<typeof checkCurrentUserFollows>[0]) =>
+  getFollowed: (
+    params: Parameters<typeof getFollowed>[0]
+  ): readonly ['me', 'getFollowed', typeof params] => ['me', 'getFollowed', params] as const,
+  checkCurrentUserFollows: (
+    params: Parameters<typeof checkCurrentUserFollows>[0]
+  ): readonly ['me', 'checkCurrentUserFollows', typeof params] =>
     ['me', 'checkCurrentUserFollows', params] as const,
   getInformationAboutTheUsersCurrentPlayback: (
     params?: Parameters<typeof getInformationAboutTheUsersCurrentPlayback>[0]
-  ) => ['me', 'getInformationAboutTheUsersCurrentPlayback', params] as const,
+  ): readonly ['me', 'getInformationAboutTheUsersCurrentPlayback', typeof params] =>
+    ['me', 'getInformationAboutTheUsersCurrentPlayback', params] as const,
   getAUsersAvailableDevices: () => ['me', 'getAUsersAvailableDevices'] as const,
   getTheUsersCurrentlyPlayingTrack: (
     params?: Parameters<typeof getTheUsersCurrentlyPlayingTrack>[0]
-  ) => ['me', 'getTheUsersCurrentlyPlayingTrack', params] as const,
-  getRecentlyPlayed: (params?: Parameters<typeof getRecentlyPlayed>[0]) =>
+  ): readonly ['me', 'getTheUsersCurrentlyPlayingTrack', typeof params] =>
+    ['me', 'getTheUsersCurrentlyPlayingTrack', params] as const,
+  getRecentlyPlayed: (
+    params?: Parameters<typeof getRecentlyPlayed>[0]
+  ): readonly ['me', 'getRecentlyPlayed', typeof params] =>
     ['me', 'getRecentlyPlayed', params] as const,
   getQueue: () => ['me', 'getQueue'] as const,
-  getUsersTopArtists: (params?: Parameters<typeof getUsersTopArtists>[0]) =>
+  getUsersTopArtists: (
+    params?: Parameters<typeof getUsersTopArtists>[0]
+  ): readonly ['me', 'getUsersTopArtists', typeof params] =>
     ['me', 'getUsersTopArtists', params] as const,
-  getUsersTopTracks: (params?: Parameters<typeof getUsersTopTracks>[0]) =>
+  getUsersTopTracks: (
+    params?: Parameters<typeof getUsersTopTracks>[0]
+  ): readonly ['me', 'getUsersTopTracks', typeof params] =>
     ['me', 'getUsersTopTracks', params] as const,
 }
 
 export const chapterKeys = {
   all: () => ['chapters'] as const,
-  list: (params: Parameters<typeof getSeveralChapters>[0]) => ['chapters', 'list', params] as const,
-  detail: (id: Parameters<typeof getAChapter>[0], params?: Parameters<typeof getAChapter>[1]) =>
-    ['chapters', id, params] as const,
+  list: (
+    params: Parameters<typeof getSeveralChapters>[0]
+  ): readonly ['chapters', 'list', typeof params] => ['chapters', 'list', params] as const,
+  detail: (
+    id: Parameters<typeof getAChapter>[0],
+    params?: Parameters<typeof getAChapter>[1]
+  ): readonly ['chapters', typeof id, typeof params] => ['chapters', id, params] as const,
 }
 
 export const trackKeys = {
   all: () => ['tracks'] as const,
-  list: (params: Parameters<typeof getSeveralTracks>[0]) => ['tracks', 'list', params] as const,
-  detail: (id: Parameters<typeof getTrack>[0], params?: Parameters<typeof getTrack>[1]) =>
-    ['tracks', id, params] as const,
+  list: (
+    params: Parameters<typeof getSeveralTracks>[0]
+  ): readonly ['tracks', 'list', typeof params] => ['tracks', 'list', params] as const,
+  detail: (
+    id: Parameters<typeof getTrack>[0],
+    params?: Parameters<typeof getTrack>[1]
+  ): readonly ['tracks', typeof id, typeof params] => ['tracks', id, params] as const,
 }
 
 export const searchKeys = {
   all: () => ['search'] as const,
-  list: (params: Parameters<typeof search>[0]) => ['search', 'list', params] as const,
+  list: (params: Parameters<typeof search>[0]): readonly ['search', 'list', typeof params] =>
+    ['search', 'list', params] as const,
 }
 
 export const playlistKeys = {
@@ -248,66 +318,89 @@ export const playlistKeys = {
   getPlaylist: (
     playlistId: Parameters<typeof getPlaylist>[0],
     params?: Parameters<typeof getPlaylist>[1]
-  ) => ['playlists', 'getPlaylist', playlistId, params] as const,
+  ): readonly ['playlists', 'getPlaylist', typeof playlistId, typeof params] =>
+    ['playlists', 'getPlaylist', playlistId, params] as const,
   getPlaylistsTracks: (
     playlistId: Parameters<typeof getPlaylistsTracks>[0],
     params?: Parameters<typeof getPlaylistsTracks>[1]
-  ) => ['playlists', 'getPlaylistsTracks', playlistId, params] as const,
+  ): readonly ['playlists', 'getPlaylistsTracks', typeof playlistId, typeof params] =>
+    ['playlists', 'getPlaylistsTracks', playlistId, params] as const,
   getPlaylistsItems: (
     playlistId: Parameters<typeof getPlaylistsItems>[0],
     params?: Parameters<typeof getPlaylistsItems>[1]
-  ) => ['playlists', 'getPlaylistsItems', playlistId, params] as const,
-  getPlaylistCover: (playlistId: Parameters<typeof getPlaylistCover>[0]) =>
+  ): readonly ['playlists', 'getPlaylistsItems', typeof playlistId, typeof params] =>
+    ['playlists', 'getPlaylistsItems', playlistId, params] as const,
+  getPlaylistCover: (
+    playlistId: Parameters<typeof getPlaylistCover>[0]
+  ): readonly ['playlists', 'getPlaylistCover', typeof playlistId] =>
     ['playlists', 'getPlaylistCover', playlistId] as const,
   checkIfUserFollowsPlaylist: (
     playlistId: Parameters<typeof checkIfUserFollowsPlaylist>[0],
     params?: Parameters<typeof checkIfUserFollowsPlaylist>[1]
-  ) => ['playlists', 'checkIfUserFollowsPlaylist', playlistId, params] as const,
+  ): readonly ['playlists', 'checkIfUserFollowsPlaylist', typeof playlistId, typeof params] =>
+    ['playlists', 'checkIfUserFollowsPlaylist', playlistId, params] as const,
 }
 
 export const userKeys = {
   all: () => ['users'] as const,
-  getUsersProfile: (userId: Parameters<typeof getUsersProfile>[0]) =>
+  getUsersProfile: (
+    userId: Parameters<typeof getUsersProfile>[0]
+  ): readonly ['users', 'getUsersProfile', typeof userId] =>
     ['users', 'getUsersProfile', userId] as const,
   getListUsersPlaylists: (
     userId: Parameters<typeof getListUsersPlaylists>[0],
     params?: Parameters<typeof getListUsersPlaylists>[1]
-  ) => ['users', 'getListUsersPlaylists', userId, params] as const,
+  ): readonly ['users', 'getListUsersPlaylists', typeof userId, typeof params] =>
+    ['users', 'getListUsersPlaylists', userId, params] as const,
 }
 
 export const browseKeys = {
   all: () => ['browse'] as const,
-  getFeaturedPlaylists: (params?: Parameters<typeof getFeaturedPlaylists>[0]) =>
+  getFeaturedPlaylists: (
+    params?: Parameters<typeof getFeaturedPlaylists>[0]
+  ): readonly ['browse', 'getFeaturedPlaylists', typeof params] =>
     ['browse', 'getFeaturedPlaylists', params] as const,
-  getCategories: (params?: Parameters<typeof getCategories>[0]) =>
+  getCategories: (
+    params?: Parameters<typeof getCategories>[0]
+  ): readonly ['browse', 'getCategories', typeof params] =>
     ['browse', 'getCategories', params] as const,
-  getNewReleases: (params?: Parameters<typeof getNewReleases>[0]) =>
+  getNewReleases: (
+    params?: Parameters<typeof getNewReleases>[0]
+  ): readonly ['browse', 'getNewReleases', typeof params] =>
     ['browse', 'getNewReleases', params] as const,
   getACategory: (
     categoryId: Parameters<typeof getACategory>[0],
     params?: Parameters<typeof getACategory>[1]
-  ) => ['browse', 'getACategory', categoryId, params] as const,
+  ): readonly ['browse', 'getACategory', typeof categoryId, typeof params] =>
+    ['browse', 'getACategory', categoryId, params] as const,
   getACategoriesPlaylists: (
     categoryId: Parameters<typeof getACategoriesPlaylists>[0],
     params?: Parameters<typeof getACategoriesPlaylists>[1]
-  ) => ['browse', 'getACategoriesPlaylists', categoryId, params] as const,
+  ): readonly ['browse', 'getACategoriesPlaylists', typeof categoryId, typeof params] =>
+    ['browse', 'getACategoriesPlaylists', categoryId, params] as const,
 }
 
 export const audioFeatureKeys = {
   all: () => ['audio-features'] as const,
-  list: (params: Parameters<typeof getSeveralAudioFeatures>[0]) =>
+  list: (
+    params: Parameters<typeof getSeveralAudioFeatures>[0]
+  ): readonly ['audio-features', 'list', typeof params] =>
     ['audio-features', 'list', params] as const,
-  detail: (id: Parameters<typeof getAudioFeatures>[0]) => ['audio-features', id] as const,
+  detail: (id: Parameters<typeof getAudioFeatures>[0]): readonly ['audio-features', typeof id] =>
+    ['audio-features', id] as const,
 }
 
 export const audioAnalysiKeys = {
   all: () => ['audio-analysis'] as const,
-  detail: (id: Parameters<typeof getAudioAnalysis>[0]) => ['audio-analysis', id] as const,
+  detail: (id: Parameters<typeof getAudioAnalysis>[0]): readonly ['audio-analysis', typeof id] =>
+    ['audio-analysis', id] as const,
 }
 
 export const recommendationKeys = {
   all: () => ['recommendations'] as const,
-  getRecommendations: (params?: Parameters<typeof getRecommendations>[0]) =>
+  getRecommendations: (
+    params?: Parameters<typeof getRecommendations>[0]
+  ): readonly ['recommendations', 'getRecommendations', typeof params] =>
     ['recommendations', 'getRecommendations', params] as const,
   getRecommendationGenres: () => ['recommendations', 'getRecommendationGenres'] as const,
 }
@@ -319,6 +412,19 @@ export const marketKeys = {
 
 // ── Query options factories ──────────────────────────────────
 
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
+
 function _getAnAlbumQueryOptions<TData = Awaited<ReturnType<typeof getAnAlbum>>>(
   id: Parameters<typeof getAnAlbum>[0],
   params?: Parameters<typeof getAnAlbum>[1],
@@ -326,13 +432,13 @@ function _getAnAlbumQueryOptions<TData = Awaited<ReturnType<typeof getAnAlbum>>>
     UseQueryOptions<Awaited<ReturnType<typeof getAnAlbum>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnAlbum>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnAlbum>>, ApiError, TData>({
     queryKey: albumKeys.getAnAlbum(id, params),
     queryFn: () => getAnAlbum(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -373,13 +479,13 @@ function _getMultipleAlbumsQueryOptions<TData = Awaited<ReturnType<typeof getMul
     UseQueryOptions<Awaited<ReturnType<typeof getMultipleAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMultipleAlbums>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMultipleAlbums>>, ApiError, TData>({
     queryKey: albumKeys.list(params),
     queryFn: () => getMultipleAlbums(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -425,13 +531,13 @@ function _getAnAlbumsTracksQueryOptions<TData = Awaited<ReturnType<typeof getAnA
     UseQueryOptions<Awaited<ReturnType<typeof getAnAlbumsTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnAlbumsTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnAlbumsTracks>>, ApiError, TData>({
     queryKey: albumKeys.getAnAlbumsTracks(id, params),
     queryFn: () => getAnAlbumsTracks(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -476,13 +582,13 @@ function _getAnArtistQueryOptions<TData = Awaited<ReturnType<typeof getAnArtist>
     UseQueryOptions<Awaited<ReturnType<typeof getAnArtist>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnArtist>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnArtist>>, ApiError, TData>({
     queryKey: artistKeys.getAnArtist(id),
     queryFn: () => getAnArtist(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -520,13 +626,13 @@ function _getMultipleArtistsQueryOptions<TData = Awaited<ReturnType<typeof getMu
     UseQueryOptions<Awaited<ReturnType<typeof getMultipleArtists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMultipleArtists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMultipleArtists>>, ApiError, TData>({
     queryKey: artistKeys.list(params),
     queryFn: () => getMultipleArtists(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -574,13 +680,13 @@ function _getAnArtistsAlbumsQueryOptions<TData = Awaited<ReturnType<typeof getAn
     UseQueryOptions<Awaited<ReturnType<typeof getAnArtistsAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnArtistsAlbums>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnArtistsAlbums>>, ApiError, TData>({
     queryKey: artistKeys.getAnArtistsAlbums(id, params),
     queryFn: () => getAnArtistsAlbums(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -630,13 +736,13 @@ function _getAnArtistsTopTracksQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAnArtistsTopTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnArtistsTopTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnArtistsTopTracks>>, ApiError, TData>({
     queryKey: artistKeys.getAnArtistsTopTracks(id, params),
     queryFn: () => getAnArtistsTopTracks(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -688,13 +794,13 @@ function _getAnArtistsRelatedArtistsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAnArtistsRelatedArtists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnArtistsRelatedArtists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnArtistsRelatedArtists>>, ApiError, TData>({
     queryKey: artistKeys.getAnArtistsRelatedArtists(id),
     queryFn: () => getAnArtistsRelatedArtists(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -744,13 +850,13 @@ function _getAShowQueryOptions<TData = Awaited<ReturnType<typeof getAShow>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getAShow>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAShow>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAShow>>, ApiError, TData>({
     queryKey: showKeys.getAShow(id, params),
     queryFn: () => getAShow(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -791,13 +897,13 @@ function _getMultipleShowsQueryOptions<TData = Awaited<ReturnType<typeof getMult
     UseQueryOptions<Awaited<ReturnType<typeof getMultipleShows>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMultipleShows>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMultipleShows>>, ApiError, TData>({
     queryKey: showKeys.list(params),
     queryFn: () => getMultipleShows(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -839,13 +945,13 @@ function _getAShowsEpisodesQueryOptions<TData = Awaited<ReturnType<typeof getASh
     UseQueryOptions<Awaited<ReturnType<typeof getAShowsEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAShowsEpisodes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAShowsEpisodes>>, ApiError, TData>({
     queryKey: showKeys.getAShowsEpisodes(id, params),
     queryFn: () => getAShowsEpisodes(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -891,13 +997,13 @@ function _getAnEpisodeQueryOptions<TData = Awaited<ReturnType<typeof getAnEpisod
     UseQueryOptions<Awaited<ReturnType<typeof getAnEpisode>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnEpisode>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnEpisode>>, ApiError, TData>({
     queryKey: episodeKeys.detail(id, params),
     queryFn: () => getAnEpisode(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -938,13 +1044,13 @@ function _getMultipleEpisodesQueryOptions<TData = Awaited<ReturnType<typeof getM
     UseQueryOptions<Awaited<ReturnType<typeof getMultipleEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMultipleEpisodes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMultipleEpisodes>>, ApiError, TData>({
     queryKey: episodeKeys.list(params),
     queryFn: () => getMultipleEpisodes(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -992,13 +1098,13 @@ function _getAnAudiobookQueryOptions<TData = Awaited<ReturnType<typeof getAnAudi
     UseQueryOptions<Awaited<ReturnType<typeof getAnAudiobook>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAnAudiobook>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAnAudiobook>>, ApiError, TData>({
     queryKey: audiobookKeys.getAnAudiobook(id, params),
     queryFn: () => getAnAudiobook(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1041,13 +1147,13 @@ function _getMultipleAudiobooksQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getMultipleAudiobooks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getMultipleAudiobooks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getMultipleAudiobooks>>, ApiError, TData>({
     queryKey: audiobookKeys.list(params),
     queryFn: () => getMultipleAudiobooks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1097,13 +1203,13 @@ function _getAudiobookChaptersQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAudiobookChapters>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAudiobookChapters>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAudiobookChapters>>, ApiError, TData>({
     queryKey: audiobookKeys.getAudiobookChapters(id, params),
     queryFn: () => getAudiobookChapters(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1152,13 +1258,13 @@ function _getUsersSavedAudiobooksQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>, ApiError, TData>({
     queryKey: meKeys.getUsersSavedAudiobooks(params),
     queryFn: () => getUsersSavedAudiobooks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1204,13 +1310,13 @@ function _checkUsersSavedAudiobooksQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkUsersSavedAudiobooks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkUsersSavedAudiobooks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkUsersSavedAudiobooks>>, ApiError, TData>({
     queryKey: meKeys.checkUsersSavedAudiobooks(params),
     queryFn: () => checkUsersSavedAudiobooks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1260,13 +1366,13 @@ function _getAChapterQueryOptions<TData = Awaited<ReturnType<typeof getAChapter>
     UseQueryOptions<Awaited<ReturnType<typeof getAChapter>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAChapter>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAChapter>>, ApiError, TData>({
     queryKey: chapterKeys.detail(id, params),
     queryFn: () => getAChapter(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1307,13 +1413,13 @@ function _getSeveralChaptersQueryOptions<TData = Awaited<ReturnType<typeof getSe
     UseQueryOptions<Awaited<ReturnType<typeof getSeveralChapters>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSeveralChapters>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSeveralChapters>>, ApiError, TData>({
     queryKey: chapterKeys.list(params),
     queryFn: () => getSeveralChapters(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1361,13 +1467,13 @@ function _getTrackQueryOptions<TData = Awaited<ReturnType<typeof getTrack>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getTrack>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTrack>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTrack>>, ApiError, TData>({
     queryKey: trackKeys.detail(id, params),
     queryFn: () => getTrack(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1408,13 +1514,13 @@ function _getSeveralTracksQueryOptions<TData = Awaited<ReturnType<typeof getSeve
     UseQueryOptions<Awaited<ReturnType<typeof getSeveralTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSeveralTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSeveralTracks>>, ApiError, TData>({
     queryKey: trackKeys.list(params),
     queryFn: () => getSeveralTracks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1455,13 +1561,13 @@ function _searchQueryOptions<TData = Awaited<ReturnType<typeof search>>>(
     UseQueryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData>({
     queryKey: searchKeys.list(params),
     queryFn: () => search(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1500,13 +1606,13 @@ function _getCurrentUsersProfileQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getCurrentUsersProfile>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getCurrentUsersProfile>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getCurrentUsersProfile>>, ApiError, TData>({
     queryKey: meKeys.getCurrentUsersProfile(),
     queryFn: () => getCurrentUsersProfile(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1548,13 +1654,13 @@ function _getPlaylistQueryOptions<TData = Awaited<ReturnType<typeof getPlaylist>
     UseQueryOptions<Awaited<ReturnType<typeof getPlaylist>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPlaylist>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPlaylist>>, ApiError, TData>({
     queryKey: playlistKeys.getPlaylist(playlistId, params),
     queryFn: () => getPlaylist(playlistId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1596,13 +1702,13 @@ function _getPlaylistsTracksQueryOptions<TData = Awaited<ReturnType<typeof getPl
     UseQueryOptions<Awaited<ReturnType<typeof getPlaylistsTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPlaylistsTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPlaylistsTracks>>, ApiError, TData>({
     queryKey: playlistKeys.getPlaylistsTracks(playlistId, params),
     queryFn: () => getPlaylistsTracks(playlistId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1653,13 +1759,13 @@ function _getPlaylistsItemsQueryOptions<TData = Awaited<ReturnType<typeof getPla
     UseQueryOptions<Awaited<ReturnType<typeof getPlaylistsItems>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPlaylistsItems>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPlaylistsItems>>, ApiError, TData>({
     queryKey: playlistKeys.getPlaylistsItems(playlistId, params),
     queryFn: () => getPlaylistsItems(playlistId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1706,14 +1812,14 @@ function _getAListOfCurrentUsersPlaylistsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>, ApiError, TData>(
     {
       queryKey: meKeys.getAListOfCurrentUsersPlaylists(params),
       queryFn: () => getAListOfCurrentUsersPlaylists(params),
       staleTime: 0,
       gcTime: 300000,
-      ...options,
+      ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
     }
   )
 }
@@ -1762,13 +1868,13 @@ function _checkLibraryContainsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkLibraryContains>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkLibraryContains>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkLibraryContains>>, ApiError, TData>({
     queryKey: meKeys.checkLibraryContains(params),
     queryFn: () => checkLibraryContains(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1812,13 +1918,13 @@ function _getUsersSavedAlbumsQueryOptions<TData = Awaited<ReturnType<typeof getU
     UseQueryOptions<Awaited<ReturnType<typeof getUsersSavedAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersSavedAlbums>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersSavedAlbums>>, ApiError, TData>({
     queryKey: meKeys.getUsersSavedAlbums(params),
     queryFn: () => getUsersSavedAlbums(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1864,13 +1970,13 @@ function _checkUsersSavedAlbumsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkUsersSavedAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkUsersSavedAlbums>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkUsersSavedAlbums>>, ApiError, TData>({
     queryKey: meKeys.checkUsersSavedAlbums(params),
     queryFn: () => checkUsersSavedAlbums(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1917,13 +2023,13 @@ function _getUsersSavedTracksQueryOptions<TData = Awaited<ReturnType<typeof getU
     UseQueryOptions<Awaited<ReturnType<typeof getUsersSavedTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersSavedTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersSavedTracks>>, ApiError, TData>({
     queryKey: meKeys.getUsersSavedTracks(params),
     queryFn: () => getUsersSavedTracks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1969,13 +2075,13 @@ function _checkUsersSavedTracksQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkUsersSavedTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkUsersSavedTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkUsersSavedTracks>>, ApiError, TData>({
     queryKey: meKeys.checkUsersSavedTracks(params),
     queryFn: () => checkUsersSavedTracks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2024,13 +2130,13 @@ function _getUsersSavedEpisodesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUsersSavedEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersSavedEpisodes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersSavedEpisodes>>, ApiError, TData>({
     queryKey: meKeys.getUsersSavedEpisodes(params),
     queryFn: () => getUsersSavedEpisodes(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2076,13 +2182,13 @@ function _checkUsersSavedEpisodesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkUsersSavedEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkUsersSavedEpisodes>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkUsersSavedEpisodes>>, ApiError, TData>({
     queryKey: meKeys.checkUsersSavedEpisodes(params),
     queryFn: () => checkUsersSavedEpisodes(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2129,13 +2235,13 @@ function _getUsersSavedShowsQueryOptions<TData = Awaited<ReturnType<typeof getUs
     UseQueryOptions<Awaited<ReturnType<typeof getUsersSavedShows>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersSavedShows>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersSavedShows>>, ApiError, TData>({
     queryKey: meKeys.getUsersSavedShows(params),
     queryFn: () => getUsersSavedShows(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2181,13 +2287,13 @@ function _checkUsersSavedShowsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkUsersSavedShows>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkUsersSavedShows>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkUsersSavedShows>>, ApiError, TData>({
     queryKey: meKeys.checkUsersSavedShows(params),
     queryFn: () => checkUsersSavedShows(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2234,13 +2340,13 @@ function _getUsersProfileQueryOptions<TData = Awaited<ReturnType<typeof getUsers
     UseQueryOptions<Awaited<ReturnType<typeof getUsersProfile>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersProfile>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersProfile>>, ApiError, TData>({
     queryKey: userKeys.getUsersProfile(userId),
     queryFn: () => getUsersProfile(userId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2284,13 +2390,13 @@ function _getListUsersPlaylistsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getListUsersPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getListUsersPlaylists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getListUsersPlaylists>>, ApiError, TData>({
     queryKey: userKeys.getListUsersPlaylists(userId, params),
     queryFn: () => getListUsersPlaylists(userId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2342,13 +2448,13 @@ function _getFeaturedPlaylistsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getFeaturedPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getFeaturedPlaylists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getFeaturedPlaylists>>, ApiError, TData>({
     queryKey: browseKeys.getFeaturedPlaylists(params),
     queryFn: () => getFeaturedPlaylists(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2395,13 +2501,13 @@ function _getCategoriesQueryOptions<TData = Awaited<ReturnType<typeof getCategor
     UseQueryOptions<Awaited<ReturnType<typeof getCategories>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getCategories>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getCategories>>, ApiError, TData>({
     queryKey: browseKeys.getCategories(params),
     queryFn: () => getCategories(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2443,13 +2549,13 @@ function _getACategoryQueryOptions<TData = Awaited<ReturnType<typeof getACategor
     UseQueryOptions<Awaited<ReturnType<typeof getACategory>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getACategory>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getACategory>>, ApiError, TData>({
     queryKey: browseKeys.getACategory(categoryId, params),
     queryFn: () => getACategory(categoryId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2496,13 +2602,13 @@ function _getACategoriesPlaylistsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getACategoriesPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getACategoriesPlaylists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getACategoriesPlaylists>>, ApiError, TData>({
     queryKey: browseKeys.getACategoriesPlaylists(categoryId, params),
     queryFn: () => getACategoriesPlaylists(categoryId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2552,13 +2658,13 @@ function _getPlaylistCoverQueryOptions<TData = Awaited<ReturnType<typeof getPlay
     UseQueryOptions<Awaited<ReturnType<typeof getPlaylistCover>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getPlaylistCover>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getPlaylistCover>>, ApiError, TData>({
     queryKey: playlistKeys.getPlaylistCover(playlistId),
     queryFn: () => getPlaylistCover(playlistId),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2596,13 +2702,13 @@ function _getNewReleasesQueryOptions<TData = Awaited<ReturnType<typeof getNewRel
     UseQueryOptions<Awaited<ReturnType<typeof getNewReleases>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getNewReleases>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getNewReleases>>, ApiError, TData>({
     queryKey: browseKeys.getNewReleases(params),
     queryFn: () => getNewReleases(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2643,13 +2749,13 @@ function _getFollowedQueryOptions<TData = Awaited<ReturnType<typeof getFollowed>
     UseQueryOptions<Awaited<ReturnType<typeof getFollowed>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getFollowed>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getFollowed>>, ApiError, TData>({
     queryKey: meKeys.getFollowed(params),
     queryFn: () => getFollowed(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2689,13 +2795,13 @@ function _checkCurrentUserFollowsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkCurrentUserFollows>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkCurrentUserFollows>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkCurrentUserFollows>>, ApiError, TData>({
     queryKey: meKeys.checkCurrentUserFollows(params),
     queryFn: () => checkCurrentUserFollows(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2745,13 +2851,13 @@ function _checkIfUserFollowsPlaylistQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof checkIfUserFollowsPlaylist>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof checkIfUserFollowsPlaylist>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof checkIfUserFollowsPlaylist>>, ApiError, TData>({
     queryKey: playlistKeys.checkIfUserFollowsPlaylist(playlistId, params),
     queryFn: () => checkIfUserFollowsPlaylist(playlistId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2805,13 +2911,13 @@ function _getSeveralAudioFeaturesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getSeveralAudioFeatures>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getSeveralAudioFeatures>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getSeveralAudioFeatures>>, ApiError, TData>({
     queryKey: audioFeatureKeys.list(params),
     queryFn: () => getSeveralAudioFeatures(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2858,13 +2964,13 @@ function _getAudioFeaturesQueryOptions<TData = Awaited<ReturnType<typeof getAudi
     UseQueryOptions<Awaited<ReturnType<typeof getAudioFeatures>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAudioFeatures>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAudioFeatures>>, ApiError, TData>({
     queryKey: audioFeatureKeys.detail(id),
     queryFn: () => getAudioFeatures(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2905,13 +3011,13 @@ function _getAudioAnalysisQueryOptions<TData = Awaited<ReturnType<typeof getAudi
     UseQueryOptions<Awaited<ReturnType<typeof getAudioAnalysis>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAudioAnalysis>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAudioAnalysis>>, ApiError, TData>({
     queryKey: audioAnalysiKeys.detail(id),
     queryFn: () => getAudioAnalysis(id),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2952,13 +3058,13 @@ function _getRecommendationsQueryOptions<TData = Awaited<ReturnType<typeof getRe
     UseQueryOptions<Awaited<ReturnType<typeof getRecommendations>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getRecommendations>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getRecommendations>>, ApiError, TData>({
     queryKey: recommendationKeys.getRecommendations(params),
     queryFn: () => getRecommendations(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3006,13 +3112,13 @@ function _getRecommendationGenresQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getRecommendationGenres>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getRecommendationGenres>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getRecommendationGenres>>, ApiError, TData>({
     queryKey: recommendationKeys.getRecommendationGenres(),
     queryFn: () => getRecommendationGenres(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3062,7 +3168,11 @@ function _getInformationAboutTheUsersCurrentPlaybackQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getInformationAboutTheUsersCurrentPlayback>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getInformationAboutTheUsersCurrentPlayback>>,
     ApiError,
@@ -3072,7 +3182,7 @@ function _getInformationAboutTheUsersCurrentPlaybackQueryOptions<
     queryFn: () => getInformationAboutTheUsersCurrentPlayback(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3127,13 +3237,13 @@ function _getAUsersAvailableDevicesQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getAUsersAvailableDevices>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAUsersAvailableDevices>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAUsersAvailableDevices>>, ApiError, TData>({
     queryKey: meKeys.getAUsersAvailableDevices(),
     queryFn: () => getAUsersAvailableDevices(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3178,7 +3288,7 @@ function _getTheUsersCurrentlyPlayingTrackQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTheUsersCurrentlyPlayingTrack>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTheUsersCurrentlyPlayingTrack>>, ApiError, TData> {
   return queryOptions<
     Awaited<ReturnType<typeof getTheUsersCurrentlyPlayingTrack>>,
     ApiError,
@@ -3188,7 +3298,7 @@ function _getTheUsersCurrentlyPlayingTrackQueryOptions<
     queryFn: () => getTheUsersCurrentlyPlayingTrack(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3234,13 +3344,13 @@ function _getRecentlyPlayedQueryOptions<TData = Awaited<ReturnType<typeof getRec
     UseQueryOptions<Awaited<ReturnType<typeof getRecentlyPlayed>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getRecentlyPlayed>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getRecentlyPlayed>>, ApiError, TData>({
     queryKey: meKeys.getRecentlyPlayed(params),
     queryFn: () => getRecentlyPlayed(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3281,13 +3391,13 @@ function _getQueueQueryOptions<TData = Awaited<ReturnType<typeof getQueue>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getQueue>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getQueue>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getQueue>>, ApiError, TData>({
     queryKey: meKeys.getQueue(),
     queryFn: () => getQueue(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3321,13 +3431,13 @@ function _getAvailableMarketsQueryOptions<TData = Awaited<ReturnType<typeof getA
     UseQueryOptions<Awaited<ReturnType<typeof getAvailableMarkets>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getAvailableMarkets>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getAvailableMarkets>>, ApiError, TData>({
     queryKey: marketKeys.list(),
     queryFn: () => getAvailableMarkets(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3371,13 +3481,13 @@ function _getUsersTopArtistsQueryOptions<TData = Awaited<ReturnType<typeof getUs
     UseQueryOptions<Awaited<ReturnType<typeof getUsersTopArtists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersTopArtists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersTopArtists>>, ApiError, TData>({
     queryKey: meKeys.getUsersTopArtists(params),
     queryFn: () => getUsersTopArtists(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3421,13 +3531,13 @@ function _getUsersTopTracksQueryOptions<TData = Awaited<ReturnType<typeof getUse
     UseQueryOptions<Awaited<ReturnType<typeof getUsersTopTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersTopTracks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersTopTracks>>, ApiError, TData>({
     queryKey: meKeys.getUsersTopTracks(params),
     queryFn: () => getUsersTopTracks(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -3498,8 +3608,8 @@ export function useGetAnAlbum<TData = Awaited<ReturnType<typeof getAnAlbum>>>(
     queryFn: () => getAnAlbum(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3573,8 +3683,8 @@ export function useGetAnAlbumsTracks<TData = Awaited<ReturnType<typeof getAnAlbu
     queryFn: () => getAnAlbumsTracks(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3608,8 +3718,8 @@ export function useGetAnArtist<TData = Awaited<ReturnType<typeof getAnArtist>>>(
     queryFn: () => getAnArtist(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3683,8 +3793,8 @@ export function useGetAnArtistsAlbums<TData = Awaited<ReturnType<typeof getAnArt
     queryFn: () => getAnArtistsAlbums(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3724,8 +3834,8 @@ export function useGetAnArtistsTopTracks<TData = Awaited<ReturnType<typeof getAn
     queryFn: () => getAnArtistsTopTracks(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3766,8 +3876,8 @@ export function useGetAnArtistsRelatedArtists<
     queryFn: () => getAnArtistsRelatedArtists(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3804,8 +3914,8 @@ export function useGetAShow<TData = Awaited<ReturnType<typeof getAShow>>>(
     queryFn: () => getAShow(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3879,8 +3989,8 @@ export function useGetAShowsEpisodes<TData = Awaited<ReturnType<typeof getAShows
     queryFn: () => getAShowsEpisodes(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3917,8 +4027,8 @@ export function useGetAnEpisode<TData = Awaited<ReturnType<typeof getAnEpisode>>
     queryFn: () => getAnEpisode(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3992,8 +4102,8 @@ export function useGetAnAudiobook<TData = Awaited<ReturnType<typeof getAnAudiobo
     queryFn: () => getAnAudiobook(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4067,8 +4177,8 @@ export function useGetAudiobookChapters<TData = Awaited<ReturnType<typeof getAud
     queryFn: () => getAudiobookChapters(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4115,13 +4225,7 @@ export function useGetUsersSavedAudiobooksInfinite<
 >(
   params?: Parameters<typeof getUsersSavedAudiobooks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedAudiobooks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4131,9 +4235,7 @@ export function useGetUsersSavedAudiobooksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersSavedAudiobooks>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4146,13 +4248,7 @@ export function useGetUsersSavedAudiobooksInfinite<
 >(
   params?: Parameters<typeof getUsersSavedAudiobooks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedAudiobooks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedAudiobooks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4164,9 +4260,12 @@ export function useGetUsersSavedAudiobooksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedAudiobooks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedAudiobooks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedAudiobooks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4248,8 +4347,8 @@ export function useGetAChapter<TData = Awaited<ReturnType<typeof getAChapter>>>(
     queryFn: () => getAChapter(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4323,8 +4422,8 @@ export function useGetTrack<TData = Awaited<ReturnType<typeof getTrack>>>(
     queryFn: () => getTrack(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4402,7 +4501,7 @@ export function useSearch<TData = Awaited<ReturnType<typeof search>>>(
 export function useSearchInfinite<TData = InfiniteData<Awaited<ReturnType<typeof search>>>>(
   params: Parameters<typeof search>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData, QueryKey, unknown>,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4412,9 +4511,7 @@ export function useSearchInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof search>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof search>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof search>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4422,15 +4519,16 @@ export function useSearchInfinite(
 export function useSearchInfinite<TData = InfiniteData<Awaited<ReturnType<typeof search>>>>(
   params: Parameters<typeof search>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData, QueryKey, unknown>,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof search>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
   return useInfiniteQuery<Awaited<ReturnType<typeof search>>, ApiError, TData, QueryKey, unknown>({
     queryKey: [...searchKeys.list(params), 'infinite'],
-    queryFn: ({ pageParam }) => search({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      search(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4506,8 +4604,8 @@ export function useGetPlaylist<TData = Awaited<ReturnType<typeof getPlaylist>>>(
     queryFn: () => getPlaylist(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4547,8 +4645,8 @@ export function useGetPlaylistsTracks<TData = Awaited<ReturnType<typeof getPlayl
     queryFn: () => getPlaylistsTracks(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4585,8 +4683,8 @@ export function useGetPlaylistsItems<TData = Awaited<ReturnType<typeof getPlayli
     queryFn: () => getPlaylistsItems(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4636,9 +4734,7 @@ export function useGetAListOfCurrentUsersPlaylistsInfinite<
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>,
       ApiError,
-      TData,
-      QueryKey,
-      unknown
+      TData
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4649,9 +4745,7 @@ export function useGetAListOfCurrentUsersPlaylistsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4667,9 +4761,7 @@ export function useGetAListOfCurrentUsersPlaylistsInfinite<
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getAListOfCurrentUsersPlaylists>>,
       ApiError,
-      TData,
-      QueryKey,
-      unknown
+      TData
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4683,9 +4775,11 @@ export function useGetAListOfCurrentUsersPlaylistsInfinite<
   >({
     queryKey: [...meKeys.getAListOfCurrentUsersPlaylists(params), 'infinite'],
     queryFn: ({ pageParam }) =>
-      getAListOfCurrentUsersPlaylists({ ...params, offset: pageParam as never }),
+      getAListOfCurrentUsersPlaylists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4766,13 +4860,7 @@ export function useGetUsersSavedAlbumsInfinite<
 >(
   params?: Parameters<typeof getUsersSavedAlbums>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedAlbums>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4782,9 +4870,7 @@ export function useGetUsersSavedAlbumsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersSavedAlbums>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersSavedAlbums>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersSavedAlbums>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4794,13 +4880,7 @@ export function useGetUsersSavedAlbumsInfinite<
 >(
   params?: Parameters<typeof getUsersSavedAlbums>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedAlbums>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedAlbums>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4812,9 +4892,12 @@ export function useGetUsersSavedAlbumsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedAlbums(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedAlbums({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedAlbums(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -4898,13 +4981,7 @@ export function useGetUsersSavedTracksInfinite<
 >(
   params?: Parameters<typeof getUsersSavedTracks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedTracks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -4914,9 +4991,7 @@ export function useGetUsersSavedTracksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersSavedTracks>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersSavedTracks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersSavedTracks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -4926,13 +5001,7 @@ export function useGetUsersSavedTracksInfinite<
 >(
   params?: Parameters<typeof getUsersSavedTracks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedTracks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -4944,9 +5013,12 @@ export function useGetUsersSavedTracksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedTracks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedTracks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedTracks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5030,13 +5102,7 @@ export function useGetUsersSavedEpisodesInfinite<
 >(
   params?: Parameters<typeof getUsersSavedEpisodes>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedEpisodes>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5046,9 +5112,7 @@ export function useGetUsersSavedEpisodesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersSavedEpisodes>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersSavedEpisodes>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersSavedEpisodes>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5058,13 +5122,7 @@ export function useGetUsersSavedEpisodesInfinite<
 >(
   params?: Parameters<typeof getUsersSavedEpisodes>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedEpisodes>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedEpisodes>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5076,9 +5134,12 @@ export function useGetUsersSavedEpisodesInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedEpisodes(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedEpisodes({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedEpisodes(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5166,13 +5227,7 @@ export function useGetUsersSavedShowsInfinite<
 >(
   params?: Parameters<typeof getUsersSavedShows>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedShows>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedShows>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5182,9 +5237,7 @@ export function useGetUsersSavedShowsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersSavedShows>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersSavedShows>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersSavedShows>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5194,13 +5247,7 @@ export function useGetUsersSavedShowsInfinite<
 >(
   params?: Parameters<typeof getUsersSavedShows>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersSavedShows>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersSavedShows>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5212,9 +5259,12 @@ export function useGetUsersSavedShowsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersSavedShows(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersSavedShows({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersSavedShows(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5292,8 +5342,8 @@ export function useGetUsersProfile<TData = Awaited<ReturnType<typeof getUsersPro
     queryFn: () => getUsersProfile(userId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5333,8 +5383,8 @@ export function useGetListUsersPlaylists<TData = Awaited<ReturnType<typeof getLi
     queryFn: () => getListUsersPlaylists(userId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5381,13 +5431,7 @@ export function useGetFeaturedPlaylistsInfinite<
 >(
   params?: Parameters<typeof getFeaturedPlaylists>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFeaturedPlaylists>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFeaturedPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5398,9 +5442,7 @@ export function useGetFeaturedPlaylistsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getFeaturedPlaylists>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getFeaturedPlaylists>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getFeaturedPlaylists>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5411,13 +5453,7 @@ export function useGetFeaturedPlaylistsInfinite<
 >(
   params?: Parameters<typeof getFeaturedPlaylists>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFeaturedPlaylists>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFeaturedPlaylists>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5429,9 +5465,12 @@ export function useGetFeaturedPlaylistsInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getFeaturedPlaylists(params), 'infinite'],
-    queryFn: ({ pageParam }) => getFeaturedPlaylists({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getFeaturedPlaylists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5482,13 +5521,7 @@ export function useGetCategoriesInfinite<
 >(
   params?: Parameters<typeof getCategories>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getCategories>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getCategories>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5499,9 +5532,7 @@ export function useGetCategoriesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getCategories>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getCategories>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getCategories>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5512,13 +5543,7 @@ export function useGetCategoriesInfinite<
 >(
   params?: Parameters<typeof getCategories>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getCategories>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getCategories>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5530,9 +5555,10 @@ export function useGetCategoriesInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getCategories(params), 'infinite'],
-    queryFn: ({ pageParam }) => getCategories({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getCategories(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5576,8 +5602,8 @@ export function useGetACategory<TData = Awaited<ReturnType<typeof getACategory>>
     queryFn: () => getACategory(categoryId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: categoryId != null && (options?.enabled ?? true),
     ...options,
+    enabled: categoryId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5621,8 +5647,8 @@ export function useGetACategoriesPlaylists<
     queryFn: () => getACategoriesPlaylists(categoryId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: categoryId != null && (options?.enabled ?? true),
     ...options,
+    enabled: categoryId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5656,8 +5682,8 @@ export function useGetPlaylistCover<TData = Awaited<ReturnType<typeof getPlaylis
     queryFn: () => getPlaylistCover(playlistId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5704,13 +5730,7 @@ export function useGetNewReleasesInfinite<
 >(
   params?: Parameters<typeof getNewReleases>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getNewReleases>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getNewReleases>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5721,9 +5741,7 @@ export function useGetNewReleasesInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getNewReleases>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getNewReleases>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getNewReleases>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5734,13 +5752,7 @@ export function useGetNewReleasesInfinite<
 >(
   params?: Parameters<typeof getNewReleases>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getNewReleases>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getNewReleases>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5752,9 +5764,10 @@ export function useGetNewReleasesInfinite<
     unknown
   >({
     queryKey: [...browseKeys.getNewReleases(params), 'infinite'],
-    queryFn: ({ pageParam }) => getNewReleases({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getNewReleases(pageParam === undefined ? params : { ...params, offset: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5801,13 +5814,7 @@ export function useGetFollowedInfinite<
 >(
   params: Parameters<typeof getFollowed>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFollowed>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFollowed>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -5817,9 +5824,7 @@ export function useGetFollowedInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getFollowed>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getFollowed>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getFollowed>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -5829,13 +5834,7 @@ export function useGetFollowedInfinite<
 >(
   params: Parameters<typeof getFollowed>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getFollowed>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getFollowed>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -5847,9 +5846,10 @@ export function useGetFollowedInfinite<
     unknown
   >({
     queryKey: [...meKeys.getFollowed(params), 'infinite'],
-    queryFn: ({ pageParam }) => getFollowed({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getFollowed(pageParam === undefined ? params : { ...params, after: pageParam as never }),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -5938,8 +5938,8 @@ export function useCheckIfUserFollowsPlaylist<
     queryFn: () => checkIfUserFollowsPlaylist(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6017,8 +6017,8 @@ export function useGetAudioFeatures<TData = Awaited<ReturnType<typeof getAudioFe
     queryFn: () => getAudioFeatures(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -6055,8 +6055,8 @@ export function useGetAudioAnalysis<TData = Awaited<ReturnType<typeof getAudioAn
     queryFn: () => getAudioAnalysis(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -6297,13 +6297,7 @@ export function useGetRecentlyPlayedInfinite<
 >(
   params?: Parameters<typeof getRecentlyPlayed>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getRecentlyPlayed>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getRecentlyPlayed>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -6313,9 +6307,7 @@ export function useGetRecentlyPlayedInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getRecentlyPlayed>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getRecentlyPlayed>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getRecentlyPlayed>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -6325,13 +6317,7 @@ export function useGetRecentlyPlayedInfinite<
 >(
   params?: Parameters<typeof getRecentlyPlayed>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getRecentlyPlayed>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getRecentlyPlayed>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -6343,9 +6329,12 @@ export function useGetRecentlyPlayedInfinite<
     unknown
   >({
     queryKey: [...meKeys.getRecentlyPlayed(params), 'infinite'],
-    queryFn: ({ pageParam }) => getRecentlyPlayed({ ...params, after: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getRecentlyPlayed(
+        pageParam === undefined ? params : { ...params, after: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -6457,13 +6446,7 @@ export function useGetUsersTopArtistsInfinite<
 >(
   params?: Parameters<typeof getUsersTopArtists>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersTopArtists>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersTopArtists>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -6473,9 +6456,7 @@ export function useGetUsersTopArtistsInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersTopArtists>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersTopArtists>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersTopArtists>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -6485,13 +6466,7 @@ export function useGetUsersTopArtistsInfinite<
 >(
   params?: Parameters<typeof getUsersTopArtists>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersTopArtists>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersTopArtists>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -6503,9 +6478,12 @@ export function useGetUsersTopArtistsInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersTopArtists(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersTopArtists({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersTopArtists(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -6552,13 +6530,7 @@ export function useGetUsersTopTracksInfinite<
 >(
   params?: Parameters<typeof getUsersTopTracks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersTopTracks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersTopTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ): UseInfiniteQueryResult<NoInfer<TData>, ApiError>
@@ -6568,9 +6540,7 @@ export function useGetUsersTopTracksInfinite(
     UseInfiniteQueryOptions<
       Awaited<ReturnType<typeof getUsersTopTracks>>,
       ApiError,
-      InfiniteData<Awaited<ReturnType<typeof getUsersTopTracks>>>,
-      QueryKey,
-      unknown
+      InfiniteData<Awaited<ReturnType<typeof getUsersTopTracks>>>
     >,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
@@ -6580,13 +6550,7 @@ export function useGetUsersTopTracksInfinite<
 >(
   params?: Parameters<typeof getUsersTopTracks>[0],
   options?: Omit<
-    UseInfiniteQueryOptions<
-      Awaited<ReturnType<typeof getUsersTopTracks>>,
-      ApiError,
-      TData,
-      QueryKey,
-      unknown
-    >,
+    UseInfiniteQueryOptions<Awaited<ReturnType<typeof getUsersTopTracks>>, ApiError, TData>,
     'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'
   >
 ) {
@@ -6598,9 +6562,12 @@ export function useGetUsersTopTracksInfinite<
     unknown
   >({
     queryKey: [...meKeys.getUsersTopTracks(params), 'infinite'],
-    queryFn: ({ pageParam }) => getUsersTopTracks({ ...params, offset: pageParam as never }),
+    queryFn: ({ pageParam }) =>
+      getUsersTopTracks(
+        pageParam === undefined ? params : { ...params, offset: pageParam as never }
+      ),
     initialPageParam: undefined,
-    // Override getNextPageParam in options to enable actual pagination.
+    // No next page is inferred; this hook fetches only the initial page.
     getNextPageParam: () => undefined,
     staleTime: 0,
     gcTime: 300000,
@@ -6620,7 +6587,11 @@ export function useSaveAudiobooksUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveAudiobooksUser>>,
+  ApiError,
+  Parameters<typeof saveAudiobooksUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveAudiobooksUser>>,
     ApiError,
@@ -6641,7 +6612,11 @@ export function useRemoveAudiobooksUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeAudiobooksUser>>,
+  ApiError,
+  Parameters<typeof removeAudiobooksUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeAudiobooksUser>>,
     ApiError,
@@ -6664,7 +6639,14 @@ export function useChangePlaylistDetails(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof changePlaylistDetails>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof changePlaylistDetails>[0]
+    body: Parameters<typeof changePlaylistDetails>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof changePlaylistDetails>>,
     ApiError,
@@ -6692,7 +6674,15 @@ export function useAddTracksToPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof addTracksToPlaylist>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof addTracksToPlaylist>[0]
+    body: Parameters<typeof addTracksToPlaylist>[1]
+    params: Parameters<typeof addTracksToPlaylist>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof addTracksToPlaylist>>,
     ApiError,
@@ -6721,7 +6711,15 @@ export function useReorderOrReplacePlaylistsTracks(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof reorderOrReplacePlaylistsTracks>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof reorderOrReplacePlaylistsTracks>[0]
+    body: Parameters<typeof reorderOrReplacePlaylistsTracks>[1]
+    params: Parameters<typeof reorderOrReplacePlaylistsTracks>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof reorderOrReplacePlaylistsTracks>>,
     ApiError,
@@ -6750,7 +6748,14 @@ export function useRemoveTracksPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeTracksPlaylist>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof removeTracksPlaylist>[0]
+    body: Parameters<typeof removeTracksPlaylist>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeTracksPlaylist>>,
     ApiError,
@@ -6777,7 +6782,15 @@ export function useAddItemsToPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof addItemsToPlaylist>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof addItemsToPlaylist>[0]
+    body: Parameters<typeof addItemsToPlaylist>[1]
+    params: Parameters<typeof addItemsToPlaylist>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof addItemsToPlaylist>>,
     ApiError,
@@ -6805,7 +6818,15 @@ export function useReorderOrReplacePlaylistsItems(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof reorderOrReplacePlaylistsItems>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof reorderOrReplacePlaylistsItems>[0]
+    body: Parameters<typeof reorderOrReplacePlaylistsItems>[1]
+    params: Parameters<typeof reorderOrReplacePlaylistsItems>[2]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof reorderOrReplacePlaylistsItems>>,
     ApiError,
@@ -6833,7 +6854,14 @@ export function useRemoveItemsPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeItemsPlaylist>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof removeItemsPlaylist>[0]
+    body: Parameters<typeof removeItemsPlaylist>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeItemsPlaylist>>,
     ApiError,
@@ -6856,7 +6884,11 @@ export function useCreatePlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createPlaylist>>,
+  ApiError,
+  Parameters<typeof createPlaylist>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createPlaylist>>,
     ApiError,
@@ -6876,7 +6908,11 @@ export function useSaveLibraryItems(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveLibraryItems>>,
+  ApiError,
+  Parameters<typeof saveLibraryItems>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveLibraryItems>>,
     ApiError,
@@ -6896,7 +6932,11 @@ export function useRemoveLibraryItems(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeLibraryItems>>,
+  ApiError,
+  Parameters<typeof removeLibraryItems>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeLibraryItems>>,
     ApiError,
@@ -6917,7 +6957,11 @@ export function useSaveAlbumsUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveAlbumsUser>>,
+  ApiError,
+  { body: Parameters<typeof saveAlbumsUser>[0]; params: Parameters<typeof saveAlbumsUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveAlbumsUser>>,
     ApiError,
@@ -6941,7 +6985,11 @@ export function useRemoveAlbumsUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeAlbumsUser>>,
+  ApiError,
+  { body: Parameters<typeof removeAlbumsUser>[0]; params: Parameters<typeof removeAlbumsUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeAlbumsUser>>,
     ApiError,
@@ -6962,7 +7010,11 @@ export function useSaveTracksUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveTracksUser>>,
+  ApiError,
+  Parameters<typeof saveTracksUser>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveTracksUser>>,
     ApiError,
@@ -6986,7 +7038,11 @@ export function useRemoveTracksUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeTracksUser>>,
+  ApiError,
+  { body: Parameters<typeof removeTracksUser>[0]; params: Parameters<typeof removeTracksUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeTracksUser>>,
     ApiError,
@@ -7010,7 +7066,11 @@ export function useSaveEpisodesUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveEpisodesUser>>,
+  ApiError,
+  { body: Parameters<typeof saveEpisodesUser>[0]; params: Parameters<typeof saveEpisodesUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveEpisodesUser>>,
     ApiError,
@@ -7034,7 +7094,14 @@ export function useRemoveEpisodesUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeEpisodesUser>>,
+  ApiError,
+  {
+    body: Parameters<typeof removeEpisodesUser>[0]
+    params: Parameters<typeof removeEpisodesUser>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeEpisodesUser>>,
     ApiError,
@@ -7058,7 +7125,11 @@ export function useSaveShowsUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveShowsUser>>,
+  ApiError,
+  { body: Parameters<typeof saveShowsUser>[0]; params: Parameters<typeof saveShowsUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof saveShowsUser>>,
     ApiError,
@@ -7079,7 +7150,11 @@ export function useRemoveShowsUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeShowsUser>>,
+  ApiError,
+  { body: Parameters<typeof removeShowsUser>[0]; params: Parameters<typeof removeShowsUser>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof removeShowsUser>>,
     ApiError,
@@ -7103,7 +7178,14 @@ export function useCreatePlaylistForUser(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createPlaylistForUser>>,
+  ApiError,
+  {
+    userId: Parameters<typeof createPlaylistForUser>[0]
+    body: Parameters<typeof createPlaylistForUser>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof createPlaylistForUser>>,
     ApiError,
@@ -7130,7 +7212,11 @@ export function useFollowPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof followPlaylist>>,
+  ApiError,
+  { playlistId: Parameters<typeof followPlaylist>[0]; body: Parameters<typeof followPlaylist>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof followPlaylist>>,
     ApiError,
@@ -7151,7 +7237,11 @@ export function useUnfollowPlaylist(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unfollowPlaylist>>,
+  ApiError,
+  Parameters<typeof unfollowPlaylist>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof unfollowPlaylist>>,
     ApiError,
@@ -7174,7 +7264,14 @@ export function useUploadCustomPlaylistCover(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadCustomPlaylistCover>>,
+  ApiError,
+  {
+    playlistId: Parameters<typeof uploadCustomPlaylistCover>[0]
+    body: Parameters<typeof uploadCustomPlaylistCover>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof uploadCustomPlaylistCover>>,
     ApiError,
@@ -7201,7 +7298,14 @@ export function useFollowArtistsUsers(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof followArtistsUsers>>,
+  ApiError,
+  {
+    body: Parameters<typeof followArtistsUsers>[0]
+    params: Parameters<typeof followArtistsUsers>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof followArtistsUsers>>,
     ApiError,
@@ -7228,7 +7332,14 @@ export function useUnfollowArtistsUsers(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof unfollowArtistsUsers>>,
+  ApiError,
+  {
+    body: Parameters<typeof unfollowArtistsUsers>[0]
+    params: Parameters<typeof unfollowArtistsUsers>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof unfollowArtistsUsers>>,
     ApiError,
@@ -7251,7 +7362,11 @@ export function useTransferAUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof transferAUsersPlayback>>,
+  ApiError,
+  Parameters<typeof transferAUsersPlayback>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof transferAUsersPlayback>>,
     ApiError,
@@ -7274,7 +7389,14 @@ export function useStartAUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof startAUsersPlayback>>,
+  ApiError,
+  {
+    body: Parameters<typeof startAUsersPlayback>[0]
+    params: Parameters<typeof startAUsersPlayback>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof startAUsersPlayback>>,
     ApiError,
@@ -7297,7 +7419,11 @@ export function usePauseAUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof pauseAUsersPlayback>>,
+  ApiError,
+  Parameters<typeof pauseAUsersPlayback>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof pauseAUsersPlayback>>,
     ApiError,
@@ -7317,7 +7443,11 @@ export function useSkipUsersPlaybackToNextTrack(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof skipUsersPlaybackToNextTrack>>,
+  ApiError,
+  Parameters<typeof skipUsersPlaybackToNextTrack>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof skipUsersPlaybackToNextTrack>>,
     ApiError,
@@ -7337,7 +7467,11 @@ export function useSkipUsersPlaybackToPreviousTrack(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof skipUsersPlaybackToPreviousTrack>>,
+  ApiError,
+  Parameters<typeof skipUsersPlaybackToPreviousTrack>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof skipUsersPlaybackToPreviousTrack>>,
     ApiError,
@@ -7357,7 +7491,11 @@ export function useSeekToPositionInCurrentlyPlayingTrack(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof seekToPositionInCurrentlyPlayingTrack>>,
+  ApiError,
+  Parameters<typeof seekToPositionInCurrentlyPlayingTrack>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof seekToPositionInCurrentlyPlayingTrack>>,
     ApiError,
@@ -7377,7 +7515,11 @@ export function useSetRepeatModeOnUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof setRepeatModeOnUsersPlayback>>,
+  ApiError,
+  Parameters<typeof setRepeatModeOnUsersPlayback>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof setRepeatModeOnUsersPlayback>>,
     ApiError,
@@ -7397,7 +7539,11 @@ export function useSetVolumeForUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof setVolumeForUsersPlayback>>,
+  ApiError,
+  Parameters<typeof setVolumeForUsersPlayback>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof setVolumeForUsersPlayback>>,
     ApiError,
@@ -7417,7 +7563,11 @@ export function useToggleShuffleForUsersPlayback(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof toggleShuffleForUsersPlayback>>,
+  ApiError,
+  Parameters<typeof toggleShuffleForUsersPlayback>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof toggleShuffleForUsersPlayback>>,
     ApiError,
@@ -7437,7 +7587,11 @@ export function useAddToQueue(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof addToQueue>>,
+  ApiError,
+  Parameters<typeof addToQueue>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof addToQueue>>,
     ApiError,

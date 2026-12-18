@@ -9,10 +9,7 @@
  * occurrence (`_toQueryArray`, `c.req.queries`), so they are exercised as the parity reference.
  *
  * An empty value (`?statuses=`) is boxed like any other single value on all three routers, so the
- * item check answers instead of a shape error on the parameter. What that answer is depends on the
- * item type, because the item checks differ per router: Hono and Express coerce an empty value to
- * `''`, `0` or `false` and never check enum members, while Fastify also rejects it for an enum or a
- * boolean item (a 400 at the first item).
+ * item check answers instead of a shape error on the parameter. Empty enum, integer and boolean items fail validation on every router.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -136,13 +133,7 @@ async function expressClient(spec: OpenAPIV3_1.Document): Promise<Client> {
   }
 }
 
-/**
- * Which routers check an item beyond its type. 'none': a plain string or uuid, nothing to check.
- * 'all': a number, coerced and checked everywhere. 'fastify': an enum member or a boolean
- * literal, checked on Fastify only (Hono and Express accept any string, boolean items become
- * `value === 'true'`).
- */
-type ItemCheck = 'none' | 'all' | 'fastify'
+type ItemCheck = 'none' | 'all' | 'reject-empty'
 
 type ItemCase = {
   label: string
@@ -172,7 +163,7 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: 'pending', parsed: 'pending' },
     defaultValue: ['pending'],
     invalidWire: 'bogus',
-    itemCheck: 'fastify',
+    itemCheck: 'reject-empty',
     emptyItem: '',
   },
   {
@@ -182,7 +173,7 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: '8', parsed: 8 },
     defaultValue: [1, 2],
     invalidWire: 'abc',
-    itemCheck: 'all',
+    itemCheck: 'reject-empty',
     emptyItem: 0,
   },
   {
@@ -202,7 +193,7 @@ const ITEM_CASES: ItemCase[] = [
     second: { wire: 'false', parsed: false },
     defaultValue: [true],
     invalidWire: 'yes',
-    itemCheck: 'fastify',
+    itemCheck: 'reject-empty',
     emptyItem: false,
   },
   {
@@ -211,13 +202,14 @@ const ITEM_CASES: ItemCase[] = [
     first: { wire: UUID_A, parsed: UUID_A },
     second: { wire: UUID_B, parsed: UUID_B },
     defaultValue: [UUID_B],
-    itemCheck: 'none',
+    invalidWire: 'not-a-uuid',
+    itemCheck: 'reject-empty',
     emptyItem: '',
   },
 ]
 
-const EMPTY_ITEM_ACCEPTED = ITEM_CASES.filter((c) => c.itemCheck !== 'fastify')
-const EMPTY_ITEM_REJECTED_BY_FASTIFY = ITEM_CASES.filter((c) => c.itemCheck === 'fastify')
+const EMPTY_ITEM_ACCEPTED = ITEM_CASES.filter((c) => c.itemCheck !== 'reject-empty')
+const EMPTY_ITEM_REJECTED_BY_FASTIFY = ITEM_CASES.filter((c) => c.itemCheck === 'reject-empty')
 
 describe.each(ITEM_CASES)('Fastify router: optional $label array query param', (c) => {
   let client: Client
@@ -446,13 +438,16 @@ describe.each(ITEM_CASES)(
       expect(await fastify.get(url)).toEqual(expected)
     })
 
-    it('Hono and Express box an empty value into a one-element array', async () => {
-      const expected = { status: 200, body: { query: { values: [c.emptyItem] } } }
-      expect(await hono.get('/listings?values=')).toEqual(expected)
-      expect(await expressApp.get('/listings?values=')).toEqual(expected)
-    })
+    it.runIf(c.itemCheck !== 'reject-empty')(
+      'Hono and Express box an empty value into a one-element array',
+      async () => {
+        const expected = { status: 200, body: { query: { values: [c.emptyItem] } } }
+        expect(await hono.get('/listings?values=')).toEqual(expected)
+        expect(await expressApp.get('/listings?values=')).toEqual(expected)
+      }
+    )
 
-    it.runIf(c.itemCheck !== 'fastify')(
+    it.runIf(c.itemCheck !== 'reject-empty')(
       'Fastify answers an empty value with the same status and body',
       async () => {
         const answer = await fastify.get('/listings?values=')
@@ -461,9 +456,11 @@ describe.each(ITEM_CASES)(
       }
     )
 
-    it.runIf(c.itemCheck === 'fastify')(
-      'Fastify rejects the boxed empty item where Hono and Express accept it',
+    it.runIf(c.itemCheck === 'reject-empty')(
+      'All routers reject the boxed empty item',
       async () => {
+        expect((await hono.get('/listings?values=')).status).toBe(422)
+        expect((await expressApp.get('/listings?values=')).status).toBe(422)
         const res = await fastify.get('/listings?values=')
         expect(res.status).toBe(400)
         expect(rejectedField(res.body)).toBe('values/0')
@@ -472,7 +469,7 @@ describe.each(ITEM_CASES)(
   }
 )
 
-describe.each(ITEM_CASES.filter((c) => c.itemCheck === 'all'))(
+describe.each(ITEM_CASES.filter((c) => c.itemCheck !== 'none'))(
   'Hono, Express and Fastify routers: invalid $label array item',
   (c) => {
     const spec = specWith([arrayParam(c.items)])

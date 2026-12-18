@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PetstoreService } from '../../generated/service.js'
 import { HttpError } from '../../generated/router.js'
-import type { Pet, LabDelimitedEcho, LabDeepFilterEcho } from '../../generated/models.js'
+import type { Pet, LabDelimitedEcho } from '../../generated/models.js'
 
 const pets = new Map<string, Pet>()
 
@@ -173,17 +173,8 @@ export const petService: PetstoreService = {
   },
 
   async labDeepFilter(params) {
-    // Generator assembles bracket-notation keys into params.filter:
-    // filter[gte]=10&filter[lte]=100&filter[color]=blue
-    //   → params.filter = { gte: '10', lte: '100', color: 'blue' }
-    // Zod validates with z.coerce.number() but passes the raw `params` to the service.
-    // Coerce numeric fields here and return the flat filter object (schema: LabDeepFilterEcho).
-    const f = (params as { filter: Record<string, string | undefined> }).filter
-    return {
-      gte: f['gte'] !== undefined ? Number(f['gte']) : undefined,
-      lte: f['lte'] !== undefined ? Number(f['lte']) : undefined,
-      color: f['color'],
-    } as LabDeepFilterEcho
+    // The router assembles and validates both required numeric bounds.
+    return params.filter
   },
 
   async labPath(score) {

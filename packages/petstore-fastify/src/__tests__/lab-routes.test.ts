@@ -269,28 +269,34 @@ describe('lab-routes inject() suite', () => {
   })
 
   it('#322 deepObject filter[...] params are reshaped and coerced: GET /lab/deep-filter returns 200', async () => {
-    let captured: { filter: { gte?: number; lte?: number; color?: string } } | undefined
+    let captured: { filter: { gte: number; lte: number; color?: string } } | undefined
     const service = makeStub({
       async labDeepFilter(input) {
         captured = input.query
-        return {
-          gte: input.query.filter.gte ?? 0,
-          lte: input.query.filter.lte ?? 0,
-          color: input.query.filter.color,
-        }
+        return input.query.filter
       },
     })
     const app = buildApp(service)
+    const missingBound = await app.inject({
+      method: 'GET',
+      url: '/lab/deep-filter?filter[gte]=10&filter[color]=red',
+    })
+    expect(missingBound.statusCode).toBe(400)
+    expect(captured).toBeUndefined()
     // bracket-style deepObject keys are flattened by the preValidation hook,
     // then the querystring schema coerces filter.gte from "10" to the number 10.
     const res = await app.inject({
       method: 'GET',
-      url: '/lab/deep-filter?filter[gte]=10&filter[color]=red',
+      url: '/lab/deep-filter?filter[gte]=10&filter[lte]=100&filter[color]=red',
     })
     expect(res.statusCode).toBe(200)
-    expect(captured?.filter).toEqual({ gte: 10, color: 'red' })
+    expect(captured?.filter).toEqual({ gte: 10, lte: 100, color: 'red' })
     expect(typeof captured?.filter.gte).toBe('number')
-    expect(res.json<{ gte: number; color?: string }>()).toMatchObject({ gte: 10, color: 'red' })
+    expect(res.json<{ gte: number; lte: number; color?: string }>()).toMatchObject({
+      gte: 10,
+      lte: 100,
+      color: 'red',
+    })
   })
 
   it('#322 delimited query params are split by their delimiter: GET /lab/delimited-query returns 200', async () => {

@@ -8,7 +8,13 @@ import { posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import type { OpenAPIV3_1 } from 'openapi-types'
-import { generateClientConfig, generateClientFiles, generateTypes } from 'openapi-zod-ts'
+import {
+  generateClientConfig,
+  generateClientFiles,
+  generateTypes,
+  parseSpec,
+  detectAuthSchemes,
+} from 'openapi-zod-ts'
 import { generateHooks } from '../plugins/hooks.js'
 
 const spec: OpenAPIV3_1.Document = {
@@ -29,6 +35,17 @@ const spec: OpenAPIV3_1.Document = {
     },
   },
   paths: {
+    '/boards/{boardId}/cards': {
+      get: {
+        operationId: 'listCards',
+        ...{ 'x-infinite': true },
+        parameters: [
+          { name: 'boardId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer' } },
+        ],
+        responses: { '200': { description: 'OK' } },
+      },
+    },
     '/pets': {
       get: {
         operationId: 'listPets',
@@ -171,6 +188,8 @@ describe('hooks against a split_by_tag client', () => {
       'index.ts':
         "export * from './models.js'\nexport * from './client-config.js'\nexport * from './client.js'\n",
       [hooks.filename]: hooks.content,
+      'consumer.ts': `import { useListCardsInfinite } from './hooks.js'
+        useListCardsInfinite('board-7', { page: 2 })`,
     }
     for (const f of clientFiles) files[f.filename] = f.content
     expect(compile(files)).toEqual([])
@@ -179,4 +198,121 @@ describe('hooks against a split_by_tag client', () => {
     delete files['client/pets.ts']
     expect(compile(files).length).toBeGreaterThan(0)
   }, 30_000)
+})
+
+describe('hook bindings and declaration emit (#464)', () => {
+  const operations = [
+    'query',
+    'queries',
+    'useQuery',
+    'suspenseQuery',
+    'queryInfinite',
+    'infiniteQuery',
+    'queryOptions',
+    'queryQueryOptions',
+    'client',
+    'queryClient',
+    'mutation',
+    'pageParam',
+  ]
+  const collisions: OpenAPIV3_1.Document = {
+    ...spec,
+    paths: {
+      '/items/{page-param}': {
+        get: {
+          operationId: 'getItem',
+          ...{ 'x-infinite': true },
+          parameters: [
+            { name: 'page-param', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+      ...Object.fromEntries(
+        operations.map((operationId) => [
+          '/items/' + operationId,
+          {
+            [operationId === 'mutation' ? 'post' : 'get']: {
+              operationId,
+              parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+              responses: {
+                '200': {
+                  description: 'OK',
+                  content: { 'text/plain': { schema: { type: 'string' } } },
+                },
+              },
+            },
+          },
+        ])
+      ),
+    },
+  }
+  const hooks = generateHooks(collisions, {
+    staleTime: 0,
+    gcTime: 0,
+    suspense: true,
+    queries: true,
+    optimisticUpdates: true,
+  })
+
+  it('keeps client exports, primary and derived hooks distinct from TanStack imports', () => {
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(collisions).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+    }
+    for (const f of generateClientFiles(collisions, {})) files[f.filename] = f.content
+    expect(compile(files)).toEqual([])
+  }, 30_000)
+
+  it('emits standalone declarations for options, key factories and hooks', () => {
+    const { diagnostics } = ts.transpileDeclaration(hooks.content, {
+      fileName: hooks.filename,
+      reportDiagnostics: true,
+    })
+    expect(diagnostics?.map((d) => d.messageText)).toEqual([])
+  })
+})
+
+describe('opt-in hooks against matrix clients', () => {
+  it.each([
+    ['pinecone', 'export function useQuery_2'],
+    [
+      'devto',
+      'getSegments(pageParam === undefined ? params : { ...params, "perPage": pageParam as never })',
+    ],
+    [
+      'twitter',
+      'getDmEvents(pageParam === undefined ? params : { ...params, "maxResults": pageParam as never })',
+    ],
+  ])(
+    'compiles %s under strict TypeScript',
+    async (name, expected) => {
+      const document = await parseSpec(
+        posix.join(import.meta.dirname, `../../../../examples/specs/${name}.json`)
+      )
+      const hooks = generateHooks(document, {
+        staleTime: 0,
+        gcTime: 0,
+        suspense: true,
+        queries: true,
+        infiniteQuery: true,
+        autoInvalidate: true,
+        optimisticUpdates: true,
+        mutationKeys: true,
+        typedErrors: true,
+      })
+      const files: Record<string, string> = {
+        'models.ts': generateTypes(document).content,
+        'client-config.ts': generateClientConfig({ authSchemes: detectAuthSchemes(document) })
+          .content,
+        [hooks.filename]: hooks.content,
+      }
+      for (const f of generateClientFiles(document, {})) files[f.filename] = f.content
+      expect(compile(files)).toEqual([])
+      expect(hooks.content.includes(expected)).toBe(true)
+    },
+    30_000
+  )
 })

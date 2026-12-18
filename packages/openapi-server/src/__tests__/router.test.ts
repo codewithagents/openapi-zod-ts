@@ -145,7 +145,7 @@ describe('generateRouter', () => {
     expect(result.content).toContain("c.req.query('species')")
   })
 
-  it('numeric query param uses Number() coercion', () => {
+  it('integer query param validates the wire value before coercion', () => {
     const spec = makeSpec({
       '/pets': {
         get: {
@@ -158,7 +158,7 @@ describe('generateRouter', () => {
       },
     })
     const result = generateRouter(spec)
-    expect(result.content).toContain('Number(')
+    expect(result.content).toContain('limit: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
   it('POST extracts JSON body via JSON.parse(c.req.text()) cast to typed type', () => {
@@ -819,7 +819,7 @@ describe('generateExpressRouter', () => {
     expect(result.content).toContain("req.query['species'] as string | undefined")
   })
 
-  it('numeric query param uses Number() coercion', () => {
+  it('integer query param validates the wire value before coercion', () => {
     const spec = makeSpec({
       '/pets': {
         get: {
@@ -832,7 +832,7 @@ describe('generateExpressRouter', () => {
       },
     })
     const result = generateExpressRouter(spec)
-    expect(result.content).toContain("Number(req.query['limit'] as string)")
+    expect(result.content).toContain('limit: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
   it('boolean query param is coerced via _toQueryBool', () => {
