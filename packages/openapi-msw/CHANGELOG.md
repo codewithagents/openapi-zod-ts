@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-msw-v0.3.1...openapi-msw-v0.3.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **openapi-msw:** ignore default and wildcard responses when selecting success mocks ([#482](https://github.com/codewithagents/openapi-zod-ts/issues/482)) ([4fcdda2](https://github.com/codewithagents/openapi-zod-ts/commit/4fcdda252fb1776a20a8030711f0f76d3adf81fa))
+
 ## [0.3.1](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-msw-v0.3.0...openapi-msw-v0.3.1) (2026-11-17)
 
 

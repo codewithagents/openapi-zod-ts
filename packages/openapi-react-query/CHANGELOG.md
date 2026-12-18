@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.14.1](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.14.0...openapi-react-query-v3.14.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **react-query:** preserve path guards and generate compatible TanStack v5 hooks ([#495](https://github.com/codewithagents/openapi-zod-ts/issues/495)) ([cb9385e](https://github.com/codewithagents/openapi-zod-ts/commit/cb9385e2f3034ee96db0b2423c50a123ceb2fdf1))
+
 ## [3.14.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.13.1...openapi-react-query-v3.14.0) (2026-12-06)
 
 
