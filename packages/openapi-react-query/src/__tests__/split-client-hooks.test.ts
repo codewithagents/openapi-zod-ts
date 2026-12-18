@@ -8,7 +8,13 @@ import { posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import type { OpenAPIV3_1 } from 'openapi-types'
-import { generateClientConfig, generateClientFiles, generateTypes } from 'openapi-zod-ts'
+import {
+  generateClientConfig,
+  generateClientFiles,
+  generateTypes,
+  parseSpec,
+  detectAuthSchemes,
+} from 'openapi-zod-ts'
 import { generateHooks } from '../plugins/hooks.js'
 
 const spec: OpenAPIV3_1.Document = {
@@ -240,4 +246,46 @@ describe('hook bindings and declaration emit (#464)', () => {
     })
     expect(diagnostics?.map((d) => d.messageText)).toEqual([])
   })
+})
+
+describe('opt-in hooks against matrix clients', () => {
+  it.each([
+    ['pinecone', 'export function useQuery_2'],
+    [
+      'devto',
+      'getSegments(pageParam === undefined ? params : { ...params, "perPage": pageParam as never })',
+    ],
+    [
+      'twitter',
+      'getDmEvents(pageParam === undefined ? params : { ...params, "maxResults": pageParam as never })',
+    ],
+  ])(
+    'compiles %s under strict TypeScript',
+    async (name, expected) => {
+      const document = await parseSpec(
+        posix.join(import.meta.dirname, `../../../../examples/specs/${name}.json`)
+      )
+      const hooks = generateHooks(document, {
+        staleTime: 0,
+        gcTime: 0,
+        suspense: true,
+        queries: true,
+        infiniteQuery: true,
+        autoInvalidate: true,
+        optimisticUpdates: true,
+        mutationKeys: true,
+        typedErrors: true,
+      })
+      const files: Record<string, string> = {
+        'models.ts': generateTypes(document).content,
+        'client-config.ts': generateClientConfig({ authSchemes: detectAuthSchemes(document) })
+          .content,
+        [hooks.filename]: hooks.content,
+      }
+      for (const f of generateClientFiles(document, {})) files[f.filename] = f.content
+      expect(compile(files)).toEqual([])
+      expect(hooks.content.includes(expected)).toBe(true)
+    },
+    30_000
+  )
 })
