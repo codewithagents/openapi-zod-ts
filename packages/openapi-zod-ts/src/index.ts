@@ -17,7 +17,7 @@ export {
   buildOperationErrorTypeNames,
 } from './plugins/client.js'
 export type { AuthSchemes } from './plugins/client.js'
-export { generateZodSchemas, zodNumberBounds } from './plugins/zod.js'
+export { generateZodSchemas } from './plugins/zod.js'
 export { generateServer } from './plugins/server.js'
 export { generate } from './generator.js'
 export type { GenerateOptions } from './generator.js'
