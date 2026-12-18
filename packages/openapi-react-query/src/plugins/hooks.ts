@@ -710,11 +710,14 @@ function buildInfiniteQueryHook(
   const queryKeyCall = `[...${key}, 'infinite']`
   // The initial request has no pageParam. Preserve the caller's value then,
   // and override only when TanStack supplies a page (including zero).
-  const page = `pageParam === undefined ? params : { ...params, ${JSON.stringify(pageParamName)}: pageParam as never }`
+  // A path parameter or even the client function can itself be named pageParam.
+  const pageValue = uniquifyName('pageParam', new Set([funcName, ...pathParams]))
+  const binding = pageValue === 'pageParam' ? pageValue : `pageParam: ${pageValue}`
+  const page = `${pageValue} === undefined ? params : { ...params, ${JSON.stringify(pageParamName)}: ${pageValue} as never }`
   // Keep identifier positions distinct from the JSON-quoted property above.
   const args = pathParams.map(clientIdentifier)
   args.push(page)
-  const queryFnBody = `({ pageParam }) => ${clientIdentifier(funcName)}(${args.join(', ')})`
+  const queryFnBody = `({ ${binding} }) => ${clientIdentifier(funcName)}(${args.join(', ')})`
 
   lines.push(
     ...buildOverloadedHead({

@@ -11,16 +11,28 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
     { wire: 'max_results', client: 'maxResults', mode: 'config' },
     { wire: 'page', client: 'page', mode: 'auto' },
     { wire: 'cursor', client: 'cursor', mode: 'auto' },
+    { wire: 'cursor', client: 'cursor', mode: 'detail' },
   ])('substitutes pageParam for $wire as $client ($mode)', async ({ wire, client, mode }) => {
+    const detail = mode === 'detail'
     const spec: OpenAPIV3_1.Document = {
       openapi: '3.1.0',
       info: { title: 'Moon catalog', version: '1.0.0' },
       paths: {
-        '/moons': {
+        [detail ? '/moons/{page-param}' : '/moons']: {
           get: {
             operationId: 'listMoons',
-            ...(mode === 'extension' ? { 'x-infinite': true } : {}),
+            ...(mode === 'extension' || detail ? { 'x-infinite': true } : {}),
             parameters: [
+              ...(detail
+                ? [
+                    {
+                      name: 'page-param',
+                      in: 'path',
+                      required: true,
+                      schema: { type: 'string' as const },
+                    },
+                  ]
+                : []),
               {
                 name: wire,
                 required: true,
@@ -54,18 +66,19 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
       './client.js': api,
       '@tanstack/react-query': { useInfiniteQuery: (options: unknown) => options },
     }) as {
-      useListMoonsInfinite(params: Record<string, unknown>): {
+      useListMoonsInfinite(...args: [...path: string[], params: Record<string, unknown>]): {
         queryFn(context: { pageParam: unknown }): Promise<unknown>
         initialPageParam: unknown
       }
     }
-    const { queryFn, initialPageParam } = hooks.useListMoonsInfinite({
+    const { queryFn, initialPageParam } = hooks.useListMoonsInfinite(...(detail ? ['luna'] : []), {
       [client]: wire === 'cursor' ? '25' : 25,
       planet: 'Mars',
     })
     await queryFn({ pageParam: initialPageParam })
     await queryFn({ pageParam: wire === 'cursor' ? '50' : 50 })
-    expect(requests).toEqual([`/moons?${wire}=25&planet=Mars`, `/moons?${wire}=50&planet=Mars`])
+    const path = detail ? '/moons/luna' : '/moons'
+    expect(requests).toEqual([`${path}?${wire}=25&planet=Mars`, `${path}?${wire}=50&planet=Mars`])
   })
 })
 

@@ -200,26 +200,40 @@ describe('hook bindings and declaration emit (#464)', () => {
     'client',
     'queryClient',
     'mutation',
+    'pageParam',
   ]
   const collisions: OpenAPIV3_1.Document = {
     ...spec,
-    paths: Object.fromEntries(
-      operations.map((operationId) => [
-        '/items/' + operationId,
-        {
-          [operationId === 'mutation' ? 'post' : 'get']: {
-            operationId,
-            parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
-            responses: {
-              '200': {
-                description: 'OK',
-                content: { 'text/plain': { schema: { type: 'string' } } },
+    paths: {
+      '/items/{page-param}': {
+        get: {
+          operationId: 'getItem',
+          ...{ 'x-infinite': true },
+          parameters: [
+            { name: 'page-param', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+      ...Object.fromEntries(
+        operations.map((operationId) => [
+          '/items/' + operationId,
+          {
+            [operationId === 'mutation' ? 'post' : 'get']: {
+              operationId,
+              parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+              responses: {
+                '200': {
+                  description: 'OK',
+                  content: { 'text/plain': { schema: { type: 'string' } } },
+                },
               },
             },
           },
-        },
-      ])
-    ),
+        ])
+      ),
+    },
   }
   const hooks = generateHooks(collisions, {
     staleTime: 0,
