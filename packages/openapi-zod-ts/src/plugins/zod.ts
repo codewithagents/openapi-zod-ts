@@ -447,13 +447,11 @@ function collectRefsInto(schema: SchemaNode, out: Set<string>): void {
  * Topologically sort schemas so dependencies (referenced schemas) are emitted
  * before the schemas that reference them.
  *
- * Returns { sorted, cyclic } where:
- * - sorted: all schema names in a safe emission order
- * - cyclic: names that are part of a dependency cycle (appended at the end of sorted)
+ * Retain the dependency graph for determining which references can reapply a default.
  */
 function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>): {
   sorted: string[]
-  cyclic: Set<string>
+  deps: Map<string, Set<string>>
 } {
   const names = Object.keys(schemas)
   const knownNames = new Set(names)
@@ -499,7 +497,7 @@ function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>
   const sortedSet = new Set(sorted)
   const cyclic = new Set(names.filter((n) => !sortedSet.has(n)))
 
-  return { sorted: [...sorted, ...cyclic], cyclic }
+  return { sorted: [...sorted, ...cyclic], deps }
 }
 
 function hasContainerDefault(schema: SchemaNode): schema is SchemaObject & { default: object } {
@@ -509,6 +507,44 @@ function hasContainerDefault(schema: SchemaNode): schema is SchemaObject & { def
     schema.default !== null &&
     typeof schema.default === 'object'
   )
+}
+
+function reachableRecursiveSchemas(
+  target: string,
+  recursive: Set<string>,
+  deps: Map<string, Set<string>>
+): Set<string> {
+  const pending = [target]
+  const seen = new Set(pending)
+  while (pending.length) {
+    for (const next of deps.get(pending.pop()!)!) {
+      if (!recursive.has(next) || seen.has(next)) continue
+      seen.add(next)
+      pending.push(next)
+    }
+  }
+  return seen
+}
+
+/** A reference source -> target closes a cycle only if target can reach source.
+ * Start at each defaulted recursive target and follow dependencies iteratively.
+ * Self edges are implicit because the topological sort omits them. */
+function defaultsOnCycles(
+  recursive: Set<string>,
+  schemas: Record<string, SchemaNode>,
+  deps: Map<string, Set<string>>
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>()
+  for (const target of recursive) {
+    if (!hasContainerDefault(schemas[target]!)) continue
+    for (const source of reachableRecursiveSchemas(target, recursive, deps)) {
+      if (source !== target && !deps.get(source)!.has(target)) continue
+      const defaults = result.get(source) ?? new Set<string>()
+      defaults.add(target + 'Schema')
+      result.set(source, defaults)
+    }
+  }
+  return result
 }
 
 function generateSchemaDeclaration(
@@ -712,7 +748,7 @@ function emitComponentSchemas(
     sanitizedSchemas[toTypeName(name)] = schema
   }
 
-  const { sorted } = topoSortSchemas(sanitizedSchemas)
+  const { sorted, deps } = topoSortSchemas(sanitizedSchemas)
   const lines: string[] = []
 
   const recursiveTypeNames = sorted.filter((name) => recursive.has(name))
@@ -722,18 +758,13 @@ function emitComponentSchemas(
   lines.push('')
 
   const render = createSchemaRenderer(spec)
-  const recursiveDefaults = new Set(
-    recursiveTypeNames
-      .filter((name) => hasContainerDefault(sanitizedSchemas[name]!))
-      .map((name) => name + 'Schema')
-  )
-  const renderRecursive = createSchemaRenderer(spec, recursiveDefaults)
+  const cyclicDefaults = defaultsOnCycles(recursive, sanitizedSchemas, deps)
   for (const name of sorted) {
     const schema = sanitizedSchemas[name]!
+    const defaults = cyclicDefaults.get(name)
+    const renderSchema = defaults ? createSchemaRenderer(spec, defaults) : render
     lines.push(
-      recursive.has(name)
-        ? generateSchemaDeclaration(name, schema, renderRecursive, name)
-        : generateSchemaDeclaration(name, schema, render)
+      generateSchemaDeclaration(name, schema, renderSchema, recursive.has(name) ? name : undefined)
     )
     lines.push('')
   }

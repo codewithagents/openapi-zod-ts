@@ -41,6 +41,41 @@ const schemas = {
     properties: { child: { $ref: '#/components/schemas/Node' } },
     default: {},
   },
+  ParentTree: {
+    type: 'object',
+    required: ['branch'],
+    properties: {
+      children: { type: 'array', items: { $ref: '#/components/schemas/ParentTree' } },
+      branch: { $ref: '#/components/schemas/Branch' },
+    },
+  },
+  Branch: {
+    type: 'object',
+    properties: {
+      children: { type: 'array', items: { $ref: '#/components/schemas/Branch' } },
+      score: { $ref: '#/components/schemas/Score' },
+    },
+    default: { children: [] },
+  },
+  Left: {
+    type: 'object',
+    properties: { right: { $ref: '#/components/schemas/Right' } },
+    default: {},
+  },
+  Bridge: {
+    type: 'object',
+    properties: { back: { $ref: '#/components/schemas/Left' } },
+  },
+  Right: {
+    type: 'object',
+    properties: {
+      left: { $ref: '#/components/schemas/Left' },
+      bridge: { $ref: '#/components/schemas/Bridge' },
+      branch: { $ref: '#/components/schemas/Branch' },
+      limit: { type: 'number', exclusiveMinimum: 0, default: 1 },
+    },
+    default: {},
+  },
   BadScores: { type: 'array', items: { type: 'number', exclusiveMinimum: 0 }, default: [0] },
   GoodScores: { type: 'array', items: { $ref: '#/components/schemas/Score' }, default: [1] },
   BadRecord: {
@@ -339,6 +374,25 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(generated.NodeSchema.parse(undefined)).toEqual({})
     expect(generated.NodeSchema.parse({})).toEqual({})
     expect(generated.NodeSchema.parse({ child: {} })).toEqual({ child: {} })
+    // A one-way edge between independent cycles still uses the target's public default.
+    const branch = { children: [] }
+    expect(generated.ParentTreeSchema.parse({})).toEqual({ branch })
+    expect(generated.ParentTreeSchema.parse({ children: [{}] })).toEqual({
+      branch,
+      children: [{ branch }],
+    })
+    expect(generated.ParentTreeSchema.safeParse({ branch: { score: 0 } }).success).toBe(false)
+    // Neither side of a mutual cycle expands the other by default. Ordinary defaults remain.
+    expect(generated.LeftSchema.parse(undefined)).toEqual({})
+    expect(generated.BridgeSchema.parse({})).toEqual({})
+    expect(generated.BridgeSchema.parse({ back: { right: {} } })).toEqual({
+      back: { right: { branch, limit: 1 } },
+    })
+    expect(generated.RightSchema.parse(undefined)).toEqual({ branch, limit: 1 })
+    expect(generated.LeftSchema.parse({ right: { left: {} } })).toEqual({
+      right: { left: {}, branch, limit: 1 },
+    })
+    expect(generated.LeftSchema.safeParse({ right: { limit: 0 } }).success).toBe(false)
     for (const value of [undefined, [0]]) {
       expect(generated.BadScoresSchema.safeParse(value).success).toBe(false)
     }
