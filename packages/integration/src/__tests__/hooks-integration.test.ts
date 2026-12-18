@@ -192,6 +192,38 @@ describe('useGetTask', () => {
     expect(capturedPathname).toBe('/api/v1/tasks/task-2')
   })
 
+  it.each([
+    { id: undefined, enabled: true },
+    { id: null, enabled: () => true },
+  ])('waits for a valid id even with enabled=$enabled and id=$id', async ({ id, enabled }) => {
+    const paths: string[] = []
+    server.use(
+      http.get(`${BASE}/api/v1/tasks/:id`, ({ request }) => {
+        paths.push(new URL(request.url).pathname)
+        return HttpResponse.json(TASK)
+      })
+    )
+
+    const { wrapper } = makeWrapper()
+    const { result, rerender } = renderHook(
+      (taskId: string | null | undefined) => useGetTask(taskId, { enabled }),
+      { wrapper, initialProps: id as string | null | undefined }
+    )
+    expect(result.current.fetchStatus).toBe('idle')
+    rerender(TASK.id)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(paths).toEqual(['/api/v1/tasks/task-1'])
+  })
+
+  it('respects a disabling predicate for a valid id', () => {
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(
+      () => useGetTask(TASK.id, { enabled: (query) => !query.queryKey.includes(TASK.id) }),
+      { wrapper }
+    )
+    expect(result.current.fetchStatus).toBe('idle')
+  })
+
   it('does not fetch when enabled: false (simulating null/disabled id)', async () => {
     let fetchCount = 0
 

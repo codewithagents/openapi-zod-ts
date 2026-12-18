@@ -17,15 +17,23 @@ export const apiKeys = {
 
 export const holidayKeys = {
   all: () => ['holidays'] as const,
-  list: (params?: Parameters<typeof holidays>[0]) => ['holidays', 'list', params] as const,
-  detail: (holidayId: Parameters<typeof holiday>[0], params?: Parameters<typeof holiday>[1]) =>
+  list: (params?: Parameters<typeof holidays>[0]): readonly ['holidays', 'list', typeof params] =>
+    ['holidays', 'list', params] as const,
+  detail: (
+    holidayId: Parameters<typeof holiday>[0],
+    params?: Parameters<typeof holiday>[1]
+  ): readonly ['holidays', typeof holidayId, typeof params] =>
     ['holidays', holidayId, params] as const,
 }
 
 export const provinceKeys = {
   all: () => ['provinces'] as const,
-  list: (params?: Parameters<typeof provinces>[0]) => ['provinces', 'list', params] as const,
-  detail: (provinceId: Parameters<typeof province>[0], params?: Parameters<typeof province>[1]) =>
+  list: (params?: Parameters<typeof provinces>[0]): readonly ['provinces', 'list', typeof params] =>
+    ['provinces', 'list', params] as const,
+  detail: (
+    provinceId: Parameters<typeof province>[0],
+    params?: Parameters<typeof province>[1]
+  ): readonly ['provinces', typeof provinceId, typeof params] =>
     ['provinces', provinceId, params] as const,
 }
 
@@ -36,18 +44,31 @@ export const specKeys = {
 
 // ── Query options factories ──────────────────────────────────
 
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
+
 function _rootQueryOptions<TData = Awaited<ReturnType<typeof root>>>(
   options?: Omit<
     UseQueryOptions<Awaited<ReturnType<typeof root>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof root>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof root>>, ApiError, TData>({
     queryKey: apiKeys.list(),
     queryFn: () => root(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -78,13 +99,13 @@ function _holidaysQueryOptions<TData = Awaited<ReturnType<typeof holidays>>>(
     UseQueryOptions<Awaited<ReturnType<typeof holidays>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof holidays>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof holidays>>, ApiError, TData>({
     queryKey: holidayKeys.list(params),
     queryFn: () => holidays(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -123,13 +144,13 @@ function _holidayQueryOptions<TData = Awaited<ReturnType<typeof holiday>>>(
     UseQueryOptions<Awaited<ReturnType<typeof holiday>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof holiday>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof holiday>>, ApiError, TData>({
     queryKey: holidayKeys.detail(holidayId, params),
     queryFn: () => holiday(holidayId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -170,13 +191,13 @@ function _provincesQueryOptions<TData = Awaited<ReturnType<typeof provinces>>>(
     UseQueryOptions<Awaited<ReturnType<typeof provinces>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof provinces>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof provinces>>, ApiError, TData>({
     queryKey: provinceKeys.list(params),
     queryFn: () => provinces(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -215,13 +236,13 @@ function _provinceQueryOptions<TData = Awaited<ReturnType<typeof province>>>(
     UseQueryOptions<Awaited<ReturnType<typeof province>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof province>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof province>>, ApiError, TData>({
     queryKey: provinceKeys.detail(provinceId, params),
     queryFn: () => province(provinceId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -261,13 +282,13 @@ function _specQueryOptions<TData = Awaited<ReturnType<typeof spec>>>(
     UseQueryOptions<Awaited<ReturnType<typeof spec>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof spec>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof spec>>, ApiError, TData>({
     queryKey: specKeys.list(),
     queryFn: () => spec(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -388,8 +409,8 @@ export function useHoliday<TData = Awaited<ReturnType<typeof holiday>>>(
     queryFn: () => holiday(holidayId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: holidayId != null && (options?.enabled ?? true),
     ...options,
+    enabled: holidayId != null && (options?.enabled ?? true),
   })
 }
 
@@ -460,8 +481,8 @@ export function useProvince<TData = Awaited<ReturnType<typeof province>>>(
     queryFn: () => province(provinceId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: provinceId != null && (options?.enabled ?? true),
     ...options,
+    enabled: provinceId != null && (options?.enabled ?? true),
   })
 }
 

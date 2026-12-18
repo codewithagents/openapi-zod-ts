@@ -13,6 +13,7 @@ export {
   detectAuthSchemes,
   CLIENT_INTERNAL_NAMES,
   getParamPresence,
+  getQueryParamKeys,
   buildOperationErrorTypeNames,
 } from './plugins/client.js'
 export type { AuthSchemes } from './plugins/client.js'

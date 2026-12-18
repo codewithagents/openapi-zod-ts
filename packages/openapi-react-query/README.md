@@ -146,8 +146,8 @@ export function useGetTask(
   return useQuery({
     queryKey: taskKeys.detail(id!),
     queryFn: () => getTask(id!),
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 ```

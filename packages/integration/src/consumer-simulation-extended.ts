@@ -189,6 +189,12 @@ function _returnTypeOfQueriesHooks() {
   assertType<
     Equal<ReturnType<typeof useListTasksQueries>, UseQueryResult<TaskPage, ListTasksError>[]>
   >()
+  // A custom result requires the third argument, and undefined isn't a combiner.
+  type CombinedArgs = Parameters<typeof useGetTaskQueries<number>>
+  assertType<Equal<CombinedArgs['length'], 3>>()
+  assertType<Equal<CombinedArgs[2], (results: UseQueryResult<Task, GetTaskError>[]) => number>>()
+  const explicit = useGetTaskQueries<number>(['a'], undefined, (results) => results.length)
+  assertType<Equal<typeof explicit, number>>()
   const count = useGetTaskQueries(['a'], undefined, (results) => results.length)
   assertType<Equal<typeof count, number>>()
   // A hook over several arguments takes one tuple per query.

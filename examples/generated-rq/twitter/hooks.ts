@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
   useMutation,
   type UseMutationOptions,
+  type UseMutationResult,
 } from '@tanstack/react-query'
 import {
   addOrDeleteRules,
@@ -96,164 +97,246 @@ import {
 
 export const _2Keys = {
   all: () => ['2'] as const,
-  listBatchComplianceJobs: (params: Parameters<typeof listBatchComplianceJobs>[0]) =>
+  listBatchComplianceJobs: (
+    params: Parameters<typeof listBatchComplianceJobs>[0]
+  ): readonly ['2', 'listBatchComplianceJobs', typeof params] =>
     ['2', 'listBatchComplianceJobs', params] as const,
-  getDmEvents: (params?: Parameters<typeof getDmEvents>[0]) =>
-    ['2', 'getDmEvents', params] as const,
+  getDmEvents: (
+    params?: Parameters<typeof getDmEvents>[0]
+  ): readonly ['2', 'getDmEvents', typeof params] => ['2', 'getDmEvents', params] as const,
   getOpenApiSpec: () => ['2', 'getOpenApiSpec'] as const,
-  findSpacesByIds: (params: Parameters<typeof findSpacesByIds>[0]) =>
-    ['2', 'findSpacesByIds', params] as const,
-  findSpacesByCreatorIds: (params: Parameters<typeof findSpacesByCreatorIds>[0]) =>
+  findSpacesByIds: (
+    params: Parameters<typeof findSpacesByIds>[0]
+  ): readonly ['2', 'findSpacesByIds', typeof params] => ['2', 'findSpacesByIds', params] as const,
+  findSpacesByCreatorIds: (
+    params: Parameters<typeof findSpacesByCreatorIds>[0]
+  ): readonly ['2', 'findSpacesByCreatorIds', typeof params] =>
     ['2', 'findSpacesByCreatorIds', params] as const,
-  searchSpaces: (params: Parameters<typeof searchSpaces>[0]) =>
-    ['2', 'searchSpaces', params] as const,
-  findTweetsById: (params: Parameters<typeof findTweetsById>[0]) =>
-    ['2', 'findTweetsById', params] as const,
-  getTweetsComplianceStream: (params: Parameters<typeof getTweetsComplianceStream>[0]) =>
+  searchSpaces: (
+    params: Parameters<typeof searchSpaces>[0]
+  ): readonly ['2', 'searchSpaces', typeof params] => ['2', 'searchSpaces', params] as const,
+  findTweetsById: (
+    params: Parameters<typeof findTweetsById>[0]
+  ): readonly ['2', 'findTweetsById', typeof params] => ['2', 'findTweetsById', params] as const,
+  getTweetsComplianceStream: (
+    params: Parameters<typeof getTweetsComplianceStream>[0]
+  ): readonly ['2', 'getTweetsComplianceStream', typeof params] =>
     ['2', 'getTweetsComplianceStream', params] as const,
-  tweetCountsFullArchiveSearch: (params: Parameters<typeof tweetCountsFullArchiveSearch>[0]) =>
+  tweetCountsFullArchiveSearch: (
+    params: Parameters<typeof tweetCountsFullArchiveSearch>[0]
+  ): readonly ['2', 'tweetCountsFullArchiveSearch', typeof params] =>
     ['2', 'tweetCountsFullArchiveSearch', params] as const,
-  tweetCountsRecentSearch: (params: Parameters<typeof tweetCountsRecentSearch>[0]) =>
+  tweetCountsRecentSearch: (
+    params: Parameters<typeof tweetCountsRecentSearch>[0]
+  ): readonly ['2', 'tweetCountsRecentSearch', typeof params] =>
     ['2', 'tweetCountsRecentSearch', params] as const,
-  getTweetsFirehoseStream: (params: Parameters<typeof getTweetsFirehoseStream>[0]) =>
+  getTweetsFirehoseStream: (
+    params: Parameters<typeof getTweetsFirehoseStream>[0]
+  ): readonly ['2', 'getTweetsFirehoseStream', typeof params] =>
     ['2', 'getTweetsFirehoseStream', params] as const,
-  getTweetsLabelStream: (params?: Parameters<typeof getTweetsLabelStream>[0]) =>
+  getTweetsLabelStream: (
+    params?: Parameters<typeof getTweetsLabelStream>[0]
+  ): readonly ['2', 'getTweetsLabelStream', typeof params] =>
     ['2', 'getTweetsLabelStream', params] as const,
-  sampleStream: (params?: Parameters<typeof sampleStream>[0]) =>
-    ['2', 'sampleStream', params] as const,
-  getTweetsSample10Stream: (params: Parameters<typeof getTweetsSample10Stream>[0]) =>
+  sampleStream: (
+    params?: Parameters<typeof sampleStream>[0]
+  ): readonly ['2', 'sampleStream', typeof params] => ['2', 'sampleStream', params] as const,
+  getTweetsSample10Stream: (
+    params: Parameters<typeof getTweetsSample10Stream>[0]
+  ): readonly ['2', 'getTweetsSample10Stream', typeof params] =>
     ['2', 'getTweetsSample10Stream', params] as const,
-  tweetsFullarchiveSearch: (params: Parameters<typeof tweetsFullarchiveSearch>[0]) =>
+  tweetsFullarchiveSearch: (
+    params: Parameters<typeof tweetsFullarchiveSearch>[0]
+  ): readonly ['2', 'tweetsFullarchiveSearch', typeof params] =>
     ['2', 'tweetsFullarchiveSearch', params] as const,
-  tweetsRecentSearch: (params: Parameters<typeof tweetsRecentSearch>[0]) =>
+  tweetsRecentSearch: (
+    params: Parameters<typeof tweetsRecentSearch>[0]
+  ): readonly ['2', 'tweetsRecentSearch', typeof params] =>
     ['2', 'tweetsRecentSearch', params] as const,
-  searchStream: (params?: Parameters<typeof searchStream>[0]) =>
-    ['2', 'searchStream', params] as const,
-  getRules: (params?: Parameters<typeof getRules>[0]) => ['2', 'getRules', params] as const,
-  findUsersById: (params: Parameters<typeof findUsersById>[0]) =>
-    ['2', 'findUsersById', params] as const,
-  findUsersByUsername: (params: Parameters<typeof findUsersByUsername>[0]) =>
+  searchStream: (
+    params?: Parameters<typeof searchStream>[0]
+  ): readonly ['2', 'searchStream', typeof params] => ['2', 'searchStream', params] as const,
+  getRules: (params?: Parameters<typeof getRules>[0]): readonly ['2', 'getRules', typeof params] =>
+    ['2', 'getRules', params] as const,
+  findUsersById: (
+    params: Parameters<typeof findUsersById>[0]
+  ): readonly ['2', 'findUsersById', typeof params] => ['2', 'findUsersById', params] as const,
+  findUsersByUsername: (
+    params: Parameters<typeof findUsersByUsername>[0]
+  ): readonly ['2', 'findUsersByUsername', typeof params] =>
     ['2', 'findUsersByUsername', params] as const,
-  getUsersComplianceStream: (params: Parameters<typeof getUsersComplianceStream>[0]) =>
+  getUsersComplianceStream: (
+    params: Parameters<typeof getUsersComplianceStream>[0]
+  ): readonly ['2', 'getUsersComplianceStream', typeof params] =>
     ['2', 'getUsersComplianceStream', params] as const,
-  findMyUser: (params?: Parameters<typeof findMyUser>[0]) => ['2', 'findMyUser', params] as const,
+  findMyUser: (
+    params?: Parameters<typeof findMyUser>[0]
+  ): readonly ['2', 'findMyUser', typeof params] => ['2', 'findMyUser', params] as const,
   getBatchComplianceJob: (
     id: Parameters<typeof getBatchComplianceJob>[0],
     params?: Parameters<typeof getBatchComplianceJob>[1]
-  ) => ['2', 'getBatchComplianceJob', id, params] as const,
+  ): readonly ['2', 'getBatchComplianceJob', typeof id, typeof params] =>
+    ['2', 'getBatchComplianceJob', id, params] as const,
   getDmConversationsWithParticipantIdDmEvents: (
     participantId: Parameters<typeof getDmConversationsWithParticipantIdDmEvents>[0],
     params?: Parameters<typeof getDmConversationsWithParticipantIdDmEvents>[1]
-  ) => ['2', 'getDmConversationsWithParticipantIdDmEvents', participantId, params] as const,
+  ): readonly [
+    '2',
+    'getDmConversationsWithParticipantIdDmEvents',
+    typeof participantId,
+    typeof params,
+  ] => ['2', 'getDmConversationsWithParticipantIdDmEvents', participantId, params] as const,
   getDmConversationsIdDmEvents: (
     id: Parameters<typeof getDmConversationsIdDmEvents>[0],
     params?: Parameters<typeof getDmConversationsIdDmEvents>[1]
-  ) => ['2', 'getDmConversationsIdDmEvents', id, params] as const,
-  listIdGet: (id: Parameters<typeof listIdGet>[0], params?: Parameters<typeof listIdGet>[1]) =>
+  ): readonly ['2', 'getDmConversationsIdDmEvents', typeof id, typeof params] =>
+    ['2', 'getDmConversationsIdDmEvents', id, params] as const,
+  listIdGet: (
+    id: Parameters<typeof listIdGet>[0],
+    params?: Parameters<typeof listIdGet>[1]
+  ): readonly ['2', 'listIdGet', typeof id, typeof params] =>
     ['2', 'listIdGet', id, params] as const,
   listGetFollowers: (
     id: Parameters<typeof listGetFollowers>[0],
     params?: Parameters<typeof listGetFollowers>[1]
-  ) => ['2', 'listGetFollowers', id, params] as const,
+  ): readonly ['2', 'listGetFollowers', typeof id, typeof params] =>
+    ['2', 'listGetFollowers', id, params] as const,
   listGetMembers: (
     id: Parameters<typeof listGetMembers>[0],
     params?: Parameters<typeof listGetMembers>[1]
-  ) => ['2', 'listGetMembers', id, params] as const,
+  ): readonly ['2', 'listGetMembers', typeof id, typeof params] =>
+    ['2', 'listGetMembers', id, params] as const,
   listsIdTweets: (
     id: Parameters<typeof listsIdTweets>[0],
     params?: Parameters<typeof listsIdTweets>[1]
-  ) => ['2', 'listsIdTweets', id, params] as const,
+  ): readonly ['2', 'listsIdTweets', typeof id, typeof params] =>
+    ['2', 'listsIdTweets', id, params] as const,
   findSpaceById: (
     id: Parameters<typeof findSpaceById>[0],
     params?: Parameters<typeof findSpaceById>[1]
-  ) => ['2', 'findSpaceById', id, params] as const,
+  ): readonly ['2', 'findSpaceById', typeof id, typeof params] =>
+    ['2', 'findSpaceById', id, params] as const,
   spaceBuyers: (
     id: Parameters<typeof spaceBuyers>[0],
     params?: Parameters<typeof spaceBuyers>[1]
-  ) => ['2', 'spaceBuyers', id, params] as const,
+  ): readonly ['2', 'spaceBuyers', typeof id, typeof params] =>
+    ['2', 'spaceBuyers', id, params] as const,
   spaceTweets: (
     id: Parameters<typeof spaceTweets>[0],
     params?: Parameters<typeof spaceTweets>[1]
-  ) => ['2', 'spaceTweets', id, params] as const,
+  ): readonly ['2', 'spaceTweets', typeof id, typeof params] =>
+    ['2', 'spaceTweets', id, params] as const,
   findTweetById: (
     id: Parameters<typeof findTweetById>[0],
     params?: Parameters<typeof findTweetById>[1]
-  ) => ['2', 'findTweetById', id, params] as const,
+  ): readonly ['2', 'findTweetById', typeof id, typeof params] =>
+    ['2', 'findTweetById', id, params] as const,
   tweetsIdLikingUsers: (
     id: Parameters<typeof tweetsIdLikingUsers>[0],
     params?: Parameters<typeof tweetsIdLikingUsers>[1]
-  ) => ['2', 'tweetsIdLikingUsers', id, params] as const,
+  ): readonly ['2', 'tweetsIdLikingUsers', typeof id, typeof params] =>
+    ['2', 'tweetsIdLikingUsers', id, params] as const,
   findTweetsThatQuoteATweet: (
     id: Parameters<typeof findTweetsThatQuoteATweet>[0],
     params?: Parameters<typeof findTweetsThatQuoteATweet>[1]
-  ) => ['2', 'findTweetsThatQuoteATweet', id, params] as const,
+  ): readonly ['2', 'findTweetsThatQuoteATweet', typeof id, typeof params] =>
+    ['2', 'findTweetsThatQuoteATweet', id, params] as const,
   tweetsIdRetweetingUsers: (
     id: Parameters<typeof tweetsIdRetweetingUsers>[0],
     params?: Parameters<typeof tweetsIdRetweetingUsers>[1]
-  ) => ['2', 'tweetsIdRetweetingUsers', id, params] as const,
+  ): readonly ['2', 'tweetsIdRetweetingUsers', typeof id, typeof params] =>
+    ['2', 'tweetsIdRetweetingUsers', id, params] as const,
   findUserByUsername: (
     username: Parameters<typeof findUserByUsername>[0],
     params?: Parameters<typeof findUserByUsername>[1]
-  ) => ['2', 'findUserByUsername', username, params] as const,
+  ): readonly ['2', 'findUserByUsername', typeof username, typeof params] =>
+    ['2', 'findUserByUsername', username, params] as const,
   findUserById: (
     id: Parameters<typeof findUserById>[0],
     params?: Parameters<typeof findUserById>[1]
-  ) => ['2', 'findUserById', id, params] as const,
+  ): readonly ['2', 'findUserById', typeof id, typeof params] =>
+    ['2', 'findUserById', id, params] as const,
   usersIdBlocking: (
     id: Parameters<typeof usersIdBlocking>[0],
     params?: Parameters<typeof usersIdBlocking>[1]
-  ) => ['2', 'usersIdBlocking', id, params] as const,
+  ): readonly ['2', 'usersIdBlocking', typeof id, typeof params] =>
+    ['2', 'usersIdBlocking', id, params] as const,
   getUsersIdBookmarks: (
     id: Parameters<typeof getUsersIdBookmarks>[0],
     params?: Parameters<typeof getUsersIdBookmarks>[1]
-  ) => ['2', 'getUsersIdBookmarks', id, params] as const,
+  ): readonly ['2', 'getUsersIdBookmarks', typeof id, typeof params] =>
+    ['2', 'getUsersIdBookmarks', id, params] as const,
   userFollowedLists: (
     id: Parameters<typeof userFollowedLists>[0],
     params?: Parameters<typeof userFollowedLists>[1]
-  ) => ['2', 'userFollowedLists', id, params] as const,
+  ): readonly ['2', 'userFollowedLists', typeof id, typeof params] =>
+    ['2', 'userFollowedLists', id, params] as const,
   usersIdFollowers: (
     id: Parameters<typeof usersIdFollowers>[0],
     params?: Parameters<typeof usersIdFollowers>[1]
-  ) => ['2', 'usersIdFollowers', id, params] as const,
+  ): readonly ['2', 'usersIdFollowers', typeof id, typeof params] =>
+    ['2', 'usersIdFollowers', id, params] as const,
   usersIdFollowing: (
     id: Parameters<typeof usersIdFollowing>[0],
     params?: Parameters<typeof usersIdFollowing>[1]
-  ) => ['2', 'usersIdFollowing', id, params] as const,
+  ): readonly ['2', 'usersIdFollowing', typeof id, typeof params] =>
+    ['2', 'usersIdFollowing', id, params] as const,
   usersIdLikedTweets: (
     id: Parameters<typeof usersIdLikedTweets>[0],
     params?: Parameters<typeof usersIdLikedTweets>[1]
-  ) => ['2', 'usersIdLikedTweets', id, params] as const,
+  ): readonly ['2', 'usersIdLikedTweets', typeof id, typeof params] =>
+    ['2', 'usersIdLikedTweets', id, params] as const,
   getUserListMemberships: (
     id: Parameters<typeof getUserListMemberships>[0],
     params?: Parameters<typeof getUserListMemberships>[1]
-  ) => ['2', 'getUserListMemberships', id, params] as const,
+  ): readonly ['2', 'getUserListMemberships', typeof id, typeof params] =>
+    ['2', 'getUserListMemberships', id, params] as const,
   usersIdMentions: (
     id: Parameters<typeof usersIdMentions>[0],
     params?: Parameters<typeof usersIdMentions>[1]
-  ) => ['2', 'usersIdMentions', id, params] as const,
+  ): readonly ['2', 'usersIdMentions', typeof id, typeof params] =>
+    ['2', 'usersIdMentions', id, params] as const,
   usersIdMuting: (
     id: Parameters<typeof usersIdMuting>[0],
     params?: Parameters<typeof usersIdMuting>[1]
-  ) => ['2', 'usersIdMuting', id, params] as const,
+  ): readonly ['2', 'usersIdMuting', typeof id, typeof params] =>
+    ['2', 'usersIdMuting', id, params] as const,
   listUserOwnedLists: (
     id: Parameters<typeof listUserOwnedLists>[0],
     params?: Parameters<typeof listUserOwnedLists>[1]
-  ) => ['2', 'listUserOwnedLists', id, params] as const,
+  ): readonly ['2', 'listUserOwnedLists', typeof id, typeof params] =>
+    ['2', 'listUserOwnedLists', id, params] as const,
   listUserPinnedLists: (
     id: Parameters<typeof listUserPinnedLists>[0],
     params?: Parameters<typeof listUserPinnedLists>[1]
-  ) => ['2', 'listUserPinnedLists', id, params] as const,
+  ): readonly ['2', 'listUserPinnedLists', typeof id, typeof params] =>
+    ['2', 'listUserPinnedLists', id, params] as const,
   usersIdTimeline: (
     id: Parameters<typeof usersIdTimeline>[0],
     params?: Parameters<typeof usersIdTimeline>[1]
-  ) => ['2', 'usersIdTimeline', id, params] as const,
+  ): readonly ['2', 'usersIdTimeline', typeof id, typeof params] =>
+    ['2', 'usersIdTimeline', id, params] as const,
   usersIdTweets: (
     id: Parameters<typeof usersIdTweets>[0],
     params?: Parameters<typeof usersIdTweets>[1]
-  ) => ['2', 'usersIdTweets', id, params] as const,
+  ): readonly ['2', 'usersIdTweets', typeof id, typeof params] =>
+    ['2', 'usersIdTweets', id, params] as const,
 }
 
 // ── Query options factories ──────────────────────────────────
+
+// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+}
+  ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B
+    ? S
+    : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C
+      ? T
+      : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never
 
 function _listBatchComplianceJobsQueryOptions<
   TData = Awaited<ReturnType<typeof listBatchComplianceJobs>>,
@@ -263,13 +346,13 @@ function _listBatchComplianceJobsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof listBatchComplianceJobs>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listBatchComplianceJobs>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listBatchComplianceJobs>>, ApiError, TData>({
     queryKey: _2Keys.listBatchComplianceJobs(params),
     queryFn: () => listBatchComplianceJobs(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -316,13 +399,13 @@ function _getBatchComplianceJobQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getBatchComplianceJob>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getBatchComplianceJob>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getBatchComplianceJob>>, ApiError, TData>({
     queryKey: _2Keys.getBatchComplianceJob(id, params),
     queryFn: () => getBatchComplianceJob(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -376,7 +459,11 @@ function _getDmConversationsWithParticipantIdDmEventsQueryOptions<
     >,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<
+  Awaited<ReturnType<typeof getDmConversationsWithParticipantIdDmEvents>>,
+  ApiError,
+  TData
+> {
   return queryOptions<
     Awaited<ReturnType<typeof getDmConversationsWithParticipantIdDmEvents>>,
     ApiError,
@@ -386,7 +473,7 @@ function _getDmConversationsWithParticipantIdDmEventsQueryOptions<
     queryFn: () => getDmConversationsWithParticipantIdDmEvents(participantId, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -446,13 +533,13 @@ function _getDmConversationsIdDmEventsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getDmConversationsIdDmEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDmConversationsIdDmEvents>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDmConversationsIdDmEvents>>, ApiError, TData>({
     queryKey: _2Keys.getDmConversationsIdDmEvents(id, params),
     queryFn: () => getDmConversationsIdDmEvents(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -501,13 +588,13 @@ function _getDmEventsQueryOptions<TData = Awaited<ReturnType<typeof getDmEvents>
     UseQueryOptions<Awaited<ReturnType<typeof getDmEvents>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getDmEvents>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getDmEvents>>, ApiError, TData>({
     queryKey: _2Keys.getDmEvents(params),
     queryFn: () => getDmEvents(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -546,13 +633,13 @@ function _listIdGetQueryOptions<TData = Awaited<ReturnType<typeof listIdGet>>>(
     UseQueryOptions<Awaited<ReturnType<typeof listIdGet>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listIdGet>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listIdGet>>, ApiError, TData>({
     queryKey: _2Keys.listIdGet(id, params),
     queryFn: () => listIdGet(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -594,13 +681,13 @@ function _listGetFollowersQueryOptions<TData = Awaited<ReturnType<typeof listGet
     UseQueryOptions<Awaited<ReturnType<typeof listGetFollowers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listGetFollowers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listGetFollowers>>, ApiError, TData>({
     queryKey: _2Keys.listGetFollowers(id, params),
     queryFn: () => listGetFollowers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -642,13 +729,13 @@ function _listGetMembersQueryOptions<TData = Awaited<ReturnType<typeof listGetMe
     UseQueryOptions<Awaited<ReturnType<typeof listGetMembers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listGetMembers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listGetMembers>>, ApiError, TData>({
     queryKey: _2Keys.listGetMembers(id, params),
     queryFn: () => listGetMembers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -690,13 +777,13 @@ function _listsIdTweetsQueryOptions<TData = Awaited<ReturnType<typeof listsIdTwe
     UseQueryOptions<Awaited<ReturnType<typeof listsIdTweets>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listsIdTweets>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listsIdTweets>>, ApiError, TData>({
     queryKey: _2Keys.listsIdTweets(id, params),
     queryFn: () => listsIdTweets(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -736,13 +823,13 @@ function _getOpenApiSpecQueryOptions<TData = Awaited<ReturnType<typeof getOpenAp
     UseQueryOptions<Awaited<ReturnType<typeof getOpenApiSpec>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getOpenApiSpec>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getOpenApiSpec>>, ApiError, TData>({
     queryKey: _2Keys.getOpenApiSpec(),
     queryFn: () => getOpenApiSpec(),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -777,13 +864,13 @@ function _findSpacesByIdsQueryOptions<TData = Awaited<ReturnType<typeof findSpac
     UseQueryOptions<Awaited<ReturnType<typeof findSpacesByIds>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findSpacesByIds>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findSpacesByIds>>, ApiError, TData>({
     queryKey: _2Keys.findSpacesByIds(params),
     queryFn: () => findSpacesByIds(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -823,13 +910,13 @@ function _findSpacesByCreatorIdsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof findSpacesByCreatorIds>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findSpacesByCreatorIds>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findSpacesByCreatorIds>>, ApiError, TData>({
     queryKey: _2Keys.findSpacesByCreatorIds(params),
     queryFn: () => findSpacesByCreatorIds(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -873,13 +960,13 @@ function _searchSpacesQueryOptions<TData = Awaited<ReturnType<typeof searchSpace
     UseQueryOptions<Awaited<ReturnType<typeof searchSpaces>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof searchSpaces>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof searchSpaces>>, ApiError, TData>({
     queryKey: _2Keys.searchSpaces(params),
     queryFn: () => searchSpaces(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -918,13 +1005,13 @@ function _findSpaceByIdQueryOptions<TData = Awaited<ReturnType<typeof findSpaceB
     UseQueryOptions<Awaited<ReturnType<typeof findSpaceById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findSpaceById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findSpaceById>>, ApiError, TData>({
     queryKey: _2Keys.findSpaceById(id, params),
     queryFn: () => findSpaceById(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -966,13 +1053,13 @@ function _spaceBuyersQueryOptions<TData = Awaited<ReturnType<typeof spaceBuyers>
     UseQueryOptions<Awaited<ReturnType<typeof spaceBuyers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof spaceBuyers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof spaceBuyers>>, ApiError, TData>({
     queryKey: _2Keys.spaceBuyers(id, params),
     queryFn: () => spaceBuyers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1014,13 +1101,13 @@ function _spaceTweetsQueryOptions<TData = Awaited<ReturnType<typeof spaceTweets>
     UseQueryOptions<Awaited<ReturnType<typeof spaceTweets>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof spaceTweets>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof spaceTweets>>, ApiError, TData>({
     queryKey: _2Keys.spaceTweets(id, params),
     queryFn: () => spaceTweets(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1061,13 +1148,13 @@ function _findTweetsByIdQueryOptions<TData = Awaited<ReturnType<typeof findTweet
     UseQueryOptions<Awaited<ReturnType<typeof findTweetsById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findTweetsById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findTweetsById>>, ApiError, TData>({
     queryKey: _2Keys.findTweetsById(params),
     queryFn: () => findTweetsById(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1107,13 +1194,13 @@ function _getTweetsComplianceStreamQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTweetsComplianceStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTweetsComplianceStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTweetsComplianceStream>>, ApiError, TData>({
     queryKey: _2Keys.getTweetsComplianceStream(params),
     queryFn: () => getTweetsComplianceStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1161,13 +1248,13 @@ function _tweetCountsFullArchiveSearchQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof tweetCountsFullArchiveSearch>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetCountsFullArchiveSearch>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetCountsFullArchiveSearch>>, ApiError, TData>({
     queryKey: _2Keys.tweetCountsFullArchiveSearch(params),
     queryFn: () => tweetCountsFullArchiveSearch(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1215,13 +1302,13 @@ function _tweetCountsRecentSearchQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof tweetCountsRecentSearch>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetCountsRecentSearch>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetCountsRecentSearch>>, ApiError, TData>({
     queryKey: _2Keys.tweetCountsRecentSearch(params),
     queryFn: () => tweetCountsRecentSearch(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1267,13 +1354,13 @@ function _getTweetsFirehoseStreamQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTweetsFirehoseStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTweetsFirehoseStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTweetsFirehoseStream>>, ApiError, TData>({
     queryKey: _2Keys.getTweetsFirehoseStream(params),
     queryFn: () => getTweetsFirehoseStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1319,13 +1406,13 @@ function _getTweetsLabelStreamQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTweetsLabelStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTweetsLabelStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTweetsLabelStream>>, ApiError, TData>({
     queryKey: _2Keys.getTweetsLabelStream(params),
     queryFn: () => getTweetsLabelStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1369,13 +1456,13 @@ function _sampleStreamQueryOptions<TData = Awaited<ReturnType<typeof sampleStrea
     UseQueryOptions<Awaited<ReturnType<typeof sampleStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof sampleStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof sampleStream>>, ApiError, TData>({
     queryKey: _2Keys.sampleStream(params),
     queryFn: () => sampleStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1415,13 +1502,13 @@ function _getTweetsSample10StreamQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getTweetsSample10Stream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getTweetsSample10Stream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getTweetsSample10Stream>>, ApiError, TData>({
     queryKey: _2Keys.getTweetsSample10Stream(params),
     queryFn: () => getTweetsSample10Stream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1467,13 +1554,13 @@ function _tweetsFullarchiveSearchQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof tweetsFullarchiveSearch>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetsFullarchiveSearch>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetsFullarchiveSearch>>, ApiError, TData>({
     queryKey: _2Keys.tweetsFullarchiveSearch(params),
     queryFn: () => tweetsFullarchiveSearch(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1517,13 +1604,13 @@ function _tweetsRecentSearchQueryOptions<TData = Awaited<ReturnType<typeof tweet
     UseQueryOptions<Awaited<ReturnType<typeof tweetsRecentSearch>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetsRecentSearch>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetsRecentSearch>>, ApiError, TData>({
     queryKey: _2Keys.tweetsRecentSearch(params),
     queryFn: () => tweetsRecentSearch(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1567,13 +1654,13 @@ function _searchStreamQueryOptions<TData = Awaited<ReturnType<typeof searchStrea
     UseQueryOptions<Awaited<ReturnType<typeof searchStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof searchStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof searchStream>>, ApiError, TData>({
     queryKey: _2Keys.searchStream(params),
     queryFn: () => searchStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1611,13 +1698,13 @@ function _getRulesQueryOptions<TData = Awaited<ReturnType<typeof getRules>>>(
     UseQueryOptions<Awaited<ReturnType<typeof getRules>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getRules>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getRules>>, ApiError, TData>({
     queryKey: _2Keys.getRules(params),
     queryFn: () => getRules(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1656,13 +1743,13 @@ function _findTweetByIdQueryOptions<TData = Awaited<ReturnType<typeof findTweetB
     UseQueryOptions<Awaited<ReturnType<typeof findTweetById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findTweetById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findTweetById>>, ApiError, TData>({
     queryKey: _2Keys.findTweetById(id, params),
     queryFn: () => findTweetById(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1704,13 +1791,13 @@ function _tweetsIdLikingUsersQueryOptions<TData = Awaited<ReturnType<typeof twee
     UseQueryOptions<Awaited<ReturnType<typeof tweetsIdLikingUsers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetsIdLikingUsers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetsIdLikingUsers>>, ApiError, TData>({
     queryKey: _2Keys.tweetsIdLikingUsers(id, params),
     queryFn: () => tweetsIdLikingUsers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1760,13 +1847,13 @@ function _findTweetsThatQuoteATweetQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof findTweetsThatQuoteATweet>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findTweetsThatQuoteATweet>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findTweetsThatQuoteATweet>>, ApiError, TData>({
     queryKey: _2Keys.findTweetsThatQuoteATweet(id, params),
     queryFn: () => findTweetsThatQuoteATweet(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1818,13 +1905,13 @@ function _tweetsIdRetweetingUsersQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof tweetsIdRetweetingUsers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof tweetsIdRetweetingUsers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof tweetsIdRetweetingUsers>>, ApiError, TData>({
     queryKey: _2Keys.tweetsIdRetweetingUsers(id, params),
     queryFn: () => tweetsIdRetweetingUsers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1871,13 +1958,13 @@ function _findUsersByIdQueryOptions<TData = Awaited<ReturnType<typeof findUsersB
     UseQueryOptions<Awaited<ReturnType<typeof findUsersById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findUsersById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findUsersById>>, ApiError, TData>({
     queryKey: _2Keys.findUsersById(params),
     queryFn: () => findUsersById(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1915,13 +2002,13 @@ function _findUsersByUsernameQueryOptions<TData = Awaited<ReturnType<typeof find
     UseQueryOptions<Awaited<ReturnType<typeof findUsersByUsername>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findUsersByUsername>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findUsersByUsername>>, ApiError, TData>({
     queryKey: _2Keys.findUsersByUsername(params),
     queryFn: () => findUsersByUsername(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -1966,13 +2053,13 @@ function _findUserByUsernameQueryOptions<TData = Awaited<ReturnType<typeof findU
     UseQueryOptions<Awaited<ReturnType<typeof findUserByUsername>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findUserByUsername>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findUserByUsername>>, ApiError, TData>({
     queryKey: _2Keys.findUserByUsername(username, params),
     queryFn: () => findUserByUsername(username, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2021,13 +2108,13 @@ function _getUsersComplianceStreamQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUsersComplianceStream>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersComplianceStream>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersComplianceStream>>, ApiError, TData>({
     queryKey: _2Keys.getUsersComplianceStream(params),
     queryFn: () => getUsersComplianceStream(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2071,13 +2158,13 @@ function _findMyUserQueryOptions<TData = Awaited<ReturnType<typeof findMyUser>>>
     UseQueryOptions<Awaited<ReturnType<typeof findMyUser>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findMyUser>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findMyUser>>, ApiError, TData>({
     queryKey: _2Keys.findMyUser(params),
     queryFn: () => findMyUser(params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2116,13 +2203,13 @@ function _findUserByIdQueryOptions<TData = Awaited<ReturnType<typeof findUserByI
     UseQueryOptions<Awaited<ReturnType<typeof findUserById>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof findUserById>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof findUserById>>, ApiError, TData>({
     queryKey: _2Keys.findUserById(id, params),
     queryFn: () => findUserById(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2164,13 +2251,13 @@ function _usersIdBlockingQueryOptions<TData = Awaited<ReturnType<typeof usersIdB
     UseQueryOptions<Awaited<ReturnType<typeof usersIdBlocking>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdBlocking>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdBlocking>>, ApiError, TData>({
     queryKey: _2Keys.usersIdBlocking(id, params),
     queryFn: () => usersIdBlocking(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2212,13 +2299,13 @@ function _getUsersIdBookmarksQueryOptions<TData = Awaited<ReturnType<typeof getU
     UseQueryOptions<Awaited<ReturnType<typeof getUsersIdBookmarks>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUsersIdBookmarks>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUsersIdBookmarks>>, ApiError, TData>({
     queryKey: _2Keys.getUsersIdBookmarks(id, params),
     queryFn: () => getUsersIdBookmarks(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2266,13 +2353,13 @@ function _userFollowedListsQueryOptions<TData = Awaited<ReturnType<typeof userFo
     UseQueryOptions<Awaited<ReturnType<typeof userFollowedLists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof userFollowedLists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof userFollowedLists>>, ApiError, TData>({
     queryKey: _2Keys.userFollowedLists(id, params),
     queryFn: () => userFollowedLists(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2318,13 +2405,13 @@ function _usersIdFollowersQueryOptions<TData = Awaited<ReturnType<typeof usersId
     UseQueryOptions<Awaited<ReturnType<typeof usersIdFollowers>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdFollowers>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdFollowers>>, ApiError, TData>({
     queryKey: _2Keys.usersIdFollowers(id, params),
     queryFn: () => usersIdFollowers(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2366,13 +2453,13 @@ function _usersIdFollowingQueryOptions<TData = Awaited<ReturnType<typeof usersId
     UseQueryOptions<Awaited<ReturnType<typeof usersIdFollowing>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdFollowing>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdFollowing>>, ApiError, TData>({
     queryKey: _2Keys.usersIdFollowing(id, params),
     queryFn: () => usersIdFollowing(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2414,13 +2501,13 @@ function _usersIdLikedTweetsQueryOptions<TData = Awaited<ReturnType<typeof users
     UseQueryOptions<Awaited<ReturnType<typeof usersIdLikedTweets>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdLikedTweets>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdLikedTweets>>, ApiError, TData>({
     queryKey: _2Keys.usersIdLikedTweets(id, params),
     queryFn: () => usersIdLikedTweets(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2470,13 +2557,13 @@ function _getUserListMembershipsQueryOptions<
     UseQueryOptions<Awaited<ReturnType<typeof getUserListMemberships>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof getUserListMemberships>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof getUserListMemberships>>, ApiError, TData>({
     queryKey: _2Keys.getUserListMemberships(id, params),
     queryFn: () => getUserListMemberships(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2524,13 +2611,13 @@ function _usersIdMentionsQueryOptions<TData = Awaited<ReturnType<typeof usersIdM
     UseQueryOptions<Awaited<ReturnType<typeof usersIdMentions>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdMentions>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdMentions>>, ApiError, TData>({
     queryKey: _2Keys.usersIdMentions(id, params),
     queryFn: () => usersIdMentions(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2572,13 +2659,13 @@ function _usersIdMutingQueryOptions<TData = Awaited<ReturnType<typeof usersIdMut
     UseQueryOptions<Awaited<ReturnType<typeof usersIdMuting>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdMuting>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdMuting>>, ApiError, TData>({
     queryKey: _2Keys.usersIdMuting(id, params),
     queryFn: () => usersIdMuting(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2620,13 +2707,13 @@ function _listUserOwnedListsQueryOptions<TData = Awaited<ReturnType<typeof listU
     UseQueryOptions<Awaited<ReturnType<typeof listUserOwnedLists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listUserOwnedLists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listUserOwnedLists>>, ApiError, TData>({
     queryKey: _2Keys.listUserOwnedLists(id, params),
     queryFn: () => listUserOwnedLists(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2674,13 +2761,13 @@ function _listUserPinnedListsQueryOptions<TData = Awaited<ReturnType<typeof list
     UseQueryOptions<Awaited<ReturnType<typeof listUserPinnedLists>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof listUserPinnedLists>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof listUserPinnedLists>>, ApiError, TData>({
     queryKey: _2Keys.listUserPinnedLists(id, params),
     queryFn: () => listUserPinnedLists(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2728,13 +2815,13 @@ function _usersIdTimelineQueryOptions<TData = Awaited<ReturnType<typeof usersIdT
     UseQueryOptions<Awaited<ReturnType<typeof usersIdTimeline>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdTimeline>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdTimeline>>, ApiError, TData>({
     queryKey: _2Keys.usersIdTimeline(id, params),
     queryFn: () => usersIdTimeline(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2776,13 +2863,13 @@ function _usersIdTweetsQueryOptions<TData = Awaited<ReturnType<typeof usersIdTwe
     UseQueryOptions<Awaited<ReturnType<typeof usersIdTweets>>, ApiError, TData>,
     'queryKey' | 'queryFn'
   >
-) {
+): _FactoryOptions<Awaited<ReturnType<typeof usersIdTweets>>, ApiError, TData> {
   return queryOptions<Awaited<ReturnType<typeof usersIdTweets>>, ApiError, TData>({
     queryKey: _2Keys.usersIdTweets(id, params),
     queryFn: () => usersIdTweets(id, params),
     staleTime: 0,
     gcTime: 300000,
-    ...options,
+    ...(options as Omit<NonNullable<typeof options>, 'initialData'>),
   })
 }
 
@@ -2890,8 +2977,8 @@ export function useGetBatchComplianceJob<TData = Awaited<ReturnType<typeof getBa
     queryFn: () => getBatchComplianceJob(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2947,8 +3034,8 @@ export function useGetDmConversationsWithParticipantIdDmEvents<
     queryFn: () => getDmConversationsWithParticipantIdDmEvents(participantId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: participantId != null && (options?.enabled ?? true),
     ...options,
+    enabled: participantId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2989,8 +3076,8 @@ export function useGetDmConversationsIdDmEvents<
     queryFn: () => getDmConversationsIdDmEvents(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3061,8 +3148,8 @@ export function useListIdGet<TData = Awaited<ReturnType<typeof listIdGet>>>(
     queryFn: () => listIdGet(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3099,8 +3186,8 @@ export function useListGetFollowers<TData = Awaited<ReturnType<typeof listGetFol
     queryFn: () => listGetFollowers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3137,8 +3224,8 @@ export function useListGetMembers<TData = Awaited<ReturnType<typeof listGetMembe
     queryFn: () => listGetMembers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3175,8 +3262,8 @@ export function useListsIdTweets<TData = Awaited<ReturnType<typeof listsIdTweets
     queryFn: () => listsIdTweets(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3350,8 +3437,8 @@ export function useFindSpaceById<TData = Awaited<ReturnType<typeof findSpaceById
     queryFn: () => findSpaceById(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3388,8 +3475,8 @@ export function useSpaceBuyers<TData = Awaited<ReturnType<typeof spaceBuyers>>>(
     queryFn: () => spaceBuyers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3426,8 +3513,8 @@ export function useSpaceTweets<TData = Awaited<ReturnType<typeof spaceTweets>>>(
     queryFn: () => spaceTweets(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3896,8 +3983,8 @@ export function useFindTweetById<TData = Awaited<ReturnType<typeof findTweetById
     queryFn: () => findTweetById(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3934,8 +4021,8 @@ export function useTweetsIdLikingUsers<TData = Awaited<ReturnType<typeof tweetsI
     queryFn: () => tweetsIdLikingUsers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3976,8 +4063,8 @@ export function useFindTweetsThatQuoteATweet<
     queryFn: () => findTweetsThatQuoteATweet(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4018,8 +4105,8 @@ export function useTweetsIdRetweetingUsers<
     queryFn: () => tweetsIdRetweetingUsers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4124,8 +4211,8 @@ export function useFindUserByUsername<TData = Awaited<ReturnType<typeof findUser
     queryFn: () => findUserByUsername(username!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: username != null && (options?.enabled ?? true),
     ...options,
+    enabled: username != null && (options?.enabled ?? true),
   })
 }
 
@@ -4234,8 +4321,8 @@ export function useFindUserById<TData = Awaited<ReturnType<typeof findUserById>>
     queryFn: () => findUserById(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4272,8 +4359,8 @@ export function useUsersIdBlocking<TData = Awaited<ReturnType<typeof usersIdBloc
     queryFn: () => usersIdBlocking(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4310,8 +4397,8 @@ export function useGetUsersIdBookmarks<TData = Awaited<ReturnType<typeof getUser
     queryFn: () => getUsersIdBookmarks(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4348,8 +4435,8 @@ export function useUserFollowedLists<TData = Awaited<ReturnType<typeof userFollo
     queryFn: () => userFollowedLists(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4386,8 +4473,8 @@ export function useUsersIdFollowers<TData = Awaited<ReturnType<typeof usersIdFol
     queryFn: () => usersIdFollowers(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4424,8 +4511,8 @@ export function useUsersIdFollowing<TData = Awaited<ReturnType<typeof usersIdFol
     queryFn: () => usersIdFollowing(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4462,8 +4549,8 @@ export function useUsersIdLikedTweets<TData = Awaited<ReturnType<typeof usersIdL
     queryFn: () => usersIdLikedTweets(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4504,8 +4591,8 @@ export function useGetUserListMemberships<
     queryFn: () => getUserListMemberships(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4542,8 +4629,8 @@ export function useUsersIdMentions<TData = Awaited<ReturnType<typeof usersIdMent
     queryFn: () => usersIdMentions(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4580,8 +4667,8 @@ export function useUsersIdMuting<TData = Awaited<ReturnType<typeof usersIdMuting
     queryFn: () => usersIdMuting(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4618,8 +4705,8 @@ export function useListUserOwnedLists<TData = Awaited<ReturnType<typeof listUser
     queryFn: () => listUserOwnedLists(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4656,8 +4743,8 @@ export function useListUserPinnedLists<TData = Awaited<ReturnType<typeof listUse
     queryFn: () => listUserPinnedLists(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4694,8 +4781,8 @@ export function useUsersIdTimeline<TData = Awaited<ReturnType<typeof usersIdTime
     queryFn: () => usersIdTimeline(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4732,8 +4819,8 @@ export function useUsersIdTweets<TData = Awaited<ReturnType<typeof usersIdTweets
     queryFn: () => usersIdTweets(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4748,7 +4835,11 @@ export function useCreateBatchComplianceJob(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createBatchComplianceJob>>,
+  ApiError,
+  Parameters<typeof createBatchComplianceJob>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createBatchComplianceJob>>,
     ApiError,
@@ -4768,7 +4859,11 @@ export function useDmConversationIdCreate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof dmConversationIdCreate>>,
+  ApiError,
+  Parameters<typeof dmConversationIdCreate>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof dmConversationIdCreate>>,
     ApiError,
@@ -4791,7 +4886,14 @@ export function useDmConversationWithUserEventIdCreate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof dmConversationWithUserEventIdCreate>>,
+  ApiError,
+  {
+    participantId: Parameters<typeof dmConversationWithUserEventIdCreate>[0]
+    body: Parameters<typeof dmConversationWithUserEventIdCreate>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof dmConversationWithUserEventIdCreate>>,
     ApiError,
@@ -4818,7 +4920,14 @@ export function useDmConversationByIdEventIdCreate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof dmConversationByIdEventIdCreate>>,
+  ApiError,
+  {
+    dmConversationId: Parameters<typeof dmConversationByIdEventIdCreate>[0]
+    body: Parameters<typeof dmConversationByIdEventIdCreate>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof dmConversationByIdEventIdCreate>>,
     ApiError,
@@ -4842,7 +4951,11 @@ export function useListIdCreate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listIdCreate>>,
+  ApiError,
+  Parameters<typeof listIdCreate>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof listIdCreate>>,
     ApiError,
@@ -4862,7 +4975,11 @@ export function useListIdUpdate(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listIdUpdate>>,
+  ApiError,
+  { id: Parameters<typeof listIdUpdate>[0]; body: Parameters<typeof listIdUpdate>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listIdUpdate>>,
     ApiError,
@@ -4882,7 +4999,11 @@ export function useListIdDelete(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listIdDelete>>,
+  ApiError,
+  Parameters<typeof listIdDelete>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof listIdDelete>>,
     ApiError,
@@ -4902,7 +5023,11 @@ export function useListAddMember(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listAddMember>>,
+  ApiError,
+  { id: Parameters<typeof listAddMember>[0]; body: Parameters<typeof listAddMember>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listAddMember>>,
     ApiError,
@@ -4922,7 +5047,11 @@ export function useListRemoveMember(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listRemoveMember>>,
+  ApiError,
+  { id: Parameters<typeof listRemoveMember>[0]; userId: Parameters<typeof listRemoveMember>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listRemoveMember>>,
     ApiError,
@@ -4942,7 +5071,11 @@ export function useCreateTweet(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTweet>>,
+  ApiError,
+  Parameters<typeof createTweet>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof createTweet>>,
     ApiError,
@@ -4965,7 +5098,11 @@ export function useAddOrDeleteRules(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof addOrDeleteRules>>,
+  ApiError,
+  { body: Parameters<typeof addOrDeleteRules>[0]; params: Parameters<typeof addOrDeleteRules>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof addOrDeleteRules>>,
     ApiError,
@@ -4985,7 +5122,11 @@ export function useDeleteTweetById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTweetById>>,
+  ApiError,
+  Parameters<typeof deleteTweetById>[0]
+> {
   return useMutation<
     Awaited<ReturnType<typeof deleteTweetById>>,
     ApiError,
@@ -5005,7 +5146,11 @@ export function useHideReplyById(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof hideReplyById>>,
+  ApiError,
+  { tweetId: Parameters<typeof hideReplyById>[0]; body: Parameters<typeof hideReplyById>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof hideReplyById>>,
     ApiError,
@@ -5025,7 +5170,11 @@ export function useUsersIdBlock(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdBlock>>,
+  ApiError,
+  { id: Parameters<typeof usersIdBlock>[0]; body: Parameters<typeof usersIdBlock>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdBlock>>,
     ApiError,
@@ -5048,7 +5197,14 @@ export function usePostUsersIdBookmarks(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof postUsersIdBookmarks>>,
+  ApiError,
+  {
+    id: Parameters<typeof postUsersIdBookmarks>[0]
+    body: Parameters<typeof postUsersIdBookmarks>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof postUsersIdBookmarks>>,
     ApiError,
@@ -5074,7 +5230,14 @@ export function useUsersIdBookmarksDelete(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdBookmarksDelete>>,
+  ApiError,
+  {
+    id: Parameters<typeof usersIdBookmarksDelete>[0]
+    tweetId: Parameters<typeof usersIdBookmarksDelete>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdBookmarksDelete>>,
     ApiError,
@@ -5097,7 +5260,11 @@ export function useListUserFollow(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listUserFollow>>,
+  ApiError,
+  { id: Parameters<typeof listUserFollow>[0]; body: Parameters<typeof listUserFollow>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listUserFollow>>,
     ApiError,
@@ -5117,7 +5284,11 @@ export function useListUserUnfollow(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listUserUnfollow>>,
+  ApiError,
+  { id: Parameters<typeof listUserUnfollow>[0]; listId: Parameters<typeof listUserUnfollow>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listUserUnfollow>>,
     ApiError,
@@ -5137,7 +5308,11 @@ export function useUsersIdFollow(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdFollow>>,
+  ApiError,
+  { id: Parameters<typeof usersIdFollow>[0]; body: Parameters<typeof usersIdFollow>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdFollow>>,
     ApiError,
@@ -5157,7 +5332,11 @@ export function useUsersIdLike(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdLike>>,
+  ApiError,
+  { id: Parameters<typeof usersIdLike>[0]; body: Parameters<typeof usersIdLike>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdLike>>,
     ApiError,
@@ -5177,7 +5356,11 @@ export function useUsersIdUnlike(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdUnlike>>,
+  ApiError,
+  { id: Parameters<typeof usersIdUnlike>[0]; tweetId: Parameters<typeof usersIdUnlike>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdUnlike>>,
     ApiError,
@@ -5197,7 +5380,11 @@ export function useUsersIdMute(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdMute>>,
+  ApiError,
+  { id: Parameters<typeof usersIdMute>[0]; body: Parameters<typeof usersIdMute>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdMute>>,
     ApiError,
@@ -5217,7 +5404,11 @@ export function useListUserPin(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listUserPin>>,
+  ApiError,
+  { id: Parameters<typeof listUserPin>[0]; body: Parameters<typeof listUserPin>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listUserPin>>,
     ApiError,
@@ -5237,7 +5428,11 @@ export function useListUserUnpin(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof listUserUnpin>>,
+  ApiError,
+  { id: Parameters<typeof listUserUnpin>[0]; listId: Parameters<typeof listUserUnpin>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof listUserUnpin>>,
     ApiError,
@@ -5257,7 +5452,11 @@ export function useUsersIdRetweets(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdRetweets>>,
+  ApiError,
+  { id: Parameters<typeof usersIdRetweets>[0]; body: Parameters<typeof usersIdRetweets>[1] }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdRetweets>>,
     ApiError,
@@ -5280,7 +5479,14 @@ export function useUsersIdUnretweets(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdUnretweets>>,
+  ApiError,
+  {
+    id: Parameters<typeof usersIdUnretweets>[0]
+    sourceTweetId: Parameters<typeof usersIdUnretweets>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdUnretweets>>,
     ApiError,
@@ -5306,7 +5512,14 @@ export function useUsersIdUnblock(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdUnblock>>,
+  ApiError,
+  {
+    sourceUserId: Parameters<typeof usersIdUnblock>[0]
+    targetUserId: Parameters<typeof usersIdUnblock>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdUnblock>>,
     ApiError,
@@ -5332,7 +5545,14 @@ export function useUsersIdUnfollow(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdUnfollow>>,
+  ApiError,
+  {
+    sourceUserId: Parameters<typeof usersIdUnfollow>[0]
+    targetUserId: Parameters<typeof usersIdUnfollow>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdUnfollow>>,
     ApiError,
@@ -5358,7 +5578,14 @@ export function useUsersIdUnmute(
     >,
     'mutationFn'
   >
-) {
+): UseMutationResult<
+  Awaited<ReturnType<typeof usersIdUnmute>>,
+  ApiError,
+  {
+    sourceUserId: Parameters<typeof usersIdUnmute>[0]
+    targetUserId: Parameters<typeof usersIdUnmute>[1]
+  }
+> {
   return useMutation<
     Awaited<ReturnType<typeof usersIdUnmute>>,
     ApiError,
