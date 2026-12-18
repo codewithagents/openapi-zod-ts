@@ -36,6 +36,18 @@ const schemas = {
   Anything: true,
   PositiveIfNumeric: { $ref: '#/components/schemas/Anything', exclusiveMinimum: 0 },
   Score: { type: ['number', 'string'], exclusiveMinimum: 0 },
+  BadScores: { type: 'array', items: { type: 'number', exclusiveMinimum: 0 }, default: [0] },
+  GoodScores: { type: 'array', items: { $ref: '#/components/schemas/Score' }, default: [1] },
+  BadRecord: {
+    type: 'object',
+    properties: { score: { $ref: '#/components/schemas/Score' } },
+    default: { score: 0 },
+  },
+  GoodRecord: {
+    type: 'object',
+    properties: { score: { $ref: '#/components/schemas/Score' } },
+    default: { score: 1 },
+  },
   ScoreTuple: {
     type: 'array',
     prefixItems: [{ oneOf: [false, { $ref: '#/components/schemas/Score', exclusiveMaximum: 2 }] }],
@@ -319,6 +331,14 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(models).toContain('type FlagDictWritable = Record<string, FlaggedWritable>')
     expect(models).toContain('type DictTupleWritable = [(FlagDictWritable)?]')
     expect(models).toContain('type Identity = [(string)?]')
+    for (const value of [undefined, [0]]) {
+      expect(generated.BadScoresSchema.safeParse(value).success).toBe(false)
+    }
+    for (const value of [undefined, { score: 0 }]) {
+      expect(generated.BadRecordSchema.safeParse(value).success).toBe(false)
+    }
+    expect(generated.GoodScoresSchema.parse(undefined)).toEqual([1])
+    expect(generated.GoodRecordSchema.parse(undefined)).toEqual({ score: 1 })
     for (const value of ['ok', 1]) {
       expect(generated.PositiveIfNumericSchema.safeParse(value).success).toBe(true)
       expect(generated.ScoreTupleSchema.safeParse([value]).success).toBe(true)

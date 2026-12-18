@@ -843,27 +843,17 @@ function buildRouteHandler(
 
   // Query params extraction
   if (op.queryParams.length > 0) {
-    // Emit deepObject assembly blocks before the params object.
-    // c.req.queries() returns Record<string, string[]> with raw bracket-notation keys.
-    const deepObjectParams = op.queryParams.filter((q) => q.isDeepObject === true)
-    if (deepObjectParams.length > 0) {
+    // Assemble each group directly on params so wire names cannot shadow handler locals.
+    if (op.queryParams.some((q) => q.isDeepObject)) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
-      for (const q of deepObjectParams) {
-        const prefixLen = q.rawName.length + 1 // e.g. 'filter['.length
-        const bracketPrefix = q.rawName + '['
-        lines.push(`${indent}  const ${q.name} = Object.fromEntries(`)
-        lines.push(
-          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs.length === 1 ? vs[0] : vs])`
-        )
-        lines.push(`${indent}  )`)
-      }
     }
-
     const fields = op.queryParams
       .map((q) => {
         if (q.isDeepObject === true) {
-          // Already assembled above as a local variable
-          return `    ${q.name}`
+          const prefix = q.rawName + '['
+          return `    ${q.name}: Object.fromEntries(
+      Object.entries(_dq).filter(([k]) => k.startsWith(${JSON.stringify(prefix)}) && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefix.length}, -1), vs.length === 1 ? vs[0] : vs])
+    )`
         }
         if (q.delimiterStyle !== undefined) {
           // Use rawName to match the actual URL query key (e.g. 'csv', 'ssv', 'psv').

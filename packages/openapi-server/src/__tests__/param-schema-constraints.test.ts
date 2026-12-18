@@ -1190,6 +1190,7 @@ describe('bounded reference chains and mixed deepObject queries', () => {
             query('scores', { type: 'array', items: score }),
             { ...query('csv', { type: 'array', items: score }), explode: false },
             { ...query('filter', ref('Filter')), style: 'deepObject' },
+            { ...query('params', ref('Filter')), style: 'deepObject' },
           ],
         },
       },
@@ -1199,7 +1200,7 @@ describe('bounded reference chains and mixed deepObject queries', () => {
       Alias: { ...ref('Score'), exclusiveMinimum: 2, exclusiveMaximum: 8 },
       Enabled: { type: 'boolean' },
       Tags: { type: 'array', items: { type: 'string' } },
-      Status: { type: 'string', enum: ['open', 'closed'] },
+      Status: { type: ['string', 'null'], enum: ['open', 'closed', null] },
       Filter: {
         type: 'object',
         properties: {
@@ -1238,11 +1239,12 @@ describe('bounded reference chains and mixed deepObject queries', () => {
   })
 
   const valid =
-    '/pets/6?score=7&scores=6&csv=6,7&filter[score]=6&filter[enabled]=false&filter[tags]=a&filter[tags]=b&filter[status]=open&filter[active]=false&filter[labels]=a&filter[state]=closed'
+    '/pets/6?score=7&scores=6&csv=6,7&filter[score]=6&filter[enabled]=false&filter[tags]=a&filter[tags]=b&filter[status]=open&filter[active]=false&filter[labels]=a&filter[state]=closed&params[score]=6&params[state]=open'
   const queryData = {
     score: 7,
     scores: [6],
     csv: ['6', '7'],
+    params: { score: 6, state: 'open' },
     filter: {
       score: 6,
       active: false,
@@ -1258,6 +1260,8 @@ describe('bounded reference chains and mixed deepObject queries', () => {
     ...['score', 'scores', 'csv', 'filter[score]'].map((key) => `/pets/6?${key}=${n}`),
   ])
   invalid.push(
+    '/pets/6?params[score]=5',
+    '/pets/6?params[state]=unknown',
     '/pets/6?filter[active]=maybe',
     '/pets/6?filter[state]=unknown',
     '/pets/6?filter[enabled]=maybe',

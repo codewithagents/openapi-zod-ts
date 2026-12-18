@@ -1134,7 +1134,7 @@ describe('deepObject query param assembles bracket-notation keys into object', (
   it('Hono: emits c.req.queries() and filter[ prefix assembly', () => {
     const { content } = generateRouter(deepSpec)
     expect(content).toContain('c.req.queries()')
-    expect(content).toContain("startsWith('filter[')")
+    expect(content).toContain('startsWith("filter[")')
     expect(content).toContain('_dq')
     expect(content).toContain('z.coerce.number()')
     expect(content).toContain('_qv')

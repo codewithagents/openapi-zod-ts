@@ -352,8 +352,11 @@ function deepPropertyExpr(
   if (tsType === 'number') return 'z.coerce.number()' + bounds
   if (tsType === 'boolean') return QUERY_BOOL_EXPR
   if (tsType === 'string[]') return 'z.union([z.string().transform(v => [v]), z.array(z.string())])'
-  if (!isRef(schema) && isStringEnum(schema.enum))
-    return 'z.enum(' + JSON.stringify(schema.enum) + ')'
+  // Bracket values arrive as strings. Null in a nullable enum is not the string 'null'.
+  if (!isRef(schema) && Array.isArray(schema.enum) && schema.enum.length) {
+    const members = schema.enum.filter((member) => typeof member === 'string')
+    return members.length ? 'z.enum(' + JSON.stringify(members) + ')' : 'z.never()'
+  }
   return 'z.string()'
 }
 

@@ -403,13 +403,11 @@ function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
   return refineNumbers('z.unknown()', schema)
 }
 
-/**
- * If the schema has a `default` value, append `.default(value)` to the zod expression.
- * Skips if the expression already ends with a complex refine (for readability).
- */
+/** Parse containers too: nested constraints may live behind a component reference. */
 function applyDefault(expr: string, schema: SchemaObject): string {
   if (schema.default === undefined) return expr
-  const method = zodNumberBounds(schema) ? 'prefault' : 'default'
+  const container = schema.default !== null && typeof schema.default === 'object'
+  const method = container || zodNumberBounds(schema) ? 'prefault' : 'default'
   return `${expr}.${method}(${serializeLiteral(schema.default)})`
 }
 
