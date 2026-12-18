@@ -963,7 +963,9 @@ describe('Fastify router: non-finite numeric defaults', () => {
     expect(content).not.toContain('default(null)')
     expect(content).not.toContain('default([null')
     expect(content.match(/\.default\(/g)).toHaveLength(1)
-    expect(content).toContain('limit: z.coerce.number().int().default(20)')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).default(20)'
+    )
     expect(await call(spec, 'GET', '/pets')).toEqual({
       status: 200,
       body: { query: { limit: 20 } },
@@ -1038,6 +1040,41 @@ describe('effective operation parameters', () => {
     exclusiveMaximum: 3,
     minLength: 2,
   }
+  // openapi-types models only object schemas, even for 3.1 documents.
+  const booleanSchema = (value: boolean) => value as unknown as OpenAPIV3_1.SchemaObject
+  const rank: OpenAPIV3_1.SchemaObject = { type: 'integer', enum: [1, 2] }
+  const mixedDefaults = Object.entries({
+    unsafe: 9007199254740992,
+    safe: 7,
+    exact: '9007199254740992',
+  }).flatMap(([name, value]) => {
+    const items: OpenAPIV3_1.SchemaObject = {
+      type: ['string', 'integer'],
+      enum: ['auto', 7, 9007199254740992, '9007199254740992'],
+    }
+    const array: OpenAPIV3_1.SchemaObject = { type: 'array', items, default: [value] }
+    return [
+      query(name, { ...items, default: value }),
+      query(name + 'List', array),
+      { ...query(name + 'Csv', array), explode: false },
+    ]
+  })
+  const matrix = (
+    operationId: string,
+    schema: OpenAPIV3_1.SchemaObject
+  ): OpenAPIV3_1.PathItemObject => ({
+    parameters: [
+      {
+        in: 'path',
+        name: 'id',
+        required: true,
+        style: 'matrix',
+        explode: true,
+        schema: schema as ParameterObject['schema'],
+      },
+    ],
+    get: { operationId, responses: JSON_OK },
+  })
   const paramRef = (name: string) => ({ $ref: `#/components/parameters/${name}` })
   const spec = withSchemas(
     makeSpec({
@@ -1051,10 +1088,61 @@ describe('effective operation parameters', () => {
             in: 'path',
             name: 'role',
             required: true,
-            schema: { type: ['string', 'object'], enum: ['admin'] },
+            schema: {
+              type: ['string', 'object'],
+              enum: ['admin'],
+            } as unknown as ParameterObject['schema'],
           },
         ],
         get: { operationId: 'readRole', responses: JSON_OK },
+      },
+      '/composed/{id}': matrix('readComposed', {
+        oneOf: [{ type: 'object', properties: { role: { type: 'string' } }, required: ['role'] }],
+      }),
+      '/extra/{id}': matrix('readExtra', { additionalProperties: { type: 'string' } }),
+      '/empty/{id}': matrix('readEmpty', { type: 'string', enum: ['', 'abc'] }),
+      '/nonempty/{id}': matrix('readNonempty', { type: 'string', minLength: 1 }),
+      '/rules/{params}': {
+        parameters: [
+          { in: 'path', name: 'params', required: true, schema: { type: 'string' } },
+          ...mixedDefaults,
+          query('ids', { type: 'array', items: rank }),
+          query('rank', rank),
+          query('mode', { type: 'string', enum: ['old', 'new', 'x'], minLength: 2 }),
+          query('numeric', { enum: [1, 2] }),
+          query('price', { type: 'number' }),
+          query('label', { type: 'string', enum: ['a'] }),
+          query('label[]', { type: 'string', enum: ['b'] }),
+          query('nullable', { type: ['string', 'null'], enum: ['abc', null] }),
+          query('direct', { type: 'string', enum: ['old'] }),
+          query('alias', { type: 'string', enum: ['old'] }),
+          query('deny', booleanSchema(true)),
+          query('blocked', ref('Allow')),
+          {
+            ...query('filter', {
+              type: 'object',
+              required: ['color'],
+              properties: { color: { type: 'string' }, size: { type: 'string' } },
+            }),
+            style: 'deepObject',
+          },
+          {
+            ...query('switches', { type: 'array', items: ref('Switch'), default: [true] }),
+            explode: false,
+          },
+          { in: 'header', name: 'X-Tier', schema: ref('Switch') },
+          { in: 'cookie', name: 'tier', schema: ref('Switch') },
+        ],
+        get: {
+          operationId: 'readRules',
+          parameters: [
+            query('direct', booleanSchema(true)),
+            query('alias', ref('Allow')),
+            query('deny', booleanSchema(false)),
+            query('blocked', ref('Deny')),
+          ],
+          responses: JSON_OK,
+        },
       },
       '/matrix/{id}': {
         parameters: [
@@ -1081,7 +1169,7 @@ describe('effective operation parameters', () => {
       },
       '/pets/{id}/{rank}/{level}/{active}/{serial}': {
         parameters: [
-          paramRef('pet-id'),
+          paramRef('companyId'),
           {
             in: 'path',
             name: 'serial',
@@ -1223,6 +1311,9 @@ describe('effective operation parameters', () => {
       },
     }),
     {
+      Allow: booleanSchema(true),
+      Deny: booleanSchema(false),
+      Switch: { type: 'boolean', default: true, minLength: 5, format: 'uuid', pattern: '^x' },
       Bounded: bounded,
       'code.v2-id': { type: 'integer', enum: [0, 2] },
       Tier: {
@@ -1256,6 +1347,8 @@ describe('effective operation parameters', () => {
   )
   spec.components!.parameters = {
     'pet-id': { in: 'path', name: 'id', required: true, schema: ref('PetId') },
+    CompanyId: query('wrongCase', { type: 'string' }),
+    companyId: { in: 'path', name: 'id', required: true, schema: ref('PetId') },
     PetId: query('wrong', { type: 'string' }),
     page_size: query('limit', ref('Limit')),
     list: query('list', { type: 'array' } as OpenAPIV3_1.SchemaObject),
@@ -1269,6 +1362,8 @@ describe('effective operation parameters', () => {
       spec.components!.parameters,
       {
         Null: null,
+        Array: [],
+        Primitive: 3,
         Empty: {},
         BadStyle: { ...bad, style: 'bogus' },
         BadPath: { name: 'id', in: 'path', required: false, schema: { type: 'string' } },
@@ -1281,6 +1376,7 @@ describe('effective operation parameters', () => {
     )
     const malformed = { ...spec, components: { parameters: params } }
     expect(resolveParam(paramRef('pet-id'), malformed)?.name).toBe('id')
+    expect(resolveParam(paramRef('companyId'), malformed)?.name).toBe('id')
     for (const entry of [
       ...Object.keys(params)
         .filter((k) => !Object.hasOwn(spec.components!.parameters!, k))
@@ -1294,6 +1390,36 @@ describe('effective operation parameters', () => {
     ]) {
       expect(resolveParam(entry as ParameterObject, malformed)).toBeUndefined()
     }
+  })
+  it('validates the inherited companyId path UUID without resolving CompanyId', async () => {
+    const doc = makeSpec({
+      '/pets/{id}': {
+        parameters: [paramRef('companyId')],
+        get: { operationId: 'getPet', responses: JSON_OK },
+      },
+    })
+    doc.components = spec.components
+    expect((await call(doc, 'GET', '/pets/bad')).status).toBe(400)
+    expect((await call(doc, 'GET', '/pets/' + PET_ID)).body).toMatchObject({
+      params: { id: PET_ID },
+    })
+  })
+  it('uses the exact companyId component for a query next to malformed entries', async () => {
+    const doc = listPetsSpec([
+      null,
+      false,
+      1,
+      [],
+      paramRef('companyId'),
+    ] as unknown as ParameterObject[])
+    doc.components!.parameters = {
+      companyId: query('companyId', ref('PetId')),
+      CompanyId: query('wrong', { type: 'string' }),
+    }
+    expect((await call(doc, 'GET', '/pets?companyId=bad')).status).toBe(400)
+    expect((await call(doc, 'GET', '/pets?companyId=' + PET_ID)).body).toEqual({
+      query: { companyId: PET_ID },
+    })
   })
   it('respects exclusive enum bounds from 3.0', async () => {
     const spec = {
@@ -1333,6 +1459,7 @@ describe('effective operation parameters', () => {
     expect(service.content).not.toMatch(/tier\?: [^;}]*"1"/)
     expect(service.content).toContain('mode: "auto" | "1"')
     expect(generate(spec).content.match(/\.default\("2"\)/g)).toHaveLength(2)
+    expect(service.content).toContain('filter?: { color: string; size?: string }')
     expect(service.content).toContain('limit: number')
     expect(service.content).toContain('flags: boolean[]')
     expect(service.content).toMatch(/choice\?: "auto" \| "1"[;} ]/)
@@ -1356,6 +1483,11 @@ describe('effective operation parameters', () => {
       params,
       method: ctx.req?.method ?? ctx.method,
     }),
+    readComposed: async (id: string) => ({ id }),
+    readExtra: async (id: string) => ({ id }),
+    readEmpty: async (id: string) => ({ id }),
+    readNonempty: async (id: string) => ({ id }),
+    readRules: async (path: string, query: object) => ({ path, ...query }),
     readRole: async (role: string) => ({ role }),
     readMatrix: async (id: string) => ({ id }),
     readStyles: async (simple: string, matrix: string, label: string) => ({
@@ -1372,10 +1504,70 @@ describe('effective operation parameters', () => {
       query: object
     ) => ({ ...query, serial }),
   }
-  async function check(
-    get: (path: string, header?: string, cookie?: string) => Promise<Response>,
-    invalid: number
-  ) {
+  type Get = (path: string, header?: string, cookie?: string) => Promise<Response>
+  async function checkRules(get: Get, invalid: number) {
+    const rules = '/rules/test'
+    const request = (suffix: string) => get(rules + suffix, '', '')
+    expect.soft((await get(rules, 'true', 'true')).status).toBe(200)
+    expect.soft((await get(rules, 'bad', 'true')).status).toBe(invalid)
+    expect.soft((await get(rules, 'true', 'bad')).status).toBe(422)
+    expect.soft(await (await request('')).json()).toEqual({
+      path: 'test',
+      safe: '7',
+      safeList: ['7'],
+      safeCsv: ['7'],
+      exact: '9007199254740992',
+      exactList: ['9007199254740992'],
+      exactCsv: ['9007199254740992'],
+      switches: ['true'],
+    })
+    expect
+      .soft(await (await request('?rank=10e-1&ids=0.2e1&ids=1.0')).json())
+      .toMatchObject({ rank: 1, ids: [2, 1] })
+    expect
+      .soft(
+        await (
+          await request(
+            '?rank=1.0&ids=1&ids=2.0&filter[color]=red&direct=new&alias=new&switches=true,false&numeric=2&nullable=abc'
+          )
+        ).json()
+      )
+      .toMatchObject({
+        rank: 1,
+        ids: [1, 2],
+        filter: { color: 'red' },
+        direct: 'new',
+        alias: 'new',
+        switches: ['true', 'false'],
+        numeric: 2,
+        nullable: 'abc',
+      })
+    for (const q of [
+      'rank=1.0000000000000001',
+      'ids=1&ids=1.0000000000000001',
+      'rank=10000000000000001e-16',
+      'filter[size]=large',
+      'deny=yes',
+      'blocked=yes',
+      'switches=yes',
+      'mode=x',
+      'nullable=null',
+      'numeric=3',
+    ]) {
+      expect.soft((await request('?' + q)).status, q).toBe(invalid)
+    }
+    for (const path of [
+      '/composed/;role=admin',
+      '/extra/;role=admin',
+      '/empty/;id',
+      '/empty/;id=abc',
+    ])
+      expect.soft(await (await get(path)).json(), path).toEqual({ id: path.split('/').pop() })
+    for (const path of ['/nonempty/;id', '/empty/;other', '/empty/;id=bad'])
+      expect.soft((await get(path)).status, path).toBe(invalid)
+  }
+  async function check(get: Get, invalid: number) {
+    await checkRules(get, invalid)
     expect.soft(await (await get(url)).json()).toEqual({
       safeCsv: ['42'],
       exactCsv: ['9007199254740993'],
@@ -1483,6 +1675,8 @@ describe('effective operation parameters', () => {
       url + '&limit=3',
       url + '&scores=-1',
       url + '&scores=1.5',
+      url + '&scores=1.0000000000000001',
+      url.replace('plain=42', 'plain=42.0000000000000001'),
       url + '&counts=1,bogus',
       url + '&uuids=bad',
       url.replace('&plain=42', ''),
@@ -1504,7 +1698,9 @@ describe('effective operation parameters', () => {
     const app = mod.createRouter(service)
     await check(
       async (path, header = 'ok', cookie = 'ok') =>
-        app.request(path, { headers: { 'X-Tier': header, cookie: `tier=${cookie}` } }),
+        app.request(path, {
+          headers: header ? { 'X-Tier': header, cookie: `tier=${cookie}` } : {},
+        }),
       422
     )
   })
@@ -1524,6 +1720,9 @@ describe('effective operation parameters', () => {
       })
       app.use(own.createRouter({ listPets: async (q: unknown) => q }))
       app.use((req, _res, next) => {
+        req.url = req.url
+          .replace('ids=1&mode=old', 'ids=2&mode=new')
+          .replace('ids=2&mode=old', 'ids=3&mode=new')
         req.cookies = { tier: req.headers.cookie?.slice(5) }
         next()
       })
@@ -1534,8 +1733,21 @@ describe('effective operation parameters', () => {
         const { port } = server.address() as AddressInfo
         const get = (path: string, header = 'ok', cookie = 'ok') =>
           fetch(`http://127.0.0.1:${port}${path}`, {
-            headers: { 'X-Tier': header, cookie: 'tier=' + cookie },
+            headers: header ? { 'X-Tier': header, cookie: 'tier=' + cookie } : {},
           })
+        const rewritten = (suffix: string) => get('/rules/test?' + suffix, '', '')
+        expect(
+          await (await rewritten('label=a&label[]=b&ids[]=1&ids=2&ids[]=1')).json()
+        ).toMatchObject({ label: 'a', label_2: 'b', ids: [1, 2, 1] })
+        expect
+          .soft(await (await rewritten('ids=1&mode=old')).json())
+          .toMatchObject({ ids: [2], mode: 'new' })
+        expect.soft((await rewritten('ids=2&mode=old')).status).toBe(422)
+        if (parser === 'extended') {
+          expect((await rewritten('price[]=1')).status).toBe(422)
+          for (const key of ['mode[]', 'mode[0]', 'mode[nested]'])
+            expect.soft((await rewritten(key + '=old')).status, key).toBe(422)
+        }
         expect(await (await get('/pets')).json()).toEqual({ toString: ['fallback'] })
         expect(await (await get('/pets?toString=ok')).json()).toEqual({ toString: ['ok'] })
         if (parser === 'extended') expect((await get('/pets?toString[foo]=bad')).status).toBe(422)
@@ -1568,6 +1780,20 @@ describe('effective operation parameters', () => {
     try {
       await app.register(
         mod.createRouter({
+          readComposed: async (input: { params: object }) => input.params,
+          readExtra: async (input: { params: object }) => input.params,
+          readEmpty: async (input: { params: object }) => input.params,
+          readNonempty: async (input: { params: object }) => input.params,
+          readRules: async (input: {
+            params: { params: string }
+            query: object
+            headers: Record<string, string>
+            cookies: Record<string, string>
+          }) => {
+            expect(input.headers['x-tier']).toBe('true')
+            expect(input.cookies.tier).toBe('true')
+            return { path: input.params.params, ...input.query }
+          },
           readRole: async (input: { params: object }) => input.params,
           readMatrix: async (input: { params: object }) => input.params,
           readStyles: async (input: { params: object }) => input.params,
@@ -1587,7 +1813,7 @@ describe('effective operation parameters', () => {
         const res = await app.inject({
           method: 'GET',
           url: path,
-          headers: { 'X-Tier': header, cookie: `tier=${cookie}` },
+          headers: header ? { 'X-Tier': header, cookie: `tier=${cookie}` } : {},
         })
         return new Response(res.body, { status: res.statusCode })
       }, 400)

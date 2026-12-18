@@ -8,7 +8,6 @@ import {
   wireDefault,
   numericEnum,
   stringEnum,
-  hasMixedEnum,
   type BodyInfo,
 } from './shared.js'
 
@@ -75,7 +74,6 @@ function applyWireConstraints(param: HeaderParam, s: OpenAPIV3_1.SchemaObject): 
   if (type === 'integer' || type === 'number') param.numericSchema = s
   if (type === 'boolean') param.enum ??= ['true', 'false']
   if (!param.required) param.default = wireDefault(s)
-  if (!hasMixedEnum(s)) param.format = s.format
   applyStringConstraints(param, s)
 }
 

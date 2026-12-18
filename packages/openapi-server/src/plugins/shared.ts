@@ -52,10 +52,14 @@ export function resolveParam(
     if (typeof ref !== 'string' || !ref.startsWith(prefix) || seen.has(ref)) return undefined
     seen.add(ref)
     const target = ownComponent(spec.components?.parameters, ref.slice(prefix.length))
-    if (!target) return undefined
+    if (!target || !isObjectNode(target)) return undefined
     p = target
   }
-  return validParameter(p, seen.size > 0) ? p : undefined
+  let parameter = p
+  if (typeof p?.schema === 'boolean' && allowsRefSiblings(spec)) {
+    parameter = { ...p, schema: booleanParameterSchema(p.schema) as ParameterObject['schema'] }
+  }
+  return validParameter(parameter, seen.size > 0) ? parameter : undefined
 }
 
 /** Look up one raw component key, never a generated type name or a nested pointer. */
@@ -68,8 +72,7 @@ function ownComponent<T>(entries: Record<string, T> | undefined, key: string): T
     !Object.hasOwn(entries, key)
   )
     return undefined
-  const target = entries[key]
-  return isObjectNode(target) ? target : undefined
+  return entries[key]
 }
 
 function validParameter(p: ParameterObject, component: boolean): boolean {
@@ -209,6 +212,21 @@ function siblingKeywords(ref: ReferenceObject): Record<string, unknown> {
   return Object.fromEntries(Object.entries(ref).filter(([key]) => key !== '$ref'))
 }
 
+// A false schema accepts no HTTP value. A null-only enum already emits never
+// in both service and validator, unlike an empty enum (historically ignored).
+const rejectParameter: OpenAPIV3_1.SchemaObject = { enum: [null] }
+function booleanParameterSchema(value: boolean): OpenAPIV3_1.SchemaObject {
+  return value ? {} : rejectParameter
+}
+
+function schemaNode(
+  value: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
+) {
+  if (typeof value === 'boolean' && allowsRefSiblings(spec)) return booleanParameterSchema(value)
+  return isObjectNode(value) ? value : undefined
+}
+
 /**
  * The schema a `#/components/schemas/<Name>` ref points to, or undefined when the ref points
  * elsewhere (another section, an external file) or the component is not an object schema. Only the
@@ -220,7 +238,11 @@ function componentSchema(
 ): OpenAPIV3_1.SchemaObject | ReferenceObject | undefined {
   if (typeof refStr !== 'string' || !refStr.startsWith(COMPONENT_SCHEMA_REF_PREFIX))
     return undefined
-  return ownComponent(spec.components?.schemas, refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length))
+  const target = ownComponent(
+    spec.components?.schemas,
+    refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length)
+  )
+  return schemaNode(target, spec)
 }
 
 /**
@@ -237,7 +259,7 @@ export function resolveSchemaRef(
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
   spec: OpenAPIV3_1.Document
 ): OpenAPIV3_1.SchemaObject | ReferenceObject | undefined {
-  if (!isObjectNode(schema)) return undefined
+  schema = schemaNode(schema, spec)
   if (!isRef(schema)) return schema
   const keepSiblings = allowsRefSiblings(spec)
   const visited = new Set<string>()
@@ -249,6 +271,7 @@ export function resolveSchemaRef(
     visited.add(refStr)
     const target = componentSchema(spec, refStr)
     if (target === undefined) return schema
+    if (target === rejectParameter) return target
     if (keepSiblings) overrides = { ...siblingKeywords(current), ...overrides }
     current = target
   }
@@ -475,7 +498,7 @@ function applyDeepObjectStyle(
     const field = {
       name: key,
       rawName: key,
-      required: false,
+      required: Array.isArray(s.required) && s.required.includes(key),
       tsType: tsType === 'string[]' ? 'string' : tsType,
     }
     if (resolved && !isRef(resolved)) applyScalarConstraints(field, resolved)
@@ -484,7 +507,7 @@ function applyDeepObjectStyle(
   const propFields = param.deepObjectProperties
     .map(
       (p) =>
-        `${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p.name) ? p.name : JSON.stringify(p.name)}?: ${p.tsType}`
+        `${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p.name) ? p.name : JSON.stringify(p.name)}${p.required ? '' : '?'}: ${p.tsType}`
     )
     .join('; ')
   param.tsType = `{ ${propFields} }`
@@ -560,7 +583,6 @@ function applyScalarConstraints(
   param.integer = parameterType(s.type) === 'integer'
   param.enum = stringEnum(s)
   param.numericEnum = numericEnum(s.enum, s)
-  applyFormatConstraint(param, s)
   if (typeof s.minimum === 'number') param.minimum = s.minimum
   if (typeof s.maximum === 'number') param.maximum = s.maximum
   // OpenAPI 3.1 uses numeric exclusiveMinimum/exclusiveMaximum; 3.0 uses boolean.
@@ -570,10 +592,16 @@ function applyScalarConstraints(
 }
 
 export function applyStringConstraints(
-  param: Pick<QueryParam, 'minLength' | 'maxLength' | 'pattern'>,
+  param: Pick<QueryParam, 'minLength' | 'maxLength' | 'pattern' | 'format'>,
   s: OpenAPIV3_1.SchemaObject
 ): void {
-  if (hasMixedEnum(s)) return
+  if (
+    hasMixedEnum(s) ||
+    (s.type !== undefined && !isStringType(s.type)) ||
+    parameterType(s.type, s.enum) === 'boolean'
+  )
+    return
+  applyFormatConstraint(param, s)
   if (typeof s.minLength === 'number') param.minLength = s.minLength
   if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
   if (typeof s.pattern === 'string') param.pattern = s.pattern
@@ -754,15 +782,16 @@ function fitsScalarConstraints(value: unknown, c: Partial<QueryParam> = {}): boo
   return true
 }
 
+function requiresSafeInteger(type: OpenAPIV3_1.SchemaObject['type']): boolean {
+  const types = [type].flat()
+  return types.includes('integer') && !types.includes('number')
+}
+
 function scalarDefault(schema: OpenAPIV3_1.SchemaObject, value: unknown): unknown {
   if (value === null || value === undefined) return undefined
   // Reject imprecise numeric defaults before conversion. Exact integer wire
   // strings are checked separately with BigInt, even beyond MAX_SAFE_INTEGER.
-  if (
-    typeof value === 'number' &&
-    parameterType(schema.type) === 'integer' &&
-    !Number.isSafeInteger(value)
-  )
+  if (typeof value === 'number' && requiresSafeInteger(schema.type) && !Number.isSafeInteger(value))
     return undefined
   if (!hasMixedEnum(schema)) return value
   return schema.enum?.includes(value) && validMixedMember(schema, value) ? String(value) : undefined

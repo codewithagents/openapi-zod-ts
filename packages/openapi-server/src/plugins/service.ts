@@ -1,6 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { buildWritableVariantMap } from 'openapi-zod-ts'
+import { buildWritableVariantMap, uniquifyName } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -229,11 +229,12 @@ export interface ServiceOptions {
 // fallow-ignore-next-line complexity
 function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): string {
   const args: string[] = []
+  const bindings = new Set<string>()
 
   // Path params as positional string args (in template order).
   // Raw names are sanitized to valid TypeScript identifiers here.
   for (const p of op.pathParams) {
-    args.push(`${sanitizeOperationId(p)}: string`)
+    args.push(`${uniquifyName(sanitizeOperationId(p), bindings)}: string`)
   }
 
   // Body arg: synthesized names (inline schemas, not $ref) live only in schemas.ts
@@ -248,7 +249,7 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
     } else {
       typeName = 'unknown'
     }
-    args.push(`body: ${typeName}`)
+    args.push(`${uniquifyName('body', bindings)}: ${typeName}`)
   }
 
   // Query params as optional object
@@ -260,13 +261,13 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
     const optionalPosition = allOptional && options?.contextType === undefined
     const allowUndefined = allOptional && !optionalPosition
     args.push(
-      `params${optionalPosition ? '?' : ''}: { ${fields} }${allowUndefined ? ' | undefined' : ''}`
+      `${uniquifyName('params', bindings)}${optionalPosition ? '?' : ''}: { ${fields} }${allowUndefined ? ' | undefined' : ''}`
     )
   }
 
   // Context arg: appended last so all existing positional args remain in place.
   if (options?.contextType !== undefined) {
-    args.push('ctx: Ctx')
+    args.push(`${uniquifyName('ctx', bindings)}: Ctx`)
   }
 
   const returnType = buildReturnType(op.returnInfo)

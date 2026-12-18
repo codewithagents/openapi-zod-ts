@@ -1,4 +1,9 @@
-import { queryParamZodExpr, wireParamZodExpr, pathSchemaExpr } from './parameter-zod.js'
+import {
+  emitIntegerInput,
+  queryParamZodExpr,
+  wireParamZodExpr,
+  pathSchemaExpr,
+} from './parameter-zod.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
 import { buildWritableVariantMap } from 'openapi-zod-ts'
@@ -74,10 +79,11 @@ interface PathParamValidation {
  */
 function pathParamZodExpr(
   param: ParameterObject,
+  spec: OpenAPIV3_1.Document,
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
 ): string | undefined {
   if (schema === undefined || isRef(schema)) return undefined
-  const expr = pathSchemaExpr(schema, param)
+  const expr = pathSchemaExpr(schema, param, spec)
   return expr === 'z.string()' ? undefined : expr
 }
 
@@ -100,7 +106,7 @@ function getPathParamValidations(
     const resolved = resolveParam(p, spec)
     if (resolved === undefined || resolved.in !== 'path') continue
     const schema = resolved.schema as OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
-    const zodExpr = pathParamZodExpr(resolved, schema)
+    const zodExpr = pathParamZodExpr(resolved, spec, schema)
     if (zodExpr !== undefined) zodByName.set(resolved.name, zodExpr)
   }
 
@@ -205,6 +211,17 @@ function acceptsBracketAlias(q: QueryParam, params: QueryParam[]): boolean {
   )
 }
 
+// qs folds bracket keys into their base name. Only bypass it where the spec
+// actually distinguishes these keys; ordinary scalars must retain parsed shapes.
+function exactScalar(q: QueryParam, params: QueryParam[]): boolean {
+  return (
+    !q.isArray &&
+    !q.delimiterStyle &&
+    !q.isDeepObject &&
+    (q.rawName.includes('[') || !acceptsBracketAlias(q, params))
+  )
+}
+
 function needsParsedArrays(op: RouteOperation): boolean {
   return op.queryParams.some(
     (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
@@ -213,16 +230,17 @@ function needsParsedArrays(op: RouteOperation): boolean {
 
 function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
   const alias = acceptsBracketAlias(q, params)
-  const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, _parsedArrays[${queryKey(q.rawName)}]` : ''})`
+  const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, _parsedQuery[${queryKey(q.rawName)}]` : ''})`
   const expr = arrayQueryExpr(q, base)
   // Invalid qs objects must reach Zod, not disappear behind an optional/default value.
-  return alias ? `_invalidArrayShape(_parsedArrays[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
+  return alias ? `_invalidArrayShape(_parsedQuery[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
 }
 
 function arrayQueryExpr(q: QueryParam, base: string): string {
   if (q.delimiterStyle)
     return `${base}?.flatMap(v => v.split(${JSON.stringify(delimiterChar(q.delimiterStyle))}))`
-  if (q.itemsTsType === 'number' && !q.numericItemsEnum) return `${base}?.map(Number)`
+  if (q.itemsTsType === 'number' && !q.itemConstraints?.integer && !q.numericItemsEnum)
+    return `${base}?.map(Number)`
   if (q.itemsTsType === 'boolean') return `${base}?.map(_toQueryBool)`
   return base
 }
@@ -753,7 +771,7 @@ function buildRouteHandler(
           const base = `c.req.queries(${queryKey(q.rawName)})`
           return `    ${q.name}: ${arrayQueryExpr(q, base)}`
         }
-        if (q.tsType === 'number' && !q.numericEnum) {
+        if (q.tsType === 'number' && !q.integer && !q.numericEnum) {
           return `    ${q.name}: c.req.query(${queryKey(q.rawName)}) !== undefined ? Number(c.req.query(${queryKey(q.rawName)})) : undefined`
         }
         if (q.tsType === 'boolean') {
@@ -989,15 +1007,21 @@ function buildExpressRouteHandler(
     const exactKeys = op.queryParams.some(usesWireQuery)
     if (exactKeys) {
       lines.push(
-        `${indent}  const _wireQuery = new URLSearchParams(req.originalUrl.split('?').slice(1).join('?'))`
+        `${indent}  const _wireQuery = new URLSearchParams(req.url.split('?').slice(1).join('?'))`
       )
     }
-    if (needsParsedArrays(op)) {
+    const parsedScalars =
+      exactKeys &&
+      op.queryParams.some(
+        (q) => !usesWireQuery(q) && !q.isDeepObject && !exactScalar(q, op.queryParams)
+      )
+    if (needsParsedArrays(op) || parsedScalars) {
       // qs returns an ordinary object. Only own keys can be supplied on the wire.
       lines.push(
-        `${indent}  const _parsedArrays: Record<string, unknown> = Object.assign(Object.create(null), req.query)`
+        `${indent}  const _parsedQuery: Record<string, unknown> = Object.assign(Object.create(null), req.query)`
       )
     }
+    const scalarSource = parsedScalars ? '_parsedQuery' : 'req.query'
     // Express (qs, extended:true) parses bracket-notation automatically:
     // filter[gte]=10 → req.query.filter = { gte: '10' }.
     // DeepObject params are already assembled; just cast the nested object.
@@ -1011,12 +1035,12 @@ function buildExpressRouteHandler(
         if (q.isArray === true || q.delimiterStyle !== undefined) {
           return `    ${q.name}: ${expressArrayQueryExpr(q, op.queryParams)}`
         }
-        const access = exactKeys
+        const access = exactScalar(q, op.queryParams)
           ? `_queryScalar(_wireQuery, ${queryKey(q.rawName)})`
-          : `req.query[${queryKey(q.rawName)}]`
-        if (q.tsType === 'number' && !q.numericEnum) {
+          : `${scalarSource}[${queryKey(q.rawName)}]`
+        if (q.tsType === 'number' && !q.integer && !q.numericEnum) {
           // Guard undefined so an absent optional param stays undefined instead of NaN (→ 422).
-          return `    ${q.name}: ${access} !== undefined ? Number(${access} as string) : undefined`
+          return `    ${q.name}: ${access} === undefined ? undefined : typeof ${access} === 'string' ? Number(${access}) : NaN`
         }
         if (q.tsType === 'boolean') {
           // Absent stays undefined; values other than 'true'/'false' still fail z.boolean().
@@ -1266,7 +1290,7 @@ export function generateExpressRouter(
       operations.some(
         (op) =>
           op.queryParams.some(usesWireQuery) &&
-          op.queryParams.some((q) => !q.isArray && !q.delimiterStyle && !q.isDeepObject)
+          op.queryParams.some((q) => exactScalar(q, op.queryParams))
       )
     ) {
       lines.push('function _queryScalar(query: URLSearchParams, key: string) {')
@@ -1277,6 +1301,7 @@ export function generateExpressRouter(
   }
 
   emitBracketQueryHelper(lines, operations)
+  emitIntegerInput(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...expressProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Router {`)
@@ -1340,6 +1365,7 @@ export function generateRouter(spec: OpenAPIV3_1.Document, options?: RouterOptio
   lines.push(`export { HttpError } from '${honoErrorsPath}'`)
   lines.push('')
   emitBracketQueryHelper(lines, operations)
+  emitIntegerInput(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...honoProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Hono {`)

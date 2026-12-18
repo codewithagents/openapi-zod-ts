@@ -1,6 +1,8 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import {
   parameterType,
+  isRef,
+  resolveSchemaRef,
   exclusiveBound,
   numericEnum,
   stringEnum,
@@ -72,11 +74,49 @@ function numericCheck(members?: number[], wire = false): string {
   return '.refine((v) => ' + guard + JSON.stringify(members) + '.includes(' + value + '))'
 }
 
-function numericParamExpr(members?: number[], constraints = ''): string {
-  const base = (members ? 'z.coerce.number<string>()' : 'z.coerce.number()') + constraints
-  return members
+// Check integrality in decimal before Number can round a fractional wire value.
+// A positive exponent moves the point right; trailing zeros absorb negative shifts.
+export function emitIntegerInput(
+  lines: string[],
+  operations: { queryParams: QueryParam[] }[]
+): void {
+  const needsCheck = (q: QueryParam): boolean =>
+    !!(
+      q.integer ||
+      (!q.delimiterStyle && q.itemConstraints?.integer) ||
+      q.deepObjectProperties?.some(needsCheck)
+    )
+  if (!operations.some((op) => op.queryParams.some(needsCheck))) return
+  lines.push(
+    'function _integerInput(value: unknown) {',
+    "  if (typeof value !== 'string') return typeof value === 'number' ? value : NaN",
+    '  const text = value.trim()',
+    '  if (!text) return value',
+    '  if (!' + NUMERIC_LITERAL + '.test(text)) return NaN',
+    "  const [mantissa = '', exponent = '0'] = text.split(/[eE]/)",
+    "  const [whole = '', fraction = ''] = mantissa.split('.')",
+    "  const digits = (whole + fraction).replace(/^[+-]/, '')",
+    '  let end = digits.length',
+    "  while (end && digits[end - 1] === '0') end--",
+    '  return end === 0 || fraction.length - (digits.length - end) <= Number(exponent) ? value : NaN',
+    '}',
+    ''
+  )
+}
+
+function numericParamExpr(
+  members: number[] | undefined,
+  constraints: string,
+  integer?: boolean
+): string {
+  const base =
+    (members ? 'z.coerce.number<string>()' : 'z.coerce.number()') +
+    constraints +
+    (integer ? '.int()' : '')
+  const expr = members
     ? 'z.string().regex(' + NUMERIC_LITERAL + ').pipe(' + base + numericCheck(members) + ')'
     : base
+  return integer ? 'z.preprocess(_integerInput, ' + expr + ')' : expr
 }
 
 /** Preserve the original wire string and compare integer bounds without Number rounding. */
@@ -135,7 +175,11 @@ function stringParamExpr(p: Omit<HeaderParam, 'required' | 'rawName' | 'default'
 
 // A union can name structured types yet only permit scalar enum members.
 // Intersect the two constraints before opting out of scalar validation.
-function allowsStructuredPath(s: OpenAPIV3_1.SchemaObject): boolean {
+function allowsStructuredPath(
+  s: OpenAPIV3_1.SchemaObject,
+  spec: OpenAPIV3_1.Document,
+  visited = new Set<string>()
+): boolean {
   const types = [s.type].flat()
   if (s.enum?.length) {
     return s.enum.some((value: unknown) => {
@@ -146,21 +190,41 @@ function allowsStructuredPath(s: OpenAPIV3_1.SchemaObject): boolean {
   return (
     types.includes('object') ||
     types.includes('array') ||
-    (s.type === undefined && (s.properties !== undefined || 'items' in s))
+    (s.type === undefined &&
+      ('properties' in s ||
+        'items' in s ||
+        'additionalProperties' in s ||
+        [s.oneOf, s.anyOf, s.allOf].some(
+          (branches) =>
+            Array.isArray(branches) &&
+            branches.some((branch) => {
+              if (isRef(branch)) {
+                if (visited.has(branch.$ref)) return false
+                visited.add(branch.$ref)
+              }
+              const child = resolveSchemaRef(branch, spec)
+              return !!child && !isRef(child) && allowsStructuredPath(child, spec, visited)
+            })
+        )))
   )
 }
 
 export function pathSchemaExpr(
   s: OpenAPIV3_1.SchemaObject,
-  param: OpenAPIV3_1.ParameterObject
+  param: OpenAPIV3_1.ParameterObject,
+  spec: OpenAPIV3_1.Document
 ): string {
   // Structured segments are opaque: exploded matrix objects use property
   // names instead of the parameter name (e.g. ;role=admin).
-  if (allowsStructuredPath(s)) return 'z.string()'
+  if (allowsStructuredPath(s, spec)) return 'z.string()'
   const scalar = pathScalarExpr(s)
   const prefix =
     param.style === 'matrix' ? ';' + param.name + '=' : param.style === 'label' ? '.' : ''
   if (!prefix) return scalar
+  if (param.style === 'matrix') {
+    const bare = JSON.stringify(prefix.slice(0, -1))
+    return `z.string().refine(v => (v === ${bare} || v.startsWith(${JSON.stringify(prefix)})) && ${scalar}.safeParse(v.slice(${prefix.length})).success)`
+  }
   // Validate the scalar payload but forward the original serialized segment.
   return `z.string().startsWith(${JSON.stringify(prefix)}).refine(v => ${scalar}.safeParse(v.slice(${prefix.length})).success)`
 }
@@ -202,10 +266,7 @@ function queryParamItemExpr(param: QueryParam, bool: string): string {
     const constraints = param.itemConstraints ?? {}
     const bounds = numberConstraintSuffix(constraints)
     if (!param.delimiterStyle)
-      return numericParamExpr(
-        param.numericItemsEnum,
-        bounds + (constraints.integer ? '.int()' : '')
-      )
+      return numericParamExpr(param.numericItemsEnum, bounds, constraints.integer)
     return constraints.integer
       ? integerWireExpr(param.numericItemsEnum, constraints)
       : numericWireExpr(param.numericItemsEnum, bounds + '.finite()')
@@ -221,7 +282,7 @@ function queryParamBaseExpr(param: QueryParam, input: BooleanInput): string {
     const propFields = param.deepObjectProperties.map((p) => {
       const coerced = queryParamBaseExpr(p, 'raw')
       const key = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p.name) ? p.name : JSON.stringify(p.name)
-      return `${key}: ${coerced}.optional()`
+      return `${key}: ${coerced}${p.required ? '' : '.optional()'}`
     })
     return `z.object({ ${propFields.join(', ')} })`
   }
@@ -229,16 +290,18 @@ function queryParamBaseExpr(param: QueryParam, input: BooleanInput): string {
     return `z.array(${queryParamItemExpr(param, bool)})`
   }
   if (param.tsType === 'number')
-    return numericParamExpr(
-      param.numericEnum,
-      numberConstraintSuffix(param) + (param.integer ? '.int()' : '')
-    )
+    return numericParamExpr(param.numericEnum, numberConstraintSuffix(param), param.integer)
   if (param.tsType === 'boolean') return booleanParamExpr(bool, param.enum)
   return stringParamExpr(param)
 }
 
 export function queryParamZodExpr(param: QueryParam, input: BooleanInput): string {
   const base = queryParamBaseExpr(param, input)
+  // Bracket parsers assemble {} for an absent object. Absence of an optional
+  // parent must not be mistaken for a present object missing required children.
+  if (!param.required && param.deepObjectProperties?.some((p) => p.required)) {
+    return `z.preprocess(v => v && typeof v === 'object' && !Object.keys(v).length ? undefined : v, ${base}.optional())`
+  }
   if (!param.required && param.default !== undefined) {
     return `${base}.default(${JSON.stringify(param.default)})`
   }

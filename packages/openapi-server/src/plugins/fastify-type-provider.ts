@@ -1,4 +1,5 @@
 import {
+  emitIntegerInput,
   queryParamZodExpr,
   wireParamZodExpr,
   pathSchemaExpr,
@@ -419,7 +420,7 @@ export function findPrimaryJsonResponseSchema(
 function pathParamSchemaExpr(resolved: ParameterObject, spec: OpenAPIV3_1.Document): string {
   const schema = resolveSchemaRef(resolved.schema, spec)
   if (schema === undefined || isRef(schema)) return 'z.string()'
-  return pathSchemaExpr(schema, resolved)
+  return pathSchemaExpr(schema, resolved, spec)
 }
 
 function buildParamsSchemaExpr(op: RouteOperation, spec: OpenAPIV3_1.Document): string | undefined {
@@ -1015,6 +1016,7 @@ export function generateFastifyRouter(
   lines.push('')
   const problemJson = isProblemJson(options?.errorFormat)
   if (problemJson) lines.push(...fastifyProblemHelperLines())
+  emitIntegerInput(lines, operations)
   if (needsQueryArrayHelper(operations)) lines.push(...QUERY_ARRAY_HELPER_LINES)
   if (needsQueryListHelper(operations)) lines.push(...QUERY_LIST_HELPER_LINES)
   // Emit the CreateRouterOptions escape hatch so callers can override compilers/errorHandler

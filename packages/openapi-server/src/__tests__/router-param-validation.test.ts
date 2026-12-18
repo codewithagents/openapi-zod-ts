@@ -292,28 +292,34 @@ describe('integer query param generates z.coerce.number() validation', () => {
   it('Hono: generates _qv with z.coerce.number().optional() for optional integer', () => {
     const { content } = generateRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().int().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
-  it('Hono: still uses Number() coercion in params extraction', () => {
+  it('Hono: defers integer coercion until validation', () => {
     const { content } = generateRouter(intQuerySpec)
-    expect(content).toContain('Number(')
+    expect(content).not.toContain('Number(c.req.query(')
   })
 
   it('Express: generates _qv with z.coerce.number() for integer params', () => {
     const { content } = generateExpressRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().int().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
   it('Fastify: wires z.coerce.number() in schema.querystring for integer params', () => {
     const { content } = generateFastifyRouter(intQuerySpec)
     expect(content).not.toContain('_qv')
     expect(content).toContain('querystring: z.object({')
-    expect(content).toContain('limit: z.coerce.number().int().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 })
 
@@ -1142,8 +1148,8 @@ describe('deepObject query param assembles bracket-notation keys into object', (
 
   it('Hono: Zod object uses coerce.number for numeric properties', () => {
     const { content } = generateRouter(deepSpec)
-    expect(content).toContain('gte: z.coerce.number().optional()')
-    expect(content).toContain('lte: z.coerce.number().optional()')
+    expect(content).toContain('gte: z.coerce.number(),')
+    expect(content).toContain('lte: z.coerce.number(),')
     expect(content).toContain('color: z.string().optional()')
   })
 
