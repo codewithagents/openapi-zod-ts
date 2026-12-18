@@ -83,6 +83,7 @@ import type {
   SendEmailRequest,
   SendEmailResponse,
   SendEventRequest,
+  SendEventResponse,
   StopAutomationResponse,
   Template,
   UpdateBroadcastOptions,
@@ -1107,8 +1108,9 @@ export async function createEvents(
 export async function createEventsSend(
   body: SendEventRequest,
   config?: Partial<ClientConfig>
-): Promise<void> {
-  await _request('POST', '/events/send', { body }, config)
+): Promise<SendEventResponse> {
+  const res = await _request('POST', '/events/send', { body }, config)
+  return res.json()
 }
 
 export async function getEventsByIdentifier(

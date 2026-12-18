@@ -1,36 +1,16 @@
+import { childSchemas, type SchemaNode } from './schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { toTypeName } from './naming.js'
 
 type SchemaObject = OpenAPIV3_1.SchemaObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 
-/** Return the nested schemas a schema directly contains (composition, properties, items, AP). */
-function childSchemas(s: SchemaObject): (SchemaObject | ReferenceObject)[] {
-  const children: (SchemaObject | ReferenceObject)[] = []
-  for (const key of ['allOf', 'anyOf', 'oneOf'] as const) {
-    const list = s[key] as (SchemaObject | ReferenceObject)[] | undefined
-    if (list !== undefined) children.push(...list)
-  }
-  if (s.properties !== undefined) {
-    children.push(...Object.values(s.properties as Record<string, SchemaObject | ReferenceObject>))
-  }
-  const items = (s as { items?: SchemaObject | ReferenceObject }).items
-  if (items !== undefined) children.push(items)
-  const ap = s.additionalProperties
-  if (ap !== undefined && typeof ap === 'object')
-    children.push(ap as SchemaObject | ReferenceObject)
-  return children
-}
-
 /**
  * Collect the names (sanitized via toTypeName) of top-level component schemas that a schema
  * references, into `out`. Only `#/components/schemas/{name}` refs contribute an edge; deeper
  * or external refs are ignored for the purpose of cycle detection.
  */
-function collectComponentRefNames(
-  schema: SchemaObject | ReferenceObject | undefined,
-  out: Set<string>
-): void {
+function collectComponentRefNames(schema: SchemaNode | undefined, out: Set<string>): void {
   if (schema === undefined || schema === null || typeof schema !== 'object') return
 
   const ref = (schema as ReferenceObject).$ref
