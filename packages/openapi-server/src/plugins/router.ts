@@ -1,3 +1,10 @@
+import {
+  emitBracketQueryHelper,
+  emitIntegerInput,
+  queryParamZodExpr,
+  wireParamZodExpr,
+  pathSchemaExpr,
+} from './parameter-zod.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
 import { buildWritableVariantMap } from 'openapi-zod-ts'
@@ -15,13 +22,13 @@ import {
   type BodyInfo,
   getBodyInfo,
   objectPathItemEntries,
+  effectiveOperation,
 } from './shared.js'
 import {
   type HeaderParam,
   type CookieParam,
   type ResponseStatus,
-  getHeaderParams,
-  getCookieParams,
+  getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
   collectUsedResponseSchemaNames,
@@ -65,175 +72,20 @@ interface PathParamValidation {
 }
 
 /**
- * Map a schema format string to a Zod 4 top-level format expression.
- * Returns undefined when no specific format validation is needed.
- * Known formats replace z.string() entirely (e.g. z.uuid() not z.string().uuid()).
- */
-function formatToZodModifier(format: string): string | undefined {
-  switch (format) {
-    case 'uuid':
-      return 'z.uuid()'
-    case 'email':
-      return 'z.email()'
-    case 'uri':
-    case 'url':
-      return 'z.url()'
-    case 'date-time':
-      return 'z.iso.datetime()'
-    default:
-      return undefined
-  }
-}
-
-/**
  * Build a Zod expression for a path parameter based on its schema.
  * Returns undefined when the parameter does not need validation.
  *
  * String params: validates format (uuid, email, url, date-time) via top-level Zod 4 forms.
- * Integer/number params: validates range (minimum/maximum) via z.coerce.number().min().max().
- * z.coerce.number() is used for path params because c.req.param() always returns a string;
- * coercion converts the URL string to a number before the min/max check.
+ * Numeric path segments are validated without changing the service-facing string.
  */
-// fallow-ignore-next-line complexity
 function pathParamZodExpr(
+  param: ParameterObject,
+  spec: OpenAPIV3_1.Document,
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
 ): string | undefined {
   if (schema === undefined || isRef(schema)) return undefined
-  const s = schema as OpenAPIV3_1.SchemaObject & {
-    exclusiveMinimum?: number | boolean
-    exclusiveMaximum?: number | boolean
-  }
-
-  // Integer / number path params with range constraints
-  if (s.type === 'integer' || s.type === 'number') {
-    const hasMin = typeof s.minimum === 'number'
-    const hasMax = typeof s.maximum === 'number'
-    const hasExcMin = typeof s.exclusiveMinimum === 'number'
-    const hasExcMax = typeof s.exclusiveMaximum === 'number'
-    if (hasMin || hasMax || hasExcMin || hasExcMax) {
-      let expr = 'z.coerce.number()'
-      if (hasMin) expr += `.min(${s.minimum})`
-      if (hasMax) expr += `.max(${s.maximum})`
-      if (hasExcMin) expr += `.gt(${s.exclusiveMinimum})`
-      if (hasExcMax) expr += `.lt(${s.exclusiveMaximum})`
-      return expr
-    }
-    return undefined
-  }
-
-  // String path params: only validated when a known format expression exists
-  if (s.type !== 'string') return undefined
-  const format = s.format as string | undefined
-  if (format === undefined) return undefined
-  return formatToZodModifier(format)
-}
-
-// ── queryParamZodExpr helpers (one per param kind) ───────────────────────────
-
-/** Delimited array param: value has been split into string[] by the extraction layer. */
-function queryParamDelimitedZodBase(_param: QueryParam): string {
-  return 'z.array(z.string())'
-}
-
-/**
- * DeepObject param: assembled into Record<string, string>.
- * Emits z.object({...}) with per-property coercion; all properties are .optional()
- * because their presence is governed by the outer object's required flag.
- */
-function queryParamDeepObjectZodBase(param: QueryParam): string {
-  const propFields = (param.deepObjectProperties ?? []).map((p) => {
-    const coerced = p.tsType === 'number' ? 'z.coerce.number()' : 'z.string()'
-    return `${p.key}: ${coerced}.optional()`
-  })
-  return `z.object({ ${propFields.join(', ')} })`
-}
-
-/** Coerce a single array item's Zod expression based on its item type. Mirrors the
- * Fastify emitter's queryParamItemExpr so hono/express validate the same shape. */
-function queryParamItemZodExpr(itemsTsType: string | undefined): string {
-  if (itemsTsType === 'number') return 'z.coerce.number()'
-  if (itemsTsType === 'boolean') return 'z.boolean()'
-  return 'z.string()'
-}
-
-/** Plain repeated-key array param (type:array, explode:true): value has been collected
- * into an array by the extraction layer; emits z.array(<itemExpr>) so the querystring
- * schema matches the service T[] signature instead of falling through to z.string(). */
-function queryParamArrayZodBase(param: QueryParam): string {
-  return `z.array(${queryParamItemZodExpr(param.itemsTsType)})`
-}
-
-/** Number/integer param: z.coerce.number() with optional range modifiers.
- * Uses coerce so that Fastify's raw string values (fast-querystring never converts types)
- * are accepted alongside the already-coerced numbers from Express/Hono extraction. */
-function queryParamNumberZodBase(param: QueryParam): string {
-  let base = 'z.coerce.number()'
-  if (param.minimum !== undefined) base += `.min(${param.minimum})`
-  if (param.maximum !== undefined) base += `.max(${param.maximum})`
-  if (param.exclusiveMinimum !== undefined) base += `.gt(${param.exclusiveMinimum})`
-  if (param.exclusiveMaximum !== undefined) base += `.lt(${param.exclusiveMaximum})`
-  return base
-}
-
-/** String param: z.string() or z.enum([...]) with optional length/pattern modifiers. */
-function queryParamStringZodBase(param: QueryParam): string {
-  let base: string
-  if (param.enum !== undefined && param.enum.length > 0) {
-    const members = param.enum.map((v) => JSON.stringify(v)).join(', ')
-    base = `z.enum([${members}])`
-  } else {
-    base = 'z.string()'
-  }
-  if (param.minLength !== undefined) base += `.min(${param.minLength})`
-  if (param.maxLength !== undefined) base += `.max(${param.maxLength})`
-  if (param.pattern !== undefined) base += `.regex(/${param.pattern}/)`
-  return base
-}
-
-/**
- * Build a Zod expression for a query parameter based on its captured constraints.
- * Number/integer types use z.number() (after coercion by extraction code).
- * String types use z.string() with optional format/enum/pattern/length modifiers.
- * Delimited array params use z.array(z.string()).
- * DeepObject params use z.object({...}) with per-property coercion.
- * Plain repeated-key array params (explode:true) use z.array(<itemExpr>).
- * Appends .optional() for non-required params.
- */
-function queryParamZodExpr(param: QueryParam): string {
-  let base: string
-  if (param.delimiterStyle !== undefined) {
-    base = queryParamDelimitedZodBase(param)
-  } else if (param.isDeepObject === true && param.deepObjectProperties !== undefined) {
-    base = queryParamDeepObjectZodBase(param)
-  } else if (param.isArray === true) {
-    base = queryParamArrayZodBase(param)
-  } else if (param.tsType === 'number') {
-    base = queryParamNumberZodBase(param)
-  } else if (param.tsType === 'boolean') {
-    base = 'z.boolean()'
-  } else {
-    base = queryParamStringZodBase(param)
-  }
-  return param.required ? base : `${base}.optional()`
-}
-
-/**
- * Build a Zod expression for a header parameter based on its captured constraints.
- * Header values are always strings; emits z.string() or z.enum([...]) with optional
- * pattern/length modifiers. Appends .optional() for non-required params.
- */
-function headerParamZodExpr(param: HeaderParam): string {
-  let base: string
-  if (param.enum !== undefined && param.enum.length > 0) {
-    const members = param.enum.map((v) => JSON.stringify(v)).join(', ')
-    base = `z.enum([${members}])`
-  } else {
-    base = 'z.string()'
-  }
-  if (param.minLength !== undefined) base += `.min(${param.minLength})`
-  if (param.maxLength !== undefined) base += `.max(${param.maxLength})`
-  if (param.pattern !== undefined) base += `.regex(/${param.pattern}/)`
-  return param.required ? base : `${base}.optional()`
+  const expr = pathSchemaExpr(schema, param, spec)
+  return expr === 'z.string()' ? undefined : expr
 }
 
 /**
@@ -255,7 +107,7 @@ function getPathParamValidations(
     const resolved = resolveParam(p, spec)
     if (resolved === undefined || resolved.in !== 'path') continue
     const schema = resolved.schema as OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
-    const zodExpr = pathParamZodExpr(schema)
+    const zodExpr = pathParamZodExpr(resolved, spec, schema)
     if (zodExpr !== undefined) zodByName.set(resolved.name, zodExpr)
   }
 
@@ -268,25 +120,6 @@ function getPathParamValidations(
 }
 
 /**
- * Build a Zod expression for a cookie parameter based on its captured constraints.
- * Cookie values are always strings; emits z.string() or z.enum([...]) with optional
- * pattern/length modifiers. Appends .optional() for non-required params.
- */
-function cookieParamZodExpr(param: CookieParam): string {
-  let base: string
-  if (param.enum !== undefined && param.enum.length > 0) {
-    const members = param.enum.map((v) => JSON.stringify(v)).join(', ')
-    base = `z.enum([${members}])`
-  } else {
-    base = 'z.string()'
-  }
-  if (param.minLength !== undefined) base += `.min(${param.minLength})`
-  if (param.maxLength !== undefined) base += `.max(${param.maxLength})`
-  if (param.pattern !== undefined) base += `.regex(/${param.pattern}/)`
-  return param.required ? base : `${base}.optional()`
-}
-
-/**
  * Returns true when a query param carries schema constraints beyond basic type/required.
  * These constraints require a Zod validation block even if the param is optional or string.
  */
@@ -294,6 +127,9 @@ function queryParamHasConstraints(q: QueryParam): boolean {
   // Fields that, when defined, indicate schema constraints are present.
   const constraintFields: unknown[] = [
     q.enum,
+    q.format,
+    q.default,
+    q.numericEnum,
     q.minimum,
     q.maximum,
     q.exclusiveMinimum,
@@ -322,29 +158,13 @@ function delimiterChar(style: 'csv' | 'ssv' | 'psv'): string {
   return ','
 }
 
-/**
- * Build the Hono extraction expression for a plain repeated-key array query param
- * (explode:true). c.req.queries(name) collects every occurrence of the key into
- * string[] | undefined; items are coerced to match queryParamArrayZodBase's item
- * expression so the extracted value and the Zod validation agree on the runtime type.
- */
-function honoArrayQueryExpr(q: QueryParam): string {
-  const base = `c.req.queries('${q.rawName}')`
-  if (q.itemsTsType === 'number') return `${base}?.map(Number)`
-  if (q.itemsTsType === 'boolean') return `${base}?.map((v) => v === 'true')`
-  return base
+function queryKey(name: string): string {
+  return /^[a-zA-Z0-9_\[\]-]+$/.test(name) ? "'" + name + "'" : JSON.stringify(name)
 }
 
 /**
- * Build the Express extraction expression for a plain repeated-key array query param
- * (explode:true). Express (via qs) gives a REPEATED key (?ids=1&ids=2) as string[], but a
- * SINGLE occurrence (?ids=1) as a bare string and an absent key as undefined; _toQueryArray
- * (emitted once per file, see generateExpressRouter) normalizes all three cases to
- * string[] | undefined before item coercion, mirroring queryParamArrayZodBase's item expression.
- */
-/**
  * Source of the `_toQueryBool` helper emitted once per Hono/Express router file when any
- * operation declares a scalar boolean query param. Query values are strings on the wire:
+ * operation declares a scalar or array boolean query param. Query values are strings on the wire:
  * 'true'/'false' are coerced to booleans, every other value (including undefined) is
  * returned unchanged so the z.boolean() validation rejects garbage with a 422 and an absent
  * optional param stays undefined.
@@ -356,23 +176,71 @@ const TO_QUERY_BOOL_HELPER = [
   '',
 ]
 
-/** True when any operation declares a scalar (non-array) boolean query param. */
+/** True when any operation declares a scalar or array boolean query param. */
 function needsQueryBoolHelper(operations: RouteOperation[]): boolean {
   return operations.some((op) =>
     op.queryParams.some(
       (q) =>
-        q.tsType === 'boolean' &&
-        q.isArray !== true &&
+        (q.itemsTsType === 'boolean' || q.tsType === 'boolean') &&
         q.delimiterStyle === undefined &&
         q.isDeepObject !== true
     )
   )
 }
 
-function expressArrayQueryExpr(q: QueryParam): string {
-  const base = `_toQueryArray(req.query['${q.rawName}'] as string | string[] | undefined)`
-  if (q.itemsTsType === 'number') return `${base}?.map(Number)`
-  if (q.itemsTsType === 'boolean') return `${base}?.map((v) => v === 'true')`
+function usesWireQuery(q: QueryParam): boolean {
+  return !!(q.isArray || q.delimiterStyle || q.rawName.includes('['))
+}
+
+function acceptsBracketAlias(q: QueryParam, params: QueryParam[]): boolean {
+  return (
+    !q.rawName.endsWith('[]') && !params.some((other) => other.rawName.startsWith(q.rawName + '['))
+  )
+}
+
+// qs folds bracket keys into their base name. Only bypass it where the spec
+// actually distinguishes these keys; ordinary scalars must retain parsed shapes.
+function exactScalar(q: QueryParam, params: QueryParam[]): boolean {
+  return (
+    !q.isArray &&
+    !q.delimiterStyle &&
+    !q.isDeepObject &&
+    (q.rawName.includes('[') || !acceptsBracketAlias(q, params))
+  )
+}
+
+function needsWireQuery(op: RouteOperation): boolean {
+  return op.queryParams.some((q) => usesWireQuery(q) || exactScalar(q, op.queryParams))
+}
+
+function needsParsedArrays(op: RouteOperation): boolean {
+  return op.queryParams.some(
+    (q) => (q.isArray || q.delimiterStyle) && acceptsBracketAlias(q, op.queryParams)
+  )
+}
+
+// qs reshapes bracketed names, so decode literal bracket prefixes from the current URL.
+function expressDeepObjectExpr(q: QueryParam): string {
+  const name = JSON.stringify(q.rawName)
+  if (q.rawName.includes('['))
+    return `(_wireQuery.get(${name}) ?? _bracketQuery(_wireFields(_wireQuery), ${name}, false))`
+  return `(req.query[${name}] ?? _bracketQuery(req.query, ${name}, false))`
+}
+
+function expressArrayQueryExpr(q: QueryParam, params: QueryParam[]): string {
+  const alias = acceptsBracketAlias(q, params)
+  const base = `_toQueryArray(_wireQuery, ${queryKey(q.rawName)}${alias ? `, true, _parsedQuery[${queryKey(q.rawName)}]` : ''})`
+  const expr = arrayQueryExpr(q, base)
+  // Invalid qs objects must reach Zod, not disappear behind an optional/default value.
+  return alias ? `_invalidArrayShape(_parsedQuery[${queryKey(q.rawName)}]) ? null : ${expr}` : expr
+}
+
+function arrayQueryExpr(q: QueryParam, base: string): string {
+  if (q.delimiterStyle)
+    return `${base}?.flatMap(v => v.split(${JSON.stringify(delimiterChar(q.delimiterStyle))}))`
+  if (q.itemsTsType === 'number' && !q.itemConstraints?.integer && !q.numericItemsEnum)
+    return `${base}?.map(Number)`
+  if (q.itemsTsType === 'boolean') return `${base}?.map(_toQueryBool)`
   return base
 }
 
@@ -387,7 +255,7 @@ function emitQueryValidation(lines: string[], queryParams: QueryParam[], indent:
   const fieldIndent = `${indent}    `
   const fields = queryParams
     .map((q) => {
-      const expr = queryParamZodExpr(q)
+      const expr = queryParamZodExpr(q, 'parsed')
       return `${fieldIndent}${q.name}: ${expr}`
     })
     .join(',\n')
@@ -460,7 +328,7 @@ function emitHeaderValidation(
   const schemaFields = headerParams
     .map((h) => {
       const key = JSON.stringify(h.rawName)
-      const expr = headerParamZodExpr(h)
+      const expr = wireParamZodExpr(h)
       return `${fieldIndent}${key}: ${expr}`
     })
     .join(',\n')
@@ -512,7 +380,7 @@ function emitCookieValidation(
   const schemaFields = cookieParams
     .map((ck) => {
       const key = JSON.stringify(ck.rawName)
-      const expr = cookieParamZodExpr(ck)
+      const expr = wireParamZodExpr(ck)
       return `${fieldIndent}${key}: ${expr}`
     })
     .join(',\n')
@@ -525,7 +393,7 @@ function emitCookieValidation(
         access = `getCookie(c, ${key})`
       } else if (framework === 'express') {
         // Requires cookie-parser middleware: req.cookies['name']
-        access = `req.cookies[${key}] as string | undefined`
+        access = `req.cookies && req.cookies[${key}] as string | undefined`
       } else {
         // Requires @fastify/cookie plugin: req.cookies['name']
         access = `req.cookies[${key}]`
@@ -625,15 +493,15 @@ function collectOperations(spec: OpenAPIV3_1.Document): RouteOperation[] {
 
   for (const [path, pathItem] of objectPathItemEntries(spec)) {
     for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
+      const operation = effectiveOperation(pathItem, method, spec)
       if (operation === undefined) continue
 
       const methodName = deriveMethodName(operation.operationId, method, path)
       const pathParams = extractPathParamsFromPath(path)
       const pathParamValidations = getPathParamValidations(operation, spec, pathParams)
       const queryParams = getQueryParams(operation, spec)
-      const headerParams = getHeaderParams(operation, spec)
-      const cookieParams = getCookieParams(operation, spec)
+      const headerParams = getWireParams(operation, 'header')
+      const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation, writableVariantMap)
       const responseStatus = getResponseStatus(operation, method)
       const responseTypeInfo = getResponseTypeName(operation)
@@ -886,13 +754,9 @@ function buildRouteHandler(
     if (deepObjectParams.length > 0) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
       for (const q of deepObjectParams) {
-        const prefixLen = q.rawName.length + 1 // e.g. 'filter['.length
-        const bracketPrefix = q.rawName + '['
-        lines.push(`${indent}  const ${q.name} = Object.fromEntries(`)
         lines.push(
-          `${indent}    Object.entries(_dq).filter(([k]) => k.startsWith('${bracketPrefix}') && k.endsWith(']')).map(([k, vs]) => [k.slice(${prefixLen}, -1), vs[0]])`
+          `${indent}  const _deep_${q.name} = _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, true)`
         )
-        lines.push(`${indent}  )`)
       }
     }
 
@@ -900,25 +764,22 @@ function buildRouteHandler(
       .map((q) => {
         if (q.isDeepObject === true) {
           // Already assembled above as a local variable
-          return `    ${q.name}`
+          const direct = q.tsType === 'never' ? `c.req.query(${queryKey(q.rawName)}) ?? ` : ''
+          return `    ${q.name}: ${direct}_deep_${q.name}`
         }
-        if (q.delimiterStyle !== undefined) {
-          // Use rawName to match the actual URL query key (e.g. 'csv', 'ssv', 'psv').
-          const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
-          return `    ${q.name}: c.req.query('${q.rawName}') !== undefined ? c.req.query('${q.rawName}')!.split(${delim}) : undefined`
+        if (q.delimiterStyle || q.isArray) {
+          const base = `c.req.queries(${queryKey(q.rawName)})`
+          return `    ${q.name}: ${arrayQueryExpr(q, base)}`
         }
-        if (q.isArray === true) {
-          return `    ${q.name}: ${honoArrayQueryExpr(q)}`
-        }
-        if (q.tsType === 'number') {
-          return `    ${q.name}: c.req.query('${q.rawName}') !== undefined ? Number(c.req.query('${q.rawName}')) : undefined`
+        if (q.tsType === 'number' && !q.integer && !q.numericEnum) {
+          return `    ${q.name}: c.req.query(${queryKey(q.rawName)}) !== undefined ? Number(c.req.query(${queryKey(q.rawName)})) : undefined`
         }
         if (q.tsType === 'boolean') {
           // 'true'/'false' become booleans; anything else is passed through unchanged so the
           // z.boolean() validation below still rejects it with 422 (absent stays undefined).
-          return `    ${q.name}: _toQueryBool(c.req.query('${q.rawName}'))`
+          return `    ${q.name}: _toQueryBool(c.req.query(${queryKey(q.rawName)}))`
         }
-        return `    ${q.name}: c.req.query('${q.rawName}') ?? undefined`
+        return `    ${q.name}: c.req.query(${queryKey(q.rawName)}) ?? undefined`
       })
       .join(',\n')
     lines.push(`${indent}  const params = {`)
@@ -1143,31 +1004,44 @@ function buildExpressRouteHandler(
 
   // Query params extraction
   if (op.queryParams.length > 0) {
-    // Express (qs, extended:true) parses bracket-notation automatically:
-    // filter[gte]=10 → req.query.filter = { gte: '10' }.
-    // DeepObject params are already assembled; just cast the nested object.
+    const exactKeys = needsWireQuery(op)
+    if (exactKeys) {
+      lines.push(
+        `${indent}  const _wireQuery = new URLSearchParams(req.url.split('?').slice(1).join('?'))`
+      )
+    }
+    const parsedScalars =
+      exactKeys &&
+      op.queryParams.some(
+        (q) => !usesWireQuery(q) && !q.isDeepObject && !exactScalar(q, op.queryParams)
+      )
+    if (needsParsedArrays(op) || parsedScalars) {
+      // qs returns an ordinary object. Only own keys can be supplied on the wire.
+      lines.push(
+        `${indent}  const _parsedQuery: Record<string, unknown> = Object.assign(Object.create(null), req.query)`
+      )
+    }
+    const scalarSource = parsedScalars ? '_parsedQuery' : 'req.query'
     const fields = op.queryParams
       .map((q) => {
         if (q.isDeepObject === true) {
-          // Express with qs: req.query['filter'] is already { gte: '10', lte: '20' }
-          return `    ${q.name}: (req.query['${q.rawName}'] ?? {}) as Record<string, string | undefined>`
+          return `    ${q.name}: ${expressDeepObjectExpr(q)}`
         }
-        if (q.delimiterStyle !== undefined) {
-          const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
-          return `    ${q.name}: typeof req.query['${q.rawName}'] === 'string' ? (req.query['${q.rawName}'] as string).split(${delim}) : undefined`
+        if (q.isArray === true || q.delimiterStyle !== undefined) {
+          return `    ${q.name}: ${expressArrayQueryExpr(q, op.queryParams)}`
         }
-        if (q.isArray === true) {
-          return `    ${q.name}: ${expressArrayQueryExpr(q)}`
-        }
-        if (q.tsType === 'number') {
+        const access = exactScalar(q, op.queryParams)
+          ? `_queryScalar(_wireQuery, ${queryKey(q.rawName)})`
+          : `${scalarSource}[${queryKey(q.rawName)}]`
+        if (q.tsType === 'number' && !q.integer && !q.numericEnum) {
           // Guard undefined so an absent optional param stays undefined instead of NaN (→ 422).
-          return `    ${q.name}: req.query['${q.rawName}'] !== undefined ? Number(req.query['${q.rawName}'] as string) : undefined`
+          return `    ${q.name}: ${access} === undefined ? undefined : typeof ${access} === 'string' ? Number(${access}) : NaN`
         }
         if (q.tsType === 'boolean') {
           // Absent stays undefined; values other than 'true'/'false' still fail z.boolean().
-          return `    ${q.name}: _toQueryBool(req.query['${q.rawName}'])`
+          return `    ${q.name}: _toQueryBool(${access})`
         }
-        return `    ${q.name}: req.query['${q.rawName}'] as string | undefined`
+        return `    ${q.name}: ${access} as string | undefined`
       })
       .join(',\n')
     lines.push(`${indent}  const params = {`)
@@ -1389,19 +1263,57 @@ export function generateExpressRouter(
   lines.push(`export { HttpError } from '${expressErrorsPath}'`)
   lines.push('')
 
-  // Plain repeated-key array query params (explode:true) need this normalizer: qs gives a
-  // repeated key (?ids=1&ids=2) as string[], but a single occurrence (?ids=1) as a bare
-  // string and an absent key as undefined. Emitted once per file, only when needed.
-  const needsArrayQueryHelper = operations.some((op) =>
-    op.queryParams.some((q) => q.isArray === true)
+  if (
+    operations.some((op) => op.queryParams.some((q) => q.isDeepObject && q.rawName.includes('[')))
+  ) {
+    // Do not collapse duplicate keys: scalar property validators must see an array.
+    lines.push(
+      'function _wireFields(query: URLSearchParams) {',
+      '  const fields: Record<string, string | string[]> = Object.create(null)',
+      '  query.forEach((value, key) => {',
+      '    const prev = fields[key]',
+      '    if (Array.isArray(prev)) prev.push(value)',
+      '    else fields[key] = prev === undefined ? value : [prev, value]',
+      '  })',
+      '  return fields',
+      '}',
+      ''
+    )
+  }
+  const hasExactScalar = operations.some((op) =>
+    op.queryParams.some((q) => exactScalar(q, op.queryParams))
   )
-  if (needsArrayQueryHelper) {
-    lines.push('function _toQueryArray(v: string | string[] | undefined): string[] | undefined {')
-    lines.push('  return v === undefined ? undefined : Array.isArray(v) ? v : [v]')
-    lines.push('}')
-    lines.push('')
+  if (
+    hasExactScalar ||
+    operations.some((op) => op.queryParams.some((q) => q.isArray || q.delimiterStyle))
+  ) {
+    if (operations.some(needsParsedArrays)) {
+      lines.push(
+        'function _invalidArrayShape(value: unknown): boolean {',
+        "  return value !== undefined && typeof value !== 'string' && !(Array.isArray(value) && value.every(v => typeof v === 'string'))",
+        '}',
+        ''
+      )
+    }
+    lines.push(
+      'function _toQueryArray(query: URLSearchParams, key: string, brackets = false, parsed?: unknown): string[] | undefined {'
+    )
+    lines.push(
+      `  const values = brackets ? Array.from(query).filter(([k]) => k === key || k === key + '[]').map(([, v]) => v) : query.getAll(key)`,
+      `  if (Array.isArray(parsed) && parsed.length > values.length && parsed.every(v => typeof v === 'string')) return parsed`
+    )
+    lines.push('  return values.length ? values : undefined')
+    lines.push('}', '')
+    if (hasExactScalar) {
+      lines.push('function _queryScalar(query: URLSearchParams, key: string) {')
+      lines.push('  const values = _toQueryArray(query, key)')
+      lines.push('  return values?.length === 1 ? values[0] : values')
+      lines.push('}', '')
+    }
   }
 
+  emitBracketQueryHelper(lines, operations)
+  emitIntegerInput(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...expressProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Router {`)
@@ -1464,6 +1376,8 @@ export function generateRouter(spec: OpenAPIV3_1.Document, options?: RouterOptio
   lines.push(`import { HttpError } from '${honoErrorsPath}'`)
   lines.push(`export { HttpError } from '${honoErrorsPath}'`)
   lines.push('')
+  emitBracketQueryHelper(lines, operations)
+  emitIntegerInput(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)
   if (isProblemJson(options?.errorFormat)) lines.push(...honoProblemHelperLines())
   lines.push(`export function createRouter(service: ${serviceRef}): Hono {`)

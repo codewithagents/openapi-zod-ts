@@ -52,6 +52,18 @@ declare module 'fastify' {
 import { HttpError } from './_shared/errors.js'
 export { HttpError } from './_shared/errors.js'
 
+function _integerInput(value: unknown) {
+  if (typeof value !== 'string') return typeof value === 'number' ? value : NaN
+  const text = value.trim()
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return NaN
+  const [mantissa = '', exponent = '0'] = text.split(/[eE]/)
+  const [whole = '', fraction = ''] = mantissa.split('.')
+  const digits = (whole + fraction).replace(/^[+-]/, '')
+  let end = digits.length
+  while (end && digits[end - 1] === '0') end--
+  return end === 0 || fraction.length - (digits.length - end) <= Number(exponent) ? value : NaN
+}
+
 export interface CreateRouterOptions {
   errorHandler?: (err: Error, req: FastifyRequest, reply: FastifyReply) => void
   validatorCompiler?: typeof validatorCompiler
@@ -135,11 +147,11 @@ export function createRouter(
         schema: {
           querystring: z.object({
             strParam: z.string().optional(),
-            emailParam: z.string().optional(),
+            emailParam: z.email().optional(),
             uuidParam: z.uuid().optional(),
             dateParam: z.string().optional(),
-            intParam: z.coerce.number().optional(),
-            int32Param: z.coerce.number().optional(),
+            intParam: z.preprocess(_integerInput, z.coerce.number().int()).optional(),
+            int32Param: z.preprocess(_integerInput, z.coerce.number().int()).optional(),
             numParam: z.coerce.number().optional(),
             boolParam: z
               .enum(['true', 'false'])
@@ -159,7 +171,7 @@ export function createRouter(
       '/matrix/primitives/:id/:code',
       {
         schema: {
-          params: z.object({ id: z.uuid(), code: z.string() }),
+          params: z.object({ id: z.uuid(), code: z.string().regex(/^[+-]?\d+(?:\.0+)?$/) }),
           response: { 200: MxFormatsContainerSchema },
         },
         config: { operationId: 'getPrimitiveByPath' },
@@ -175,7 +187,20 @@ export function createRouter(
         schema: {
           querystring: z.object({
             strEnum: z.enum(['alpha', 'beta', 'gamma']).optional(),
-            intEnum: z.string().optional(),
+            intEnum: z
+              .preprocess(
+                _integerInput,
+                z
+                  .string()
+                  .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
+                  .pipe(
+                    z.coerce
+                      .number<string>()
+                      .int()
+                      .refine((v) => [1, 2, 3].includes(v))
+                  )
+              )
+              .optional(),
           }),
           response: { 200: MxEnumConstContainerSchema },
         },
@@ -190,7 +215,7 @@ export function createRouter(
       '/matrix/enums/:pathEnum',
       {
         schema: {
-          params: z.object({ pathEnum: z.string() }),
+          params: z.object({ pathEnum: z.enum(['alpha', 'beta', 'gamma']) }),
           response: { 200: MxIntegerEnumSchema },
         },
         config: { operationId: 'getEnumByPath' },
