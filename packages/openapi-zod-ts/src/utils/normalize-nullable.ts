@@ -1,12 +1,22 @@
+import { assertBoundedDepth } from './schema-depth.js'
+import {
+  booleanComponents,
+  childSchemas,
+  isRef,
+  resolveBooleanAliases,
+  resolveBooleanChildren,
+  resolveBooleanReference,
+  simplifyComposition,
+  type SchemaNode,
+} from './schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 
 type SchemaObject = OpenAPIV3_1.SchemaObject
-type ArraySchemaObject = OpenAPIV3_1.ArraySchemaObject
-type ReferenceObject = OpenAPIV3_1.ReferenceObject
-type AnySchema = SchemaObject | ReferenceObject
-
-function isRef(schema: AnySchema): schema is ReferenceObject {
-  return '$ref' in schema
+type AnySchema = SchemaNode
+type Walk = {
+  components?: Record<string, SchemaNode>
+  visited: Set<AnySchema>
+  visit: (schema: SchemaObject) => void
 }
 
 /** The set of `type` values the array-form null union renders correctly. */
@@ -131,138 +141,104 @@ function normalizeNode(schema: SchemaObject): void {
 }
 
 /**
- * Walk a schema tree recursively, normalising every nullable node in-place.
+ * Walk a schema tree recursively, visiting each inline node in-place.
  *
  * A visited Set guards against infinite loops from shared object references
  * (possible in bundled specs where multiple fields share the same schema object).
  */
-function walkSchema(schema: AnySchema, visited: Set<AnySchema>): void {
+function walkSchema(schema: AnySchema, walk: Walk): void {
+  const { visited, visit } = walk
   if (visited.has(schema)) return
   visited.add(schema)
 
-  if (isRef(schema)) return
-
-  // Normalize this node first, then recurse into children.
-  normalizeNode(schema as SchemaObject)
-
-  walkSchemaChildren(schema as SchemaObject, visited)
-}
-
-/** Recurse into all child schemas of a non-ref schema node. */
-function walkSchemaChildren(s: SchemaObject, visited: Set<AnySchema>): void {
-  walkCompositionArrays(s, visited)
-  walkPropertySchemas(s, visited)
-  walkArrayItems(s, visited)
-  walkAdditionalProperties(s, visited)
-}
-
-/** Walk allOf / anyOf / oneOf arrays. */
-function walkCompositionArrays(s: SchemaObject, visited: Set<AnySchema>): void {
-  for (const key of ['allOf', 'anyOf', 'oneOf'] as const) {
-    const list = s[key] as AnySchema[] | undefined
-    if (list !== undefined) {
-      for (const item of list) {
-        walkSchema(item, visited)
-      }
-    }
-  }
-}
-
-/** Walk each value in `properties`. */
-function walkPropertySchemas(s: SchemaObject, visited: Set<AnySchema>): void {
-  if (s.properties === undefined) return
-  for (const propSchema of Object.values(s.properties as Record<string, AnySchema>)) {
-    walkSchema(propSchema, visited)
-  }
-}
-
-/** Walk `items` when present. */
-function walkArrayItems(s: SchemaObject, visited: Set<AnySchema>): void {
-  const items = (s as unknown as ArraySchemaObject).items
-  if (items !== undefined) {
-    walkSchema(items as AnySchema, visited)
-  }
-}
-
-/** Walk `additionalProperties` when it is a schema object (not a boolean). */
-function walkAdditionalProperties(s: SchemaObject, visited: Set<AnySchema>): void {
-  if (s.additionalProperties !== undefined && typeof s.additionalProperties === 'object') {
-    walkSchema(s.additionalProperties as AnySchema, visited)
-  }
+  if (typeof schema === 'boolean' || isRef(schema)) return
+  visit(schema)
+  for (const child of childSchemas(schema)) walkSchema(child, walk)
+  if (walk.components) simplifyComposition(schema)
 }
 
 /** Walk all schemas declared in `components.schemas`. */
-function walkComponentSchemas(spec: OpenAPIV3_1.Document, visited: Set<AnySchema>): void {
+function walkComponentSchemas(spec: OpenAPIV3_1.Document, walk: Walk): void {
   const schemas = spec.components?.schemas
   if (schemas === undefined) return
   for (const schema of Object.values(schemas)) {
-    walkSchema(schema as AnySchema, visited)
+    walkSchema(schema as AnySchema, walk)
   }
+}
+
+function walkInline(holder: { schema?: SchemaNode }, walk: Walk): void {
+  if (holder.schema === undefined) return
+  assertBoundedDepth(holder.schema)
+  if (walk.components && isRef(holder.schema) && Object.keys(holder.schema).length > 1) {
+    holder.schema = resolveBooleanReference(holder.schema, walk.components)
+  }
+  walkSchema(holder.schema, walk)
 }
 
 /** Walk the inline parameter schema for a single parameter or reference. */
 function walkParameterSchema(
   param: OpenAPIV3_1.ParameterObject | OpenAPIV3_1.ReferenceObject,
-  visited: Set<AnySchema>
+  walk: Walk
 ): void {
-  if ('schema' in param && param.schema !== undefined) {
-    walkSchema(param.schema as AnySchema, visited)
+  // An empty YAML list item parses as null. Keep walking the other parameters.
+  if (param && typeof param === 'object' && 'schema' in param) {
+    walkInline(param, walk)
   }
 }
 
 /** Walk all media-type schemas inside a request body object. */
 function walkRequestBody(
   requestBody: OpenAPIV3_1.RequestBodyObject | OpenAPIV3_1.ReferenceObject,
-  visited: Set<AnySchema>
+  walk: Walk
 ): void {
   if (isRef(requestBody as AnySchema)) return
   const body = requestBody as OpenAPIV3_1.RequestBodyObject
   if (body.content === undefined) return
   for (const mediaType of Object.values(body.content)) {
     if (mediaType.schema !== undefined) {
-      walkSchema(mediaType.schema as AnySchema, visited)
+      walkInline(mediaType, walk)
     }
   }
 }
 
 /** Walk all media-type schemas inside every response. */
-function walkResponses(responses: OpenAPIV3_1.ResponsesObject, visited: Set<AnySchema>): void {
+function walkResponses(responses: OpenAPIV3_1.ResponsesObject, walk: Walk): void {
   for (const response of Object.values(responses)) {
     if (isRef(response as AnySchema)) continue
     const r = response as OpenAPIV3_1.ResponseObject
     if (r.content === undefined) continue
     for (const mediaType of Object.values(r.content)) {
       if (mediaType.schema !== undefined) {
-        walkSchema(mediaType.schema as AnySchema, visited)
+        walkInline(mediaType, walk)
       }
     }
   }
 }
 
 /** Walk all schemas referenced by a single operation. */
-function walkOperation(operation: OpenAPIV3_1.OperationObject, visited: Set<AnySchema>): void {
+function walkOperation(operation: OpenAPIV3_1.OperationObject, walk: Walk): void {
   if (operation.parameters !== undefined) {
     for (const param of operation.parameters) {
-      walkParameterSchema(param, visited)
+      walkParameterSchema(param, walk)
     }
   }
 
   if (operation.requestBody !== undefined) {
     walkRequestBody(
       operation.requestBody as OpenAPIV3_1.RequestBodyObject | OpenAPIV3_1.ReferenceObject,
-      visited
+      walk
     )
   }
 
   if (operation.responses !== undefined) {
-    walkResponses(operation.responses, visited)
+    walkResponses(operation.responses, walk)
   }
 }
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
 
 /** Walk all operations in every path item of the spec. */
-function walkPathSchemas(spec: OpenAPIV3_1.Document, visited: Set<AnySchema>): void {
+function walkPathSchemas(spec: OpenAPIV3_1.Document, walk: Walk): void {
   const paths = spec.paths
   if (paths === undefined) return
 
@@ -273,7 +249,7 @@ function walkPathSchemas(spec: OpenAPIV3_1.Document, visited: Set<AnySchema>): v
     for (const method of HTTP_METHODS) {
       const op = pi[method]
       if (op == null || typeof op !== 'object') continue
-      walkOperation(op as OpenAPIV3_1.OperationObject, visited)
+      walkOperation(op as OpenAPIV3_1.OperationObject, walk)
     }
   }
 }
@@ -287,7 +263,38 @@ function walkPathSchemas(spec: OpenAPIV3_1.Document, visited: Set<AnySchema>): v
  * immediately after bundling, before any plugin runs.
  */
 export function normalizeNullable(spec: OpenAPIV3_1.Document): void {
-  const visited = new Set<AnySchema>()
-  walkComponentSchemas(spec, visited)
-  walkPathSchemas(spec, visited)
+  walkDocument(spec, normalizeNode)
+}
+
+function walkDocument(
+  spec: OpenAPIV3_1.Document,
+  visit: Walk['visit'],
+  components?: Walk['components']
+): void {
+  const walk: Walk = { visited: new Set(), visit, components }
+  walkComponentSchemas(spec, walk)
+  walkPathSchemas(spec, walk)
+}
+
+/** Resolve boolean component references within schema keywords.
+ * Do not change the caller's document or inline ordinary named models. */
+export function withBooleanReferences(spec: OpenAPIV3_1.Document): OpenAPIV3_1.Document {
+  const schemas = spec.components?.schemas ?? {}
+  for (const schema of Object.values(schemas)) assertBoundedDepth(schema)
+  const names = booleanComponents(schemas)
+  if (!names.size) {
+    let inline = false
+    walkPathSchemas(spec, {
+      visited: new Set(),
+      visit(schema) {
+        inline ||= childSchemas(schema).some((child) => typeof child === 'boolean')
+      },
+    })
+    if (!inline) return spec
+  }
+  const copy = structuredClone(spec)
+  const components = copy.components?.schemas ?? {}
+  resolveBooleanAliases(components)
+  walkDocument(copy, (schema) => resolveBooleanChildren(schema, components, names), components)
+  return copy
 }

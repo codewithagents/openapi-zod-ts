@@ -3600,7 +3600,7 @@ describe('generateFastifyRouter: emit_response_validation opt-in (commit 8)', ()
     expect(content).toContain('id: z.string()')
     expect(content).toContain('count: z.number()')
     // count is not in required, should be optional.
-    expect(content).toContain('count: z.number().optional()')
+    expect(content).toContain('count: z.number().refine(Number.isInteger).optional()')
   })
 
   it('emitResponseValidation: true falls back to z.unknown() for allOf response', () => {
@@ -3793,13 +3793,13 @@ describe('generateFastifyRouter emit_response_validation: synthesizer branch cov
     expect(content).toContain('score: z.number()')
   })
 
-  it('synthesizePropExpr: integer type produces z.number()', () => {
+  it('synthesizePropExpr: integer type checks integrality', () => {
     const content = genContent({
       type: 'object',
       required: ['age'],
       properties: { age: { type: 'integer' } },
     })
-    expect(content).toContain('age: z.number()')
+    expect(content).toContain('age: z.number().refine(Number.isInteger)')
   })
 
   it('synthesizePropExpr: boolean type produces z.boolean()', () => {
