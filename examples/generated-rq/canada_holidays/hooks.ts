@@ -409,8 +409,8 @@ export function useHoliday<TData = Awaited<ReturnType<typeof holiday>>>(
     queryFn: () => holiday(holidayId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: holidayId != null && (options?.enabled ?? true),
     ...options,
+    enabled: holidayId != null && (options?.enabled ?? true),
   })
 }
 
@@ -481,8 +481,8 @@ export function useProvince<TData = Awaited<ReturnType<typeof province>>>(
     queryFn: () => province(provinceId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: provinceId != null && (options?.enabled ?? true),
     ...options,
+    enabled: provinceId != null && (options?.enabled ?? true),
   })
 }
 

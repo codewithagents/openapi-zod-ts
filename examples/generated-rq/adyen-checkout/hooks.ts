@@ -274,8 +274,8 @@ export function useGetPaymentLinksLinkId<TData = Awaited<ReturnType<typeof getPa
     queryFn: () => getPaymentLinksLinkId(linkId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: linkId != null && (options?.enabled ?? true),
     ...options,
+    enabled: linkId != null && (options?.enabled ?? true),
   })
 }
 
@@ -312,8 +312,8 @@ export function useGetSessionsSessionId<TData = Awaited<ReturnType<typeof getSes
     queryFn: () => getSessionsSessionId(sessionId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: sessionId != null && (options?.enabled ?? true),
     ...options,
+    enabled: sessionId != null && (options?.enabled ?? true),
   })
 }
 

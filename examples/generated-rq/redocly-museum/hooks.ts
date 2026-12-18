@@ -443,8 +443,8 @@ export function useGetSpecialEvent<TData = Awaited<ReturnType<typeof getSpecialE
     queryFn: () => getSpecialEvent(eventId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: eventId != null && (options?.enabled ?? true),
     ...options,
+    enabled: eventId != null && (options?.enabled ?? true),
   })
 }
 
@@ -478,8 +478,8 @@ export function useGetTicketCode<TData = Awaited<ReturnType<typeof getTicketCode
     queryFn: () => getTicketCode(ticketId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: ticketId != null && (options?.enabled ?? true),
     ...options,
+    enabled: ticketId != null && (options?.enabled ?? true),
   })
 }
 

@@ -5887,8 +5887,8 @@ export function useGetAssistant<TData = Awaited<ReturnType<typeof getAssistant>>
     queryFn: () => getAssistant(assistantId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: assistantId != null && (options?.enabled ?? true),
     ...options,
+    enabled: assistantId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6006,8 +6006,8 @@ export function useGetVoiceConsent<TData = Awaited<ReturnType<typeof getVoiceCon
     queryFn: () => getVoiceConsent(consentId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: consentId != null && (options?.enabled ?? true),
     ...options,
+    enabled: consentId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6123,8 +6123,8 @@ export function useRetrieveBatch<TData = Awaited<ReturnType<typeof retrieveBatch
     queryFn: () => retrieveBatch(batchId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: batchId != null && (options?.enabled ?? true),
     ...options,
+    enabled: batchId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6242,8 +6242,8 @@ export function useGetChatCompletion<TData = Awaited<ReturnType<typeof getChatCo
     queryFn: () => getChatCompletion(completionId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: completionId != null && (options?.enabled ?? true),
     ...options,
+    enabled: completionId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6284,8 +6284,8 @@ export function useGetChatCompletionMessages<
     queryFn: () => getChatCompletionMessages(completionId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: completionId != null && (options?.enabled ?? true),
     ...options,
+    enabled: completionId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6401,8 +6401,8 @@ export function useRetrieveContainer<TData = Awaited<ReturnType<typeof retrieveC
     queryFn: () => retrieveContainer(containerId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: containerId != null && (options?.enabled ?? true),
     ...options,
+    enabled: containerId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6439,8 +6439,8 @@ export function useListContainerFiles<TData = Awaited<ReturnType<typeof listCont
     queryFn: () => listContainerFiles(containerId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: containerId != null && (options?.enabled ?? true),
     ...options,
+    enabled: containerId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6477,8 +6477,8 @@ export function useRetrieveContainerFile<TData = Awaited<ReturnType<typeof retri
     queryFn: () => retrieveContainerFile(containerId!, fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: containerId != null && fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: containerId != null && fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6519,8 +6519,8 @@ export function useRetrieveContainerFileContent<
     queryFn: () => retrieveContainerFileContent(containerId!, fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: containerId != null && fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: containerId != null && fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6557,8 +6557,8 @@ export function useListConversationItems<TData = Awaited<ReturnType<typeof listC
     queryFn: () => listConversationItems(conversationId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: conversationId != null && (options?.enabled ?? true),
     ...options,
+    enabled: conversationId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6598,8 +6598,8 @@ export function useGetConversationItem<TData = Awaited<ReturnType<typeof getConv
     queryFn: () => getConversationItem(conversationId!, itemId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: conversationId != null && itemId != null && (options?.enabled ?? true),
     ...options,
+    enabled: conversationId != null && itemId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6711,8 +6711,8 @@ export function useGetEval<TData = Awaited<ReturnType<typeof getEval>>>(
     queryFn: () => getEval(evalId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: evalId != null && (options?.enabled ?? true),
     ...options,
+    enabled: evalId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6749,8 +6749,8 @@ export function useGetEvalRuns<TData = Awaited<ReturnType<typeof getEvalRuns>>>(
     queryFn: () => getEvalRuns(evalId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: evalId != null && (options?.enabled ?? true),
     ...options,
+    enabled: evalId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6787,8 +6787,8 @@ export function useGetEvalRun<TData = Awaited<ReturnType<typeof getEvalRun>>>(
     queryFn: () => getEvalRun(evalId!, runId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: evalId != null && runId != null && (options?.enabled ?? true),
     ...options,
+    enabled: evalId != null && runId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6828,8 +6828,8 @@ export function useGetEvalRunOutputItems<TData = Awaited<ReturnType<typeof getEv
     queryFn: () => getEvalRunOutputItems(evalId!, runId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: evalId != null && runId != null && (options?.enabled ?? true),
     ...options,
+    enabled: evalId != null && runId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6869,8 +6869,8 @@ export function useGetEvalRunOutputItem<TData = Awaited<ReturnType<typeof getEva
     queryFn: () => getEvalRunOutputItem(evalId!, runId!, outputItemId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: evalId != null && runId != null && outputItemId != null && (options?.enabled ?? true),
     ...options,
+    enabled: evalId != null && runId != null && outputItemId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6982,8 +6982,8 @@ export function useRetrieveFile<TData = Awaited<ReturnType<typeof retrieveFile>>
     queryFn: () => retrieveFile(fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7017,8 +7017,8 @@ export function useDownloadFile<TData = Awaited<ReturnType<typeof downloadFile>>
     queryFn: () => downloadFile(fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7074,8 +7074,8 @@ export function useListFineTuningCheckpointPermissions<
       queryFn: () => listFineTuningCheckpointPermissions(fineTunedModelCheckpoint!, params),
       staleTime: 0,
       gcTime: 300000,
-      enabled: fineTunedModelCheckpoint != null && (options?.enabled ?? true),
       ...options,
+      enabled: fineTunedModelCheckpoint != null && (options?.enabled ?? true),
     }
   )
 }
@@ -7209,8 +7209,8 @@ export function useRetrieveFineTuningJob<TData = Awaited<ReturnType<typeof retri
     queryFn: () => retrieveFineTuningJob(fineTuningJobId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: fineTuningJobId != null && (options?.enabled ?? true),
     ...options,
+    enabled: fineTuningJobId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7251,8 +7251,8 @@ export function useListFineTuningJobCheckpoints<
     queryFn: () => listFineTuningJobCheckpoints(fineTuningJobId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: fineTuningJobId != null && (options?.enabled ?? true),
     ...options,
+    enabled: fineTuningJobId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7289,8 +7289,8 @@ export function useListFineTuningEvents<TData = Awaited<ReturnType<typeof listFi
     queryFn: () => listFineTuningEvents(fineTuningJobId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: fineTuningJobId != null && (options?.enabled ?? true),
     ...options,
+    enabled: fineTuningJobId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7355,8 +7355,8 @@ export function useRetrieveModel<TData = Awaited<ReturnType<typeof retrieveModel
     queryFn: () => retrieveModel(model!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: model != null && (options?.enabled ?? true),
     ...options,
+    enabled: model != null && (options?.enabled ?? true),
   })
 }
 
@@ -7472,8 +7472,8 @@ export function useAdminApiKeysGet<TData = Awaited<ReturnType<typeof adminApiKey
     queryFn: () => adminApiKeysGet(keyId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: keyId != null && (options?.enabled ?? true),
     ...options,
+    enabled: keyId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7691,8 +7691,8 @@ export function useGetCertificate<TData = Awaited<ReturnType<typeof getCertifica
     queryFn: () => getCertificate(certificateId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: certificateId != null && (options?.enabled ?? true),
     ...options,
+    enabled: certificateId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7889,8 +7889,8 @@ export function useListGroupRoleAssignments<
     queryFn: () => listGroupRoleAssignments(groupId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: groupId != null && (options?.enabled ?? true),
     ...options,
+    enabled: groupId != null && (options?.enabled ?? true),
   })
 }
 
@@ -7927,8 +7927,8 @@ export function useListGroupUsers<TData = Awaited<ReturnType<typeof listGroupUse
     queryFn: () => listGroupUsers(groupId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: groupId != null && (options?.enabled ?? true),
     ...options,
+    enabled: groupId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8044,8 +8044,8 @@ export function useRetrieveInvite<TData = Awaited<ReturnType<typeof retrieveInvi
     queryFn: () => retrieveInvite(inviteId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: inviteId != null && (options?.enabled ?? true),
     ...options,
+    enabled: inviteId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8161,8 +8161,8 @@ export function useRetrieveProject<TData = Awaited<ReturnType<typeof retrievePro
     queryFn: () => retrieveProject(projectId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8199,8 +8199,8 @@ export function useListProjectApiKeys<TData = Awaited<ReturnType<typeof listProj
     queryFn: () => listProjectApiKeys(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8237,8 +8237,8 @@ export function useRetrieveProjectApiKey<TData = Awaited<ReturnType<typeof retri
     queryFn: () => retrieveProjectApiKey(projectId!, apiKeyId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && apiKeyId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && apiKeyId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8279,8 +8279,8 @@ export function useListProjectCertificates<
     queryFn: () => listProjectCertificates(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8317,8 +8317,8 @@ export function useListProjectGroups<TData = Awaited<ReturnType<typeof listProje
     queryFn: () => listProjectGroups(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8355,8 +8355,8 @@ export function useListProjectRateLimits<TData = Awaited<ReturnType<typeof listP
     queryFn: () => listProjectRateLimits(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8397,8 +8397,8 @@ export function useListProjectServiceAccounts<
     queryFn: () => listProjectServiceAccounts(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8439,8 +8439,8 @@ export function useRetrieveProjectServiceAccount<
     queryFn: () => retrieveProjectServiceAccount(projectId!, serviceAccountId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && serviceAccountId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && serviceAccountId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8477,8 +8477,8 @@ export function useListProjectUsers<TData = Awaited<ReturnType<typeof listProjec
     queryFn: () => listProjectUsers(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -8515,8 +8515,8 @@ export function useRetrieveProjectUser<TData = Awaited<ReturnType<typeof retriev
     queryFn: () => retrieveProjectUser(projectId!, userId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9390,8 +9390,8 @@ export function useRetrieveUser<TData = Awaited<ReturnType<typeof retrieveUser>>
     queryFn: () => retrieveUser(userId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9432,8 +9432,8 @@ export function useListUserRoleAssignments<
     queryFn: () => listUserRoleAssignments(userId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9477,8 +9477,8 @@ export function useListProjectGroupRoleAssignments<
     queryFn: () => listProjectGroupRoleAssignments(projectId!, groupId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && groupId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && groupId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9515,8 +9515,8 @@ export function useListProjectRoles<TData = Awaited<ReturnType<typeof listProjec
     queryFn: () => listProjectRoles(projectId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9560,8 +9560,8 @@ export function useListProjectUserRoleAssignments<
     queryFn: () => listProjectUserRoleAssignments(projectId!, userId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: projectId != null && userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: projectId != null && userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9598,8 +9598,8 @@ export function useGetResponse<TData = Awaited<ReturnType<typeof getResponse>>>(
     queryFn: () => getResponse(responseId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: responseId != null && (options?.enabled ?? true),
     ...options,
+    enabled: responseId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9636,8 +9636,8 @@ export function useListInputItems<TData = Awaited<ReturnType<typeof listInputIte
     queryFn: () => listInputItems(responseId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: responseId != null && (options?.enabled ?? true),
     ...options,
+    enabled: responseId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9671,8 +9671,8 @@ export function useGetThread<TData = Awaited<ReturnType<typeof getThread>>>(
     queryFn: () => getThread(threadId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9709,8 +9709,8 @@ export function useListMessages<TData = Awaited<ReturnType<typeof listMessages>>
     queryFn: () => listMessages(threadId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9747,8 +9747,8 @@ export function useGetMessage<TData = Awaited<ReturnType<typeof getMessage>>>(
     queryFn: () => getMessage(threadId!, messageId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && messageId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && messageId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9785,8 +9785,8 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>>(
     queryFn: () => listRuns(threadId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9823,8 +9823,8 @@ export function useGetRun<TData = Awaited<ReturnType<typeof getRun>>>(
     queryFn: () => getRun(threadId!, runId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && runId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && runId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9864,8 +9864,8 @@ export function useListRunSteps<TData = Awaited<ReturnType<typeof listRunSteps>>
     queryFn: () => listRunSteps(threadId!, runId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && runId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && runId != null && (options?.enabled ?? true),
   })
 }
 
@@ -9908,8 +9908,8 @@ export function useGetRunStep<TData = Awaited<ReturnType<typeof getRunStep>>>(
     queryFn: () => getRunStep(threadId!, runId!, stepId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && runId != null && stepId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && runId != null && stepId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10025,8 +10025,8 @@ export function useGetVectorStore<TData = Awaited<ReturnType<typeof getVectorSto
     queryFn: () => getVectorStore(vectorStoreId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10067,8 +10067,8 @@ export function useGetVectorStoreFileBatch<
     queryFn: () => getVectorStoreFileBatch(vectorStoreId!, batchId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && batchId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && batchId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10112,8 +10112,8 @@ export function useListFilesInVectorStoreBatch<
     queryFn: () => listFilesInVectorStoreBatch(vectorStoreId!, batchId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && batchId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && batchId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10150,8 +10150,8 @@ export function useListVectorStoreFiles<TData = Awaited<ReturnType<typeof listVe
     queryFn: () => listVectorStoreFiles(vectorStoreId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10188,8 +10188,8 @@ export function useGetVectorStoreFile<TData = Awaited<ReturnType<typeof getVecto
     queryFn: () => getVectorStoreFile(vectorStoreId!, fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10230,8 +10230,8 @@ export function useRetrieveVectorStoreFileContent<
     queryFn: () => retrieveVectorStoreFileContent(vectorStoreId!, fileId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vectorStoreId != null && fileId != null && (options?.enabled ?? true),
     ...options,
+    enabled: vectorStoreId != null && fileId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10265,8 +10265,8 @@ export function useGetConversation<TData = Awaited<ReturnType<typeof getConversa
     queryFn: () => getConversation(conversationId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: conversationId != null && (options?.enabled ?? true),
     ...options,
+    enabled: conversationId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10378,8 +10378,8 @@ export function useGetVideoCharacter<TData = Awaited<ReturnType<typeof getVideoC
     queryFn: () => getVideoCharacter(characterId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: characterId != null && (options?.enabled ?? true),
     ...options,
+    enabled: characterId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10413,8 +10413,8 @@ export function useGetVideo<TData = Awaited<ReturnType<typeof getVideo>>>(
     queryFn: () => getVideo(videoId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: videoId != null && (options?.enabled ?? true),
     ...options,
+    enabled: videoId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10451,8 +10451,8 @@ export function useRetrieveVideoContent<TData = Awaited<ReturnType<typeof retrie
     queryFn: () => retrieveVideoContent(videoId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: videoId != null && (options?.enabled ?? true),
     ...options,
+    enabled: videoId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10564,8 +10564,8 @@ export function useGetSkill<TData = Awaited<ReturnType<typeof getSkill>>>(
     queryFn: () => getSkill(skillId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: skillId != null && (options?.enabled ?? true),
     ...options,
+    enabled: skillId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10599,8 +10599,8 @@ export function useGetSkillContent<TData = Awaited<ReturnType<typeof getSkillCon
     queryFn: () => getSkillContent(skillId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: skillId != null && (options?.enabled ?? true),
     ...options,
+    enabled: skillId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10637,8 +10637,8 @@ export function useListSkillVersions<TData = Awaited<ReturnType<typeof listSkill
     queryFn: () => listSkillVersions(skillId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: skillId != null && (options?.enabled ?? true),
     ...options,
+    enabled: skillId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10675,8 +10675,8 @@ export function useGetSkillVersion<TData = Awaited<ReturnType<typeof getSkillVer
     queryFn: () => getSkillVersion(skillId!, version!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: skillId != null && version != null && (options?.enabled ?? true),
     ...options,
+    enabled: skillId != null && version != null && (options?.enabled ?? true),
   })
 }
 
@@ -10717,8 +10717,8 @@ export function useGetSkillVersionContent<
     queryFn: () => getSkillVersionContent(skillId!, version!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: skillId != null && version != null && (options?.enabled ?? true),
     ...options,
+    enabled: skillId != null && version != null && (options?.enabled ?? true),
   })
 }
 
@@ -10755,8 +10755,8 @@ export function useListThreadItemsMethod<TData = Awaited<ReturnType<typeof listT
     queryFn: () => listThreadItemsMethod(threadId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && (options?.enabled ?? true),
   })
 }
 
@@ -10790,8 +10790,8 @@ export function useGetThreadMethod<TData = Awaited<ReturnType<typeof getThreadMe
     queryFn: () => getThreadMethod(threadId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: threadId != null && (options?.enabled ?? true),
     ...options,
+    enabled: threadId != null && (options?.enabled ?? true),
   })
 }
 

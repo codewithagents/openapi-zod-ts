@@ -990,8 +990,8 @@ export function useGetBusinessLinesId<TData = Awaited<ReturnType<typeof getBusin
     queryFn: () => getBusinessLinesId(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1028,8 +1028,8 @@ export function useGetDocumentsId<TData = Awaited<ReturnType<typeof getDocuments
     queryFn: () => getDocumentsId(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1063,8 +1063,8 @@ export function useGetLegalEntitiesId<TData = Awaited<ReturnType<typeof getLegal
     queryFn: () => getLegalEntitiesId(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1201,8 +1201,8 @@ export function useGetLegalEntitiesIdAcceptedTermsOfServiceDocumentTermsofservic
       ),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && termsofserviceacceptancereference != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && termsofserviceacceptancereference != null && (options?.enabled ?? true),
   })
 }
 
@@ -1240,8 +1240,8 @@ export function useGetLegalEntitiesIdBusinessLines<
     queryFn: () => getLegalEntitiesIdBusinessLines(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1288,8 +1288,8 @@ export function useGetLegalEntitiesIdPciQuestionnaires<
       queryFn: () => getLegalEntitiesIdPciQuestionnaires(id!),
       staleTime: 0,
       gcTime: 300000,
-      enabled: id != null && (options?.enabled ?? true),
       ...options,
+      enabled: id != null && (options?.enabled ?? true),
     }
   )
 }
@@ -1343,8 +1343,8 @@ export function useGetLegalEntitiesIdPciQuestionnairesPciid<
     queryFn: () => getLegalEntitiesIdPciQuestionnairesPciid(id!, pciid!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && pciid != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && pciid != null && (options?.enabled ?? true),
   })
 }
 
@@ -1397,8 +1397,8 @@ export function useGetLegalEntitiesIdTermsOfServiceAcceptanceInfos<
     queryFn: () => getLegalEntitiesIdTermsOfServiceAcceptanceInfos(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1448,8 +1448,8 @@ export function useGetLegalEntitiesIdTermsOfServiceStatus<
     queryFn: () => getLegalEntitiesIdTermsOfServiceStatus(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1514,8 +1514,8 @@ export function useGetThemesId<TData = Awaited<ReturnType<typeof getThemesId>>>(
     queryFn: () => getThemesId(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1553,8 +1553,8 @@ export function useGetTransferInstrumentsId<
     queryFn: () => getTransferInstrumentsId(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 

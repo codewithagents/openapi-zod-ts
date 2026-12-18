@@ -148,8 +148,8 @@ export function useGetPost<TData = Awaited<ReturnType<typeof getPost>>>(
     queryFn: () => getPost(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -314,8 +314,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -536,8 +536,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 60000,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -758,8 +758,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -942,8 +942,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 60000,
     gcTime: 600000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -1147,8 +1147,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 

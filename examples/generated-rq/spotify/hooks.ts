@@ -3608,8 +3608,8 @@ export function useGetAnAlbum<TData = Awaited<ReturnType<typeof getAnAlbum>>>(
     queryFn: () => getAnAlbum(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3683,8 +3683,8 @@ export function useGetAnAlbumsTracks<TData = Awaited<ReturnType<typeof getAnAlbu
     queryFn: () => getAnAlbumsTracks(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3718,8 +3718,8 @@ export function useGetAnArtist<TData = Awaited<ReturnType<typeof getAnArtist>>>(
     queryFn: () => getAnArtist(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3793,8 +3793,8 @@ export function useGetAnArtistsAlbums<TData = Awaited<ReturnType<typeof getAnArt
     queryFn: () => getAnArtistsAlbums(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3834,8 +3834,8 @@ export function useGetAnArtistsTopTracks<TData = Awaited<ReturnType<typeof getAn
     queryFn: () => getAnArtistsTopTracks(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3876,8 +3876,8 @@ export function useGetAnArtistsRelatedArtists<
     queryFn: () => getAnArtistsRelatedArtists(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3914,8 +3914,8 @@ export function useGetAShow<TData = Awaited<ReturnType<typeof getAShow>>>(
     queryFn: () => getAShow(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3989,8 +3989,8 @@ export function useGetAShowsEpisodes<TData = Awaited<ReturnType<typeof getAShows
     queryFn: () => getAShowsEpisodes(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4027,8 +4027,8 @@ export function useGetAnEpisode<TData = Awaited<ReturnType<typeof getAnEpisode>>
     queryFn: () => getAnEpisode(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4102,8 +4102,8 @@ export function useGetAnAudiobook<TData = Awaited<ReturnType<typeof getAnAudiobo
     queryFn: () => getAnAudiobook(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4177,8 +4177,8 @@ export function useGetAudiobookChapters<TData = Awaited<ReturnType<typeof getAud
     queryFn: () => getAudiobookChapters(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4347,8 +4347,8 @@ export function useGetAChapter<TData = Awaited<ReturnType<typeof getAChapter>>>(
     queryFn: () => getAChapter(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4422,8 +4422,8 @@ export function useGetTrack<TData = Awaited<ReturnType<typeof getTrack>>>(
     queryFn: () => getTrack(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -4604,8 +4604,8 @@ export function useGetPlaylist<TData = Awaited<ReturnType<typeof getPlaylist>>>(
     queryFn: () => getPlaylist(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4645,8 +4645,8 @@ export function useGetPlaylistsTracks<TData = Awaited<ReturnType<typeof getPlayl
     queryFn: () => getPlaylistsTracks(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4683,8 +4683,8 @@ export function useGetPlaylistsItems<TData = Awaited<ReturnType<typeof getPlayli
     queryFn: () => getPlaylistsItems(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5342,8 +5342,8 @@ export function useGetUsersProfile<TData = Awaited<ReturnType<typeof getUsersPro
     queryFn: () => getUsersProfile(userId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5383,8 +5383,8 @@ export function useGetListUsersPlaylists<TData = Awaited<ReturnType<typeof getLi
     queryFn: () => getListUsersPlaylists(userId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5602,8 +5602,8 @@ export function useGetACategory<TData = Awaited<ReturnType<typeof getACategory>>
     queryFn: () => getACategory(categoryId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: categoryId != null && (options?.enabled ?? true),
     ...options,
+    enabled: categoryId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5647,8 +5647,8 @@ export function useGetACategoriesPlaylists<
     queryFn: () => getACategoriesPlaylists(categoryId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: categoryId != null && (options?.enabled ?? true),
     ...options,
+    enabled: categoryId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5682,8 +5682,8 @@ export function useGetPlaylistCover<TData = Awaited<ReturnType<typeof getPlaylis
     queryFn: () => getPlaylistCover(playlistId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -5938,8 +5938,8 @@ export function useCheckIfUserFollowsPlaylist<
     queryFn: () => checkIfUserFollowsPlaylist(playlistId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: playlistId != null && (options?.enabled ?? true),
     ...options,
+    enabled: playlistId != null && (options?.enabled ?? true),
   })
 }
 
@@ -6017,8 +6017,8 @@ export function useGetAudioFeatures<TData = Awaited<ReturnType<typeof getAudioFe
     queryFn: () => getAudioFeatures(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -6055,8 +6055,8 @@ export function useGetAudioAnalysis<TData = Awaited<ReturnType<typeof getAudioAn
     queryFn: () => getAudioAnalysis(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 

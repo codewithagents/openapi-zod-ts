@@ -227,8 +227,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 ```
@@ -815,8 +815,8 @@ export function useGetLegacyTask<TData = Awaited<ReturnType<typeof getLegacyTask
     queryFn: () => getLegacyTask(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 ```
@@ -859,9 +859,9 @@ Check two things:
 1. `auto_invalidate` must be set to `true` in your config file.
 2. Auto-invalidation only fires for resources that have at least one GET operation in the spec. A mutation-only resource has no key factory, so no invalidation is generated.
 
-### Detail hook fires even with a nullish id
+### Can I override the path parameter guard?
 
-The generated hook emits `enabled: id != null && (options?.enabled ?? true)` and then `...options`. Because `...options` is spread after the built-in `enabled` line, any `enabled` key you pass inside `options` overwrites the entire guard expression via the spread. Omit `enabled` from `options` (or pass `enabled: undefined`) to keep the null guard in effect.
+No. The hook applies the guard after spreading your options. If any path parameter is nullish, even `enabled: true` cannot start an automatic request. Once all path parameters are present, React Query uses your `enabled` value (a boolean or, on versions that support it, a predicate).
 
 ### Hooks do not work in React Server Components
 

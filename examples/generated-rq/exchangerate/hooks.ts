@@ -120,7 +120,7 @@ export function useGetLatestByBaseCurrency<
     queryFn: () => getLatestByBaseCurrency(baseCurrency!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: baseCurrency != null && (options?.enabled ?? true),
     ...options,
+    enabled: baseCurrency != null && (options?.enabled ?? true),
   })
 }

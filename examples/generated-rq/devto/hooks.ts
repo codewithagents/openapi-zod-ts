@@ -2011,8 +2011,8 @@ export function useGetAgentSessionById<TData = Awaited<ReturnType<typeof getAgen
     queryFn: () => getAgentSessionById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2210,8 +2210,8 @@ export function useGetArticleById<TData = Awaited<ReturnType<typeof getArticleBy
     queryFn: () => getArticleById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2248,8 +2248,8 @@ export function useGetArticleByPath<TData = Awaited<ReturnType<typeof getArticle
     queryFn: () => getArticleByPath(username!, slug!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: username != null && slug != null && (options?.enabled ?? true),
     ...options,
+    enabled: username != null && slug != null && (options?.enabled ?? true),
   })
 }
 
@@ -2673,8 +2673,8 @@ export function useGetSegment<TData = Awaited<ReturnType<typeof getSegment>>>(
     queryFn: () => getSegment(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2711,8 +2711,8 @@ export function useGetUsersInSegment<TData = Awaited<ReturnType<typeof getUsersI
     queryFn: () => getUsersInSegment(id!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2777,8 +2777,8 @@ export function useGetApiBillboardsById<TData = Awaited<ReturnType<typeof getApi
     queryFn: () => getApiBillboardsById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -2903,8 +2903,8 @@ export function useGetCommentById<TData = Awaited<ReturnType<typeof getCommentBy
     queryFn: () => getCommentById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3051,8 +3051,8 @@ export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganiza
     queryFn: () => getOrganization(username!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: username != null && (options?.enabled ?? true),
     ...options,
+    enabled: username != null && (options?.enabled ?? true),
   })
 }
 
@@ -3089,8 +3089,8 @@ export function useGetOrgUsers<TData = Awaited<ReturnType<typeof getOrgUsers>>>(
     queryFn: () => getOrgUsers(organizationIdOrUsername!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: organizationIdOrUsername != null && (options?.enabled ?? true),
     ...options,
+    enabled: organizationIdOrUsername != null && (options?.enabled ?? true),
   })
 }
 
@@ -3127,8 +3127,8 @@ export function useGetOrgArticles<TData = Awaited<ReturnType<typeof getOrgArticl
     queryFn: () => getOrgArticles(organizationIdOrUsername!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: organizationIdOrUsername != null && (options?.enabled ?? true),
     ...options,
+    enabled: organizationIdOrUsername != null && (options?.enabled ?? true),
   })
 }
 
@@ -3244,8 +3244,8 @@ export function useGetOrganizationById<TData = Awaited<ReturnType<typeof getOrga
     queryFn: () => getOrganizationById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3310,8 +3310,8 @@ export function useGetApiPagesById<TData = Awaited<ReturnType<typeof getApiPages
     queryFn: () => getApiPagesById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3429,8 +3429,8 @@ export function useGetProfileImage<TData = Awaited<ReturnType<typeof getProfileI
     queryFn: () => getProfileImage(username!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: username != null && (options?.enabled ?? true),
     ...options,
+    enabled: username != null && (options?.enabled ?? true),
   })
 }
 
@@ -3624,8 +3624,8 @@ export function useGetSurveyByIdOrSlug<TData = Awaited<ReturnType<typeof getSurv
     queryFn: () => getSurveyByIdOrSlug(idOrSlug!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: idOrSlug != null && (options?.enabled ?? true),
     ...options,
+    enabled: idOrSlug != null && (options?.enabled ?? true),
   })
 }
 
@@ -3662,8 +3662,8 @@ export function useGetSurveyPollVotes<TData = Awaited<ReturnType<typeof getSurve
     queryFn: () => getSurveyPollVotes(idOrSlug!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: idOrSlug != null && (options?.enabled ?? true),
     ...options,
+    enabled: idOrSlug != null && (options?.enabled ?? true),
   })
 }
 
@@ -3704,8 +3704,8 @@ export function useGetSurveyPollTextResponses<
     queryFn: () => getSurveyPollTextResponses(idOrSlug!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: idOrSlug != null && (options?.enabled ?? true),
     ...options,
+    enabled: idOrSlug != null && (options?.enabled ?? true),
   })
 }
 
@@ -3842,8 +3842,8 @@ export function useGetUser<TData = Awaited<ReturnType<typeof getUser>>>(
     queryFn: () => getUser(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 

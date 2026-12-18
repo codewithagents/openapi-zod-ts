@@ -524,8 +524,8 @@ export function useGetPetById<TData = Awaited<ReturnType<typeof getPetById>>>(
     queryFn: () => getPetById(petId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: petId != null && (options?.enabled ?? true),
     ...options,
+    enabled: petId != null && (options?.enabled ?? true),
   })
 }
 
@@ -590,8 +590,8 @@ export function useGetOrderById<TData = Awaited<ReturnType<typeof getOrderById>>
     queryFn: () => getOrderById(orderId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: orderId != null && (options?.enabled ?? true),
     ...options,
+    enabled: orderId != null && (options?.enabled ?? true),
   })
 }
 
@@ -690,8 +690,8 @@ export function useGetUserByName<TData = Awaited<ReturnType<typeof getUserByName
     queryFn: () => getUserByName(username!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: username != null && (options?.enabled ?? true),
     ...options,
+    enabled: username != null && (options?.enabled ?? true),
   })
 }
 

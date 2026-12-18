@@ -473,14 +473,15 @@ function buildQueryCall(
     `    staleTime: ${timing.staleTime},`,
     `    gcTime: ${timing.gcTime},`,
   ]
-  if (call.enabledExpr !== undefined) lines.push(`    enabled: ${call.enabledExpr},`)
   // TanStack 5.0 splits the defined/undefined initialData overloads. Hide
   // the optional field from overload resolution, not from the runtime spread.
   const spread =
     call.callee === 'queryOptions'
       ? "...options as Omit<NonNullable<typeof options>, 'initialData'>"
       : '...options'
-  lines.push(`    ${spread},`, `  })`, `}`)
+  lines.push(`    ${spread},`)
+  if (call.enabledExpr !== undefined) lines.push(`    enabled: ${call.enabledExpr},`)
+  lines.push(`  })`, `}`)
   return lines
 }
 

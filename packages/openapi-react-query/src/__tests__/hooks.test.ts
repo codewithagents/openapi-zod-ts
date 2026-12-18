@@ -171,11 +171,8 @@ describe('generateHooks — Feature #61: nullish path params auto-disable', () =
     expect(content).toContain('enabled: id != null && (options?.enabled ?? true)')
   })
 
-  it('enabled guard comes before ...options spread', () => {
-    const enabledIdx = content.indexOf('enabled: id != null')
-    const spreadIdx = content.indexOf('...options,', enabledIdx)
-    expect(enabledIdx).toBeGreaterThan(-1)
-    expect(spreadIdx).toBeGreaterThan(enabledIdx)
+  it('applies the nullish guard after caller options', () => {
+    expect(content).toContain('...options,\n    enabled: id != null && (options?.enabled ?? true)')
   })
 
   it('hooks without path params do NOT have an enabled guard', () => {

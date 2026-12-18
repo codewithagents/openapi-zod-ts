@@ -789,8 +789,8 @@ export function useGetVaultById<TData = Awaited<ReturnType<typeof getVaultById>>
     queryFn: () => getVaultById(vaultUuid!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -827,8 +827,8 @@ export function useGetVaultItems<TData = Awaited<ReturnType<typeof getVaultItems
     queryFn: () => getVaultItems(vaultUuid!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -865,8 +865,8 @@ export function useGetVaultItemById<TData = Awaited<ReturnType<typeof getVaultIt
     queryFn: () => getVaultItemById(vaultUuid!, itemUuid!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -906,8 +906,8 @@ export function useGetItemFiles<TData = Awaited<ReturnType<typeof getItemFiles>>
     queryFn: () => getItemFiles(vaultUuid!, itemUuid!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
     ...options,
+    enabled: vaultUuid != null && itemUuid != null && (options?.enabled ?? true),
   })
 }
 
@@ -950,9 +950,9 @@ export function useGetDetailsOfFileById<TData = Awaited<ReturnType<typeof getDet
     queryFn: () => getDetailsOfFileById(vaultUuid!, itemUuid!, fileUuid!, params),
     staleTime: 0,
     gcTime: 300000,
+    ...options,
     enabled:
       vaultUuid != null && itemUuid != null && fileUuid != null && (options?.enabled ?? true),
-    ...options,
   })
 }
 
@@ -992,9 +992,9 @@ export function useDownloadFileByID<TData = Awaited<ReturnType<typeof downloadFi
     queryFn: () => downloadFileByID(vaultUuid!, itemUuid!, fileUuid!),
     staleTime: 0,
     gcTime: 300000,
+    ...options,
     enabled:
       vaultUuid != null && itemUuid != null && fileUuid != null && (options?.enabled ?? true),
-    ...options,
   })
 }
 

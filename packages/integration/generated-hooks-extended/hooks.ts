@@ -395,8 +395,8 @@ export function useListUserTasks<TData = Awaited<ReturnType<typeof listUserTasks
     queryFn: () => listUserTasks(userId!, params),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: userId != null && (options?.enabled ?? true),
     ...options,
+    enabled: userId != null && (options?.enabled ?? true),
   })
 }
 
@@ -526,8 +526,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>>(
     queryFn: () => getTask(id!),
     staleTime: 30000,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 

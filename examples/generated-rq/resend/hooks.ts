@@ -2334,8 +2334,8 @@ export function useGetEmailsByEmailId<TData = Awaited<ReturnType<typeof getEmail
     queryFn: () => getEmailsByEmailId(emailId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2376,8 +2376,8 @@ export function useGetEmailsByEmailIdAttachments<
     queryFn: () => getEmailsByEmailIdAttachments(emailId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2433,8 +2433,8 @@ export function useGetEmailsByEmailIdAttachmentsByAttachmentId<
     queryFn: () => getEmailsByEmailIdAttachmentsByAttachmentId(emailId!, attachmentId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && attachmentId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && attachmentId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2556,8 +2556,8 @@ export function useGetEmailsReceivingByEmailId<
     queryFn: () => getEmailsReceivingByEmailId(emailId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2610,8 +2610,8 @@ export function useGetEmailsReceivingByEmailIdAttachments<
     queryFn: () => getEmailsReceivingByEmailIdAttachments(emailId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2676,8 +2676,8 @@ export function useGetEmailsReceivingByEmailIdAttachmentsByAttachmentId<
     queryFn: () => getEmailsReceivingByEmailIdAttachmentsByAttachmentId(emailId!, attachmentId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: emailId != null && attachmentId != null && (options?.enabled ?? true),
     ...options,
+    enabled: emailId != null && attachmentId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2789,8 +2789,8 @@ export function useGetDomainsByDomainId<TData = Awaited<ReturnType<typeof getDom
     queryFn: () => getDomainsByDomainId(domainId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: domainId != null && (options?.enabled ?? true),
     ...options,
+    enabled: domainId != null && (options?.enabled ?? true),
   })
 }
 
@@ -2984,8 +2984,8 @@ export function useGetTemplatesById<TData = Awaited<ReturnType<typeof getTemplat
     queryFn: () => getTemplatesById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3056,8 +3056,8 @@ export function useGetAudiencesById<TData = Awaited<ReturnType<typeof getAudienc
     queryFn: () => getAudiencesById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3173,8 +3173,8 @@ export function useGetContactsById<TData = Awaited<ReturnType<typeof getContacts
     queryFn: () => getContactsById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3290,8 +3290,8 @@ export function useGetBroadcastsById<TData = Awaited<ReturnType<typeof getBroadc
     queryFn: () => getBroadcastsById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3411,8 +3411,8 @@ export function useGetWebhooksByWebhookId<
     queryFn: () => getWebhooksByWebhookId(webhookId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: webhookId != null && (options?.enabled ?? true),
     ...options,
+    enabled: webhookId != null && (options?.enabled ?? true),
   })
 }
 
@@ -3528,8 +3528,8 @@ export function useGetSegmentsById<TData = Awaited<ReturnType<typeof getSegments
     queryFn: () => getSegmentsById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3641,8 +3641,8 @@ export function useGetTopicsById<TData = Awaited<ReturnType<typeof getTopicsById
     queryFn: () => getTopicsById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3764,8 +3764,8 @@ export function useGetContactPropertiesById<
     queryFn: () => getContactPropertiesById(id!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: id != null && (options?.enabled ?? true),
     ...options,
+    enabled: id != null && (options?.enabled ?? true),
   })
 }
 
@@ -3806,8 +3806,8 @@ export function useGetContactsByContactIdSegments<
     queryFn: () => getContactsByContactIdSegments(contactId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: contactId != null && (options?.enabled ?? true),
     ...options,
+    enabled: contactId != null && (options?.enabled ?? true),
   })
 }
 
@@ -3848,8 +3848,8 @@ export function useGetContactsByContactIdTopics<
     queryFn: () => getContactsByContactIdTopics(contactId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: contactId != null && (options?.enabled ?? true),
     ...options,
+    enabled: contactId != null && (options?.enabled ?? true),
   })
 }
 
@@ -3955,8 +3955,8 @@ export function useGetLogsByLogId<TData = Awaited<ReturnType<typeof getLogsByLog
     queryFn: () => getLogsByLogId(logId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: logId != null && (options?.enabled ?? true),
     ...options,
+    enabled: logId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4076,8 +4076,8 @@ export function useGetAutomationsByAutomationId<
     queryFn: () => getAutomationsByAutomationId(automationId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: automationId != null && (options?.enabled ?? true),
     ...options,
+    enabled: automationId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4118,8 +4118,8 @@ export function useGetAutomationsByAutomationIdRuns<
     queryFn: () => getAutomationsByAutomationIdRuns(automationId!, params),
     staleTime: 0,
     gcTime: 300000,
-    enabled: automationId != null && (options?.enabled ?? true),
     ...options,
+    enabled: automationId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4172,8 +4172,8 @@ export function useGetAutomationsByAutomationIdRunsByRunId<
     queryFn: () => getAutomationsByAutomationIdRunsByRunId(automationId!, runId!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: automationId != null && runId != null && (options?.enabled ?? true),
     ...options,
+    enabled: automationId != null && runId != null && (options?.enabled ?? true),
   })
 }
 
@@ -4285,8 +4285,8 @@ export function useGetEventsByIdentifier<TData = Awaited<ReturnType<typeof getEv
     queryFn: () => getEventsByIdentifier(identifier!),
     staleTime: 0,
     gcTime: 300000,
-    enabled: identifier != null && (options?.enabled ?? true),
     ...options,
+    enabled: identifier != null && (options?.enabled ?? true),
   })
 }
 
