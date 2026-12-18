@@ -17,10 +17,10 @@
     "@codewithagents/openapi-react-query": "workspace:*",
     "@codewithagents/openapi-server": "workspace:*",
     "@fastify/formbody": "^9.0.2",
-    "@fastify/multipart": "^10.1.9",
-    "@fastify/static": "^10.1.11",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
     "@tanstack/react-query": "catalog:",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "fastify-type-provider-zod": "^7.0.0",
     "openapi-zod-ts": "workspace:*",
     "react": "catalog:",
@@ -28,15 +28,15 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "^6.3.0",
-    "concurrently": "^10.0.7",
-    "tsx": "^4.23.15",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
-    "vite": "^8.3.8",
+    "vite": "^8.4.4",
     "vitest": "catalog:"
   }
 }
