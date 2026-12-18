@@ -14,38 +14,7 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
     { wire: 'cursor', client: 'cursor', mode: 'detail' },
   ])('substitutes pageParam for $wire as $client ($mode)', async ({ wire, client, mode }) => {
     const detail = mode === 'detail'
-    const spec: OpenAPIV3_1.Document = {
-      openapi: '3.1.0',
-      info: { title: 'Moon catalog', version: '1.0.0' },
-      paths: {
-        [detail ? '/moons/{page-param}' : '/moons']: {
-          get: {
-            operationId: 'listMoons',
-            ...(mode === 'extension' || detail ? { 'x-infinite': true } : {}),
-            parameters: [
-              ...(detail
-                ? [
-                    {
-                      name: 'page-param',
-                      in: 'path',
-                      required: true,
-                      schema: { type: 'string' as const },
-                    },
-                  ]
-                : []),
-              {
-                name: wire,
-                required: true,
-                in: 'query',
-                schema: { type: wire === 'cursor' ? 'string' : 'integer' },
-              },
-              { name: 'planet', in: 'query', schema: { type: 'string' } },
-            ],
-            responses: { '200': { description: 'OK' } },
-          },
-        },
-      },
-    }
+    const spec = moonCatalog(wire, mode)
     const { content } = generateHooks(spec, {
       staleTime: 0,
       gcTime: 0,
@@ -81,6 +50,42 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
     expect(requests).toEqual([`${path}?${wire}=25&planet=Mars`, `${path}?${wire}=50&planet=Mars`])
   })
 })
+
+function moonCatalog(wire: string, mode: string): OpenAPIV3_1.Document {
+  const detail = mode === 'detail'
+  return {
+    openapi: '3.1.0',
+    info: { title: 'Moon catalog', version: '1.0.0' },
+    paths: {
+      [detail ? '/moons/{page-param}' : '/moons']: {
+        get: {
+          operationId: 'listMoons',
+          ...(mode === 'extension' || detail ? { 'x-infinite': true } : {}),
+          parameters: [
+            ...(detail
+              ? [
+                  {
+                    name: 'page-param',
+                    in: 'path',
+                    required: true,
+                    schema: { type: 'string' as const },
+                  },
+                ]
+              : []),
+            {
+              name: wire,
+              required: true,
+              in: 'query',
+              schema: { type: wire === 'cursor' ? 'string' : 'integer' },
+            },
+            { name: 'planet', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+    },
+  }
+}
 
 // Execute the real hook and client with only React Query and transport stubbed.
 function loadModule(source: string, imports: Record<string, unknown>): unknown {
