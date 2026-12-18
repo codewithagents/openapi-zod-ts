@@ -7,13 +7,13 @@ import {
   resolveBodyRefToWritableName,
   CLIENT_INTERNAL_NAMES,
   getParamPresence,
+  getQueryParamKeys,
   buildOperationErrorTypeNames,
 } from 'openapi-zod-ts'
 
 type OperationObject = OpenAPIV3_1.OperationObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 type PathItemObject = OpenAPIV3_1.PathItemObject
-type ParameterObject = OpenAPIV3_1.ParameterObject
 
 export interface HookGenOptions {
   staleTime: number
@@ -128,6 +128,7 @@ function toKeyFactoryName(resource: string): string {
 }
 
 interface OperationMeta {
+  clientName: string
   funcName: string
   hookName: string
   method: SupportedMethod
@@ -138,7 +139,6 @@ interface OperationMeta {
   hasQueryParams: boolean
   hasRequiredQueryParams: boolean
   deprecated: boolean
-  isPaginated: boolean
   pageParamName: string | undefined
   /** TError for this operation's hooks: `ApiError` or the client's per-operation alias. */
   errorType: string
@@ -160,99 +160,11 @@ const PAGINATION_PARAM_NAMES = new Set([
   'page_token',
 ])
 
-// Intentional mirror of openapi-zod-ts client.ts resolveParamRef — kept local to
-// avoid a circular dependency between the two packages. Component-ref resolution
-// only; deep JSON-pointer refs are out of scope for pagination detection.
-function resolveParamRef(
-  p: ParameterObject | ReferenceObject,
-  spec: OpenAPIV3_1.Document,
-  visited?: Set<string>
-): ParameterObject | null {
-  if (!isRef(p)) return p as ParameterObject
-  const ref = (p as ReferenceObject).$ref
-  const visitedSet = visited ?? new Set<string>()
-  if (visitedSet.has(ref)) return null
-  visitedSet.add(ref)
-
-  const match = /^#\/components\/parameters\/(.+)$/.exec(ref)
-  if (match !== null) {
-    const name = match[1]!
-    const params = spec.components?.parameters as
-      Record<string, ParameterObject | ReferenceObject> | undefined
-    const resolved = params?.[name]
-    if (resolved === undefined) return null
-    return resolveParamRef(resolved, spec, visitedSet)
-  }
-  return null
-}
-
-/**
- * Returns resolved query parameter names for an operation.
- * Merges path-item and operation parameters, resolves $ref params, and
- * returns the names of all query-in parameters.
- */
-function getResolvedQueryParamNames(
-  pathItem: PathItemObject,
-  operation: OperationObject,
-  spec: OpenAPIV3_1.Document
-): string[] {
-  const pathItemParams = (pathItem.parameters ?? []) as (ParameterObject | ReferenceObject)[]
-  const operationParams = (operation.parameters ?? []) as (ParameterObject | ReferenceObject)[]
-  const all = [...pathItemParams, ...operationParams]
-  const resolved = all
-    .map((p) => resolveParamRef(p, spec))
-    .filter((p): p is ParameterObject => p !== null)
-  // Deduplicate by (name, in) — operation wins over path-item
-  const seen = new Map<string, ParameterObject>()
-  for (const p of resolved) {
-    seen.set(`${p.name}::${p.in}`, p)
-  }
-  return [...seen.values()].filter((p) => p.in === 'query').map((p) => p.name)
-}
-
-const PAGINATED_FALSE = { isPaginated: false, pageParamName: undefined } as const
-
-/**
- * Handles the explicit `x-infinite: true` case.
- * Warns and returns a no-op when no query params exist to inject pageParam into.
- */
-function detectPaginationXInfiniteTrue(
-  operation: OperationObject,
-  pathItem: PathItemObject,
-  spec: OpenAPIV3_1.Document
-): { isPaginated: boolean; pageParamName: string | undefined } {
-  const queryNames = getResolvedQueryParamNames(pathItem, operation, spec)
-  const match = queryNames.find((n) => PAGINATION_PARAM_NAMES.has(n))
-  const pageParam = match ?? queryNames[0]
-  if (pageParam === undefined) {
-    const opId = operation.operationId ?? '(unknown operationId)'
-    console.warn(
-      `[openapi-react-query] x-infinite: true on "${opId}" but no query params were found. ` +
-        `No useXxxInfinite hook will be emitted. ` +
-        `Add at least one query parameter to the operation or remove x-infinite.`
-    )
-    return PAGINATED_FALSE
-  }
-  return { isPaginated: true, pageParamName: pageParam }
-}
-
-/**
- * Heuristic path: checks for pagination param names among resolved query params.
- * Respects the `infiniteQuery` option (force-on / auto).
- */
-function detectPaginationHeuristic(
-  pathItem: PathItemObject,
-  operation: OperationObject,
-  spec: OpenAPIV3_1.Document,
-  infiniteQuery: boolean | 'auto'
-): { isPaginated: boolean; pageParamName: string | undefined } {
-  const queryNames = getResolvedQueryParamNames(pathItem, operation, spec)
-  const match = queryNames.find((n) => PAGINATION_PARAM_NAMES.has(n))
-  if (infiniteQuery === true) {
-    return { isPaginated: true, pageParamName: match ?? queryNames[0] }
-  }
-  // Default 'auto': only emit when a recognized pagination param is present
-  return match !== undefined ? { isPaginated: true, pageParamName: match } : PAGINATED_FALSE
+function paginationKey(keys: ReadonlyMap<string, string>, forced: boolean): string | undefined {
+  const names = [...keys.keys()]
+  const match = names.find((name) => PAGINATION_PARAM_NAMES.has(name))
+  const wireName = match ?? (forced ? names[0] : undefined)
+  return wireName === undefined ? undefined : keys.get(wireName)
 }
 
 /**
@@ -265,7 +177,7 @@ function detectPaginationHeuristic(
  * 3. `infiniteQuery: true` forces detection for all list GET ops even without
  *    standard param names.
  *
- * Returns `{ isPaginated, pageParamName }`.
+ * Returns the client property for pageParam, or undefined to skip the hook.
  */
 function detectPagination(
   operation: OperationObject,
@@ -273,13 +185,23 @@ function detectPagination(
   spec: OpenAPIV3_1.Document,
   pathParams: string[],
   infiniteQuery: boolean | 'auto'
-): { isPaginated: boolean; pageParamName: string | undefined } {
+): string | undefined {
   const xInfinite = (operation as Record<string, unknown>)['x-infinite']
-  if (xInfinite === true) return detectPaginationXInfiniteTrue(operation, pathItem, spec)
-  if (xInfinite === false) return PAGINATED_FALSE
-  if (pathParams.length > 0) return PAGINATED_FALSE
-  if (infiniteQuery === false) return PAGINATED_FALSE
-  return detectPaginationHeuristic(pathItem, operation, spec, infiniteQuery)
+  if (xInfinite === false) return undefined
+  if (xInfinite !== true && (pathParams.length > 0 || infiniteQuery === false)) return undefined
+
+  // Detect pagination on the wire, but inject into the client-facing property.
+  const keys = getQueryParamKeys(pathItem, operation, spec)
+  const key = paginationKey(keys, xInfinite === true || infiniteQuery === true)
+  if (key === undefined && xInfinite === true) {
+    const opId = operation.operationId ?? '(unknown operationId)'
+    console.warn(
+      `[openapi-react-query] x-infinite: true on "${opId}" but no query params were found. ` +
+        `No useXxxInfinite hook will be emitted. ` +
+        `Add at least one query parameter to the operation or remove x-infinite.`
+    )
+  }
+  return key
 }
 
 // getBodyInfo gained the writable-variant redirect (#242); complexity is under
@@ -342,8 +264,23 @@ interface KeyEntry {
   hasRequiredQueryParams: boolean
 }
 
-// pre-existing size; decomposition deferred (buildMutationHook and generateHooks were the #244 targets)
-// fallow-ignore-next-line complexity
+function buildKeyEntry(resource: string, entry: KeyEntry): string {
+  const names = [...entry.pathParams]
+  const args = names.map((name, i) => `${name}: Parameters<typeof ${entry.funcName}>[${i}]`)
+  if (entry.hasQueryParams) {
+    const token = entry.hasRequiredQueryParams ? 'params' : 'params?'
+    args.push(`${token}: Parameters<typeof ${entry.funcName}>[${names.length}]`)
+    names.push('params')
+  }
+  // Only the canonical detail key omits the operation segment. Annotate
+  // parameterized tuples explicitly for isolated declaration emit.
+  const prefix = [JSON.stringify(resource)]
+  if (entry.pathParams.length === 0 || entry.key !== 'detail') prefix.push(`'${entry.key}'`)
+  const types = [...prefix, ...names.map((name) => `typeof ${name}`)]
+  const result = names.length ? `: readonly [${types.join(', ')}]` : ''
+  return `  ${entry.key}: (${args.join(', ')})${result} =>${result ? '\n    ' : ' '}[${[...prefix, ...names].join(', ')}] as const,`
+}
+
 function buildKeyFactory(resource: string, entries: KeyEntry[]): string {
   const factoryName = `${toKeyFactoryName(resource)}Keys`
   const lines: string[] = []
@@ -351,57 +288,7 @@ function buildKeyFactory(resource: string, entries: KeyEntry[]): string {
   lines.push(`  all: () => [${JSON.stringify(resource)}] as const,`)
 
   for (const entry of entries) {
-    const paramsOptional = !entry.hasRequiredQueryParams
-    const paramsArg = paramsOptional
-      ? `params?: Parameters<typeof ${entry.funcName}>[${entry.pathParams.length}]`
-      : `params: Parameters<typeof ${entry.funcName}>[${entry.pathParams.length}]`
-
-    // When multiple detail-level GET ops share the same resource (e.g. GET /items/{id}
-    // and GET /items/{id}/usage), each gets a funcName-derived key instead of 'detail'.
-    // Include the key name as a segment to prevent cache key collisions.
-    // Single detail ops keep the canonical ['resource', id] shape (no breaking change).
-    const keySegment =
-      entry.pathParams.length > 0 && entry.key !== 'detail' ? `'${entry.key}', ` : ''
-
-    if (entry.pathParams.length === 0 && entry.hasQueryParams) {
-      // list: (params?) => ['resource', 'list', params]
-      lines.push(
-        `  ${entry.key}: (${paramsArg}) => [${JSON.stringify(resource)}, '${entry.key}', params] as const,`
-      )
-    } else if (entry.pathParams.length === 0 && !entry.hasQueryParams) {
-      // list with no params
-      lines.push(`  ${entry.key}: () => [${JSON.stringify(resource)}, '${entry.key}'] as const,`)
-    } else if (entry.pathParams.length === 1 && !entry.hasQueryParams) {
-      // detail: (id) => ['resource', id]  or  getItemUsage: (id) => ['resource', 'getItemUsage', id]
-      const param = entry.pathParams[0]!
-      lines.push(
-        `  ${entry.key}: (${param}: Parameters<typeof ${entry.funcName}>[0]) => [${JSON.stringify(resource)}, ${keySegment}${param}] as const,`
-      )
-    } else if (entry.pathParams.length === 1 && entry.hasQueryParams) {
-      // detail with query params
-      const param = entry.pathParams[0]!
-      lines.push(
-        `  ${entry.key}: (${param}: Parameters<typeof ${entry.funcName}>[0], ${paramsArg}) => [${JSON.stringify(resource)}, ${keySegment}${param}, params] as const,`
-      )
-    } else if (!entry.hasQueryParams) {
-      // multiple path params, no query params
-      const paramList = entry.pathParams
-        .map((p, i) => `${p}: Parameters<typeof ${entry.funcName}>[${i}]`)
-        .join(', ')
-      const paramValues = entry.pathParams.join(', ')
-      lines.push(
-        `  ${entry.key}: (${paramList}) => [${JSON.stringify(resource)}, ${keySegment}${paramValues}] as const,`
-      )
-    } else {
-      // multiple path params + query params
-      const paramList = entry.pathParams
-        .map((p, i) => `${p}: Parameters<typeof ${entry.funcName}>[${i}]`)
-        .join(', ')
-      const paramValues = entry.pathParams.join(', ')
-      lines.push(
-        `  ${entry.key}: (${paramList}, ${paramsArg}) => [${JSON.stringify(resource)}, ${keySegment}${paramValues}, params] as const,`
-      )
-    }
+    lines.push(buildKeyEntry(resource, entry))
   }
 
   lines.push(`}`)
@@ -448,7 +335,7 @@ interface OverloadedFunction {
   /** The type the parameter defaults to, e.g. the response type. */
   typeDefault: string
   /** Parameter list for a given type argument: the parameter name, or the default. */
-  params: (typeArg: string) => string[]
+  params: (typeArg: string, genericOverload: boolean) => string[]
   /**
    * Explicit return type for a given type argument (overload signatures need one):
    * `NoInfer<TData>` on the generic signature, the default type on the other.
@@ -465,7 +352,7 @@ function buildOverloadedHead(fn: OverloadedFunction): string[] {
   const signature = (typeParams: string, typeArg: string, returnType: string, end: string) => {
     if (fn.deprecated) lines.push(`/** @deprecated */`)
     lines.push(`export function ${fn.name}${typeParams}(`)
-    lines.push(`  ${fn.params(typeArg).join(',\n  ')},`)
+    lines.push(`  ${fn.params(typeArg, typeParams !== '' && end === '').join(',\n  ')},`)
     lines.push(`)${returnType}${end}`)
   }
   signature(generic, fn.typeParam, `: ${fn.result(`NoInfer<${fn.typeParam}>`)}`, '')
@@ -586,8 +473,15 @@ function buildQueryCall(
     `    staleTime: ${timing.staleTime},`,
     `    gcTime: ${timing.gcTime},`,
   ]
+  // TanStack 5.0 splits the defined/undefined initialData overloads. Hide
+  // the optional field from overload resolution, not from the runtime spread.
+  const spread =
+    call.callee === 'queryOptions'
+      ? "...options as Omit<NonNullable<typeof options>, 'initialData'>"
+      : '...options'
+  lines.push(`    ${spread},`)
   if (call.enabledExpr !== undefined) lines.push(`    enabled: ${call.enabledExpr},`)
-  lines.push(`    ...options,`, `  })`, `}`)
+  lines.push(`  })`, `}`)
   return lines
 }
 
@@ -605,7 +499,7 @@ function buildQueryOptionsFactory(
 ): string {
   const dataType = queryDataType(op.funcName)
   const leadingParts = buildQueryParams(op, keyEntry, false)
-  const factoryName = queryOptionsFuncName(op.funcName)
+  const factoryName = queryOptionsFuncName(op.clientName)
   const implName = `_${factoryName}`
   const delegateArgs = [...op.pathParams, ...(keyEntry.hasQueryParams ? ['params'] : []), 'options']
 
@@ -616,7 +510,7 @@ function buildQueryOptionsFactory(
   return [
     `function ${implName}<TData = ${dataType}>(`,
     `  ${[...leadingParts, buildQueryOptionsParam(op, 'UseQueryOptions', 'TData')].join(',\n  ')},`,
-    `) {`,
+    `): _FactoryOptions<${dataType}, ${op.errorType}, TData> {`,
     ...buildQueryCall(
       op,
       keyFactoryName,
@@ -686,6 +580,7 @@ function buildQueryHook(
  * does not support `enabled`.
  */
 function buildSuspenseQueryHook(
+  hookName: string,
   op: OperationMeta,
   keyFactoryName: string,
   keyEntry: KeyEntry,
@@ -697,7 +592,7 @@ function buildSuspenseQueryHook(
 
   return [
     ...buildOverloadedHead({
-      name: `useSuspense${capitalize(op.funcName)}`,
+      name: hookName,
       deprecated: op.deprecated,
       typeParam: 'TData',
       typeDefault: dataType,
@@ -757,10 +652,10 @@ function buildQueriesHook(op: OperationMeta, hookName: string): string | undefin
       deprecated: op.deprecated,
       typeParam: 'TCombinedResult',
       typeDefault: resultType,
-      params: (typeArg) => [
+      params: (typeArg, requiresCombine) => [
         `paramsList: ReadonlyArray<${entryType}>`,
-        `options?: Omit<UseQueryOptions<${dataType}, ${op.errorType}>, 'queryKey' | 'queryFn'>`,
-        `combine?: (results: ${resultType}) => ${typeArg}`,
+        `options${requiresCombine ? ': undefined |' : '?:'} Omit<UseQueryOptions<${dataType}, ${op.errorType}>, 'queryKey' | 'queryFn'>`,
+        `combine${requiresCombine ? '' : '?'}: (results: ${resultType}) => ${typeArg}`,
       ],
       result: (typeArg) => typeArg,
       implementationResult: 'TCombinedResult',
@@ -768,7 +663,7 @@ function buildQueriesHook(op: OperationMeta, hookName: string): string | undefin
   )
   lines.push(`  return useQueries({`)
   lines.push(
-    `    queries: paramsList.map((${mapArg}) => ${queryOptionsFuncName(funcName)}(${argNames.join(', ')}, options)),`
+    `    queries: paramsList.map((${mapArg}) => ${queryOptionsFuncName(op.clientName)}(${argNames.join(', ')}, options)),`
   )
   lines.push(`    combine,`)
   lines.push(`  })`)
@@ -778,19 +673,9 @@ function buildQueriesHook(op: OperationMeta, hookName: string): string | undefin
 
 // ── Infinite query hook generation ────────────────────────────────────────────
 
-/**
- * Builds the query key call for the infinite hook.
- * Reuses the existing list key entry with an appended 'infinite' segment so
- * infinite queries are namespaced away from regular list queries.
- */
-function buildInfiniteQueryKeyCall(
-  keyFactoryName: string,
-  keyEntry: KeyEntry,
-  hasQueryParams: boolean
-): string {
-  const base = `${keyFactoryName}.${keyEntry.key}`
-  const listCall = hasQueryParams ? `${base}(params)` : `${base}()`
-  return `[...${listCall}, 'infinite']`
+function clientIdentifier(name: string): string {
+  if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) throw new Error('Invalid client identifier')
+  return name
 }
 
 /**
@@ -801,9 +686,10 @@ function buildInfiniteQueryKeyCall(
  * - Accepts all params as the regular list hook (path params are none for list ops).
  * - Injects `pageParam` from React Query into the client call.
  * - Provides default `initialPageParam: undefined` and a placeholder
- *   `getNextPageParam: () => undefined`; callers override both via `options`.
+ *   `getNextPageParam: () => undefined`; these fields are omitted from the public options.
  */
 function buildInfiniteQueryHook(
+  infiniteHookName: string,
   op: OperationMeta,
   keyFactoryName: string,
   keyEntry: KeyEntry,
@@ -812,28 +698,27 @@ function buildInfiniteQueryHook(
   gcTime: number
 ): string {
   const lines: string[] = []
-  const { funcName, hasQueryParams, hasRequiredQueryParams, deprecated } = op
-  const infiniteHookName = `use${capitalize(funcName)}Infinite`
+  const { funcName, pathParams, deprecated } = op
   const dataType = queryDataType(funcName)
 
-  const leadingParts: string[] = []
-  if (hasQueryParams) {
-    const paramsToken = hasRequiredQueryParams ? 'params' : 'params?'
-    leadingParts.push(`${paramsToken}: Parameters<typeof ${funcName}>[0]`)
-  }
+  const leadingParts = buildQueryParams(op, keyEntry, false)
+  // v5.0 had an extra TQueryData before QueryKey; rely on the shared defaults.
   const optionsPart = (typeArg: string) =>
-    `options?: Omit<UseInfiniteQueryOptions<${dataType}, ${op.errorType}, ${typeArg}, QueryKey, unknown>, 'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'>`
+    `options?: Omit<UseInfiniteQueryOptions<${dataType}, ${op.errorType}, ${typeArg}>, 'queryKey' | 'queryFn' | 'getNextPageParam' | 'initialPageParam'>`
   const infiniteDataType = `InfiniteData<${dataType}>`
 
-  const queryKeyCall = buildInfiniteQueryKeyCall(keyFactoryName, keyEntry, hasQueryParams)
-
-  // Build queryFn: merges pageParam into the params object under the detected param name
-  let queryFnBody: string
-  if (hasQueryParams) {
-    queryFnBody = `({ pageParam }) => ${funcName}({ ...params, ${JSON.stringify(pageParamName)}: pageParam as never })`
-  } else {
-    queryFnBody = `({ pageParam }) => ${funcName}({ ${JSON.stringify(pageParamName)}: pageParam as never } as never)`
-  }
+  const key = buildQueryKeyCall(keyFactoryName, keyEntry, pathParams, true, false)
+  const queryKeyCall = `[...${key}, 'infinite']`
+  // The initial request has no pageParam. Preserve the caller's value then,
+  // and override only when TanStack supplies a page (including zero).
+  // A path parameter or even the client function can itself be named pageParam.
+  const pageValue = uniquifyName('pageParam', new Set([funcName, ...pathParams]))
+  const binding = pageValue === 'pageParam' ? pageValue : `pageParam: ${pageValue}`
+  const page = `${pageValue} === undefined ? params : { ...params, ${JSON.stringify(pageParamName)}: ${pageValue} as never }`
+  // Keep identifier positions distinct from the JSON-quoted property above.
+  const args = pathParams.map(clientIdentifier)
+  args.push(page)
+  const queryFnBody = `({ ${binding} }) => ${clientIdentifier(funcName)}(${args.join(', ')})`
 
   lines.push(
     ...buildOverloadedHead({
@@ -849,7 +734,7 @@ function buildInfiniteQueryHook(
   lines.push(`    queryKey: ${queryKeyCall},`)
   lines.push(`    queryFn: ${queryFnBody},`)
   lines.push(`    initialPageParam: undefined,`)
-  lines.push(`    // Override getNextPageParam in options to enable actual pagination.`)
+  lines.push(`    // No next page is inferred; this hook fetches only the initial page.`)
   lines.push(`    getNextPageParam: () => undefined,`)
   lines.push(`    staleTime: ${staleTime},`)
   lines.push(`    gcTime: ${gcTime},`)
@@ -1050,7 +935,9 @@ function buildMutationHook(
       `  options?: Omit<UseMutationOptions<${dataType}, ${op.errorType}, ${variablesType}>, 'mutationFn'>,`
     )
   }
-  lines.push(`) {`)
+  const context = optimistic ? ', OptimisticContext<TContext>' : ''
+  const typeArgs = `${dataType}, ${op.errorType}, ${variablesType}${context}`
+  lines.push(`): UseMutationResult<${typeArgs}> {`)
 
   const shouldInvalidate = autoInvalidate && invalidateInfo !== undefined
   if (shouldInvalidate || optimistic) {
@@ -1058,13 +945,9 @@ function buildMutationHook(
   }
   if (optimistic) {
     lines.push(`  const mutationOptions = _withOptimisticUpdate(queryClient, options)`)
-    lines.push(
-      `  return useMutation<${dataType}, ${op.errorType}, ${variablesType}, OptimisticContext<TContext>>({`
-    )
-  } else {
-    lines.push(`  return useMutation<${dataType}, ${op.errorType}, ${variablesType}>({`)
   }
-  lines.push(...buildMutationKeyLines(funcName, mutationKeys))
+  lines.push(`  return useMutation<${typeArgs}>({`)
+  lines.push(...buildMutationKeyLines(op.clientName, mutationKeys))
   lines.push(`    mutationFn: ${mutationFnBody},`)
   // Spread options first so caller can override mutationFn-unrelated options (e.g. retry, meta).
   // onSuccess must come AFTER the spread so the auto-invalidation logic always runs —
@@ -1159,7 +1042,7 @@ function _withOptimisticUpdate<TData, TError, TVariables, TContext, TQueryData>(
       return onError?.(error, variables, result?.context, ...args)
     },
     onSuccess: (data, variables, result, ...args) =>
-      onSuccess?.(data, variables, result.context as TContext, ...args),
+      onSuccess?.(data, variables, result?.context as TContext, ...args),
     onSettled: (data, error, variables, result, ...args) => {
       if (result?.queryKey !== undefined) {
         void queryClient.invalidateQueries({ queryKey: result.queryKey })
@@ -1196,7 +1079,6 @@ function collectOperations(
   // receive the same numeric suffix that the client generator assigns. This keeps hook
   // imports in sync with client exports (e.g. getConfig -> getConfig_2, fetch -> fetch_2).
   const usedFuncNames = new Set<string>(CLIENT_INTERNAL_NAMES)
-  const usedHookNames = new Set<string>()
 
   const operations: OperationMeta[] = []
 
@@ -1216,7 +1098,7 @@ function collectOperations(
         }
         funcName = uniquifyName(funcName, usedFuncNames)
 
-        const hookName = uniquifyName('use' + capitalize(funcName), usedHookNames)
+        const hookName = 'use' + capitalize(funcName)
         const pathParams = extractPathParams(path)
         const { hasBody, bodyTypeName } = getBodyInfo(operation, writableVariantMap)
         // Use getParamPresence from openapi-zod-ts — it resolves $ref parameters and
@@ -1233,7 +1115,7 @@ function collectOperations(
         const deprecated = operation.deprecated === true
 
         // Pagination detection only applies to GET operations
-        const { isPaginated, pageParamName } =
+        const pageParamName =
           method === 'get'
             ? detectPagination(
                 operation,
@@ -1242,9 +1124,10 @@ function collectOperations(
                 pathParams,
                 infiniteQuery
               )
-            : { isPaginated: false, pageParamName: undefined }
+            : undefined
 
         operations.push({
+          clientName: funcName,
           funcName,
           hookName,
           method,
@@ -1255,7 +1138,6 @@ function collectOperations(
           hasQueryParams,
           hasRequiredQueryParams,
           deprecated,
-          isPaginated,
           pageParamName,
           errorType: errorTypeNames.get(funcName) ?? 'ApiError',
         })
@@ -1295,7 +1177,7 @@ function buildReactQueryImports(needs: ReactQueryImportNeeds): string[] {
         'type QueryKey',
       ],
     ],
-    [needs.mutations, ['useMutation', 'type UseMutationOptions']],
+    [needs.mutations, ['useMutation', 'type UseMutationOptions', 'type UseMutationResult']],
     [needs.queryClient, ['useQueryClient']],
     // The optimistic helpers need QueryKey too; infinite hooks may already import it.
     [
@@ -1308,12 +1190,34 @@ function buildReactQueryImports(needs: ReactQueryImportNeeds): string[] {
 
 /** Client imports: every operation function, ApiError, and per-operation error aliases in use. */
 function buildClientImports(operations: OperationMeta[]): string[] {
-  const funcNames = operations.map((op) => op.funcName).sort()
+  const funcNames = operations
+    .map(({ clientName, funcName }) =>
+      clientName === funcName ? funcName : `${clientName} as ${funcName}`
+    )
+    .sort()
   const errorAliases = [...new Set(operations.map((op) => op.errorType))]
     .filter((t) => t !== 'ApiError')
     .sort()
     .map((t) => `type ${t}`)
   return [...funcNames, 'type ApiError', ...errorAliases]
+}
+
+function allocateHookNames(operations: OperationMeta[], rqImports: string[]): Set<string> {
+  // Keep the client export stable even when its local binding would shadow
+  // a TanStack import. Allocate all primary hooks before their variants.
+  const reserved = new Set(rqImports)
+  for (const op of operations) {
+    if (op.method === 'get') reserved.add(queryOptionsFuncName(op.clientName))
+  }
+  const usedHookNames = new Set([...reserved, ...operations.map((op) => op.clientName)])
+  for (const op of operations) {
+    if (reserved.has(op.clientName)) {
+      op.funcName = uniquifyName(`_${op.clientName}Client`, usedHookNames)
+    }
+    op.hookName = uniquifyName(op.hookName, usedHookNames)
+  }
+
+  return usedHookNames
 }
 
 export function generateHooks(
@@ -1339,6 +1243,22 @@ export function generateHooks(
   // Separate GET vs mutation operations
   const getOps = operations.filter((op) => op.method === 'get')
   const mutationOps = operations.filter((op) => op.method !== 'get')
+
+  // Determine which react-query exports to import
+  const hasQueries = getOps.length > 0
+  const hasMutations = mutationOps.length > 0
+  const needsOptimistic = optimisticUpdates && hasMutations
+  const rqImports = buildReactQueryImports({
+    queries: hasQueries,
+    useQueries: queries && getOps.some((op) => op.hasQueryParams || op.pathParams.length > 0),
+    suspense: suspense && hasQueries,
+    infinite: getOps.some((op) => op.pageParamName !== undefined),
+    mutations: hasMutations,
+    queryClient: (autoInvalidate || optimisticUpdates) && hasMutations,
+    optimistic: needsOptimistic,
+  })
+
+  const usedHookNames = allocateHookNames(operations, rqImports)
 
   // Group GET ops by resource for key factories
   const resourceToGetOps = new Map<string, OperationMeta[]>()
@@ -1376,7 +1296,7 @@ export function generateHooks(
     } else if (listOps.length > 1) {
       for (const op of listOps) {
         const entry: KeyEntry = {
-          key: op.funcName,
+          key: op.clientName,
           funcName: op.funcName,
           pathParams: [],
           hasQueryParams: op.hasQueryParams,
@@ -1401,7 +1321,7 @@ export function generateHooks(
     } else if (detailOps.length > 1) {
       for (const op of detailOps) {
         const entry: KeyEntry = {
-          key: op.funcName,
+          key: op.clientName,
           funcName: op.funcName,
           pathParams: op.pathParams,
           hasQueryParams: op.hasQueryParams,
@@ -1418,10 +1338,6 @@ export function generateHooks(
   // Build queryOptions factories and query hooks (and suspense/infinite variants if enabled)
   const queryOptionsBlocks: string[] = []
   const queryHookBlocks: string[] = []
-  let needsUseInfiniteQuery = false
-  let needsUseQueries = false
-  // useXxxQueries names must not collide with any operation's own hook name.
-  const usedHookNames = new Set(operations.map((op) => op.hookName))
   for (const op of getOps) {
     const info = opToKeyInfo.get(op.funcName)
     if (info === undefined) continue
@@ -1438,21 +1354,27 @@ export function generateHooks(
     )
     if (suspense) {
       queryHookBlocks.push(
-        buildSuspenseQueryHook(op, factoryName, keyEntry, effectiveStaleTime, effectiveGcTime)
+        buildSuspenseQueryHook(
+          uniquifyName(`useSuspense${capitalize(op.clientName)}`, usedHookNames),
+          op,
+          factoryName,
+          keyEntry,
+          effectiveStaleTime,
+          effectiveGcTime
+        )
       )
     }
     if (queries) {
       const queriesHookName = uniquifyName(`${op.hookName}Queries`, usedHookNames)
       const queriesHook = buildQueriesHook(op, queriesHookName)
       if (queriesHook !== undefined) {
-        needsUseQueries = true
         queryHookBlocks.push(queriesHook)
       }
     }
-    if (op.isPaginated && op.pageParamName !== undefined) {
-      needsUseInfiniteQuery = true
+    if (op.pageParamName !== undefined) {
       queryHookBlocks.push(
         buildInfiniteQueryHook(
+          uniquifyName(`use${capitalize(op.clientName)}Infinite`, usedHookNames),
           op,
           factoryName,
           keyEntry,
@@ -1493,20 +1415,6 @@ export function generateHooks(
     )
   }
 
-  // Determine which react-query exports to import
-  const hasQueries = getOps.length > 0
-  const hasMutations = mutationOps.length > 0
-  const needsOptimistic = optimisticUpdates && hasMutations
-  const rqImports = buildReactQueryImports({
-    queries: hasQueries,
-    useQueries: needsUseQueries,
-    suspense: suspense && hasQueries,
-    infinite: needsUseInfiniteQuery,
-    mutations: hasMutations,
-    queryClient: (autoInvalidate || optimisticUpdates) && hasMutations,
-    optimistic: needsOptimistic,
-  })
-
   // Build file content
   const lines: string[] = []
   lines.push('// This file is auto-generated by @codewithagents/openapi-react-query — do not edit')
@@ -1527,6 +1435,18 @@ export function generateHooks(
   if (queryOptionsBlocks.length > 0) {
     lines.push('// ── Query options factories ──────────────────────────────────')
     lines.push('')
+    lines.push(
+      `// TanStack v5 added a middle overload for options without skipToken.
+// Preserve its tagged key and exact result without importing version-specific types.
+type _FactoryOptions<Q, E, D> = typeof queryOptions<Q, E, D> extends {
+  (options: infer B): infer S
+  (options: infer C): infer T
+} ? Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends B ? S
+  : Omit<UseQueryOptions<Q, E, D>, 'queryFn'> extends C ? T
+  : UseQueryOptions<Q, E, D> & Pick<ReturnType<typeof queryOptions<Q, E, D>>, 'queryKey'>
+  : never`,
+      ''
+    )
     lines.push(queryOptionsBlocks.join('\n\n'))
     lines.push('')
   }
