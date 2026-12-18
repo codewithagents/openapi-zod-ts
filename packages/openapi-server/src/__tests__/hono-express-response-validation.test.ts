@@ -10,7 +10,8 @@ import type { AddressInfo } from 'node:net'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { Hono } from 'hono'
 import express from 'express'
-import { generateRouter, generateExpressRouter } from '../plugins/router.js'
+import Fastify, { type FastifyPluginAsync } from 'fastify'
+import { generateRouter, generateExpressRouter, generateFastifyRouter } from '../plugins/router.js'
 import { generateService } from '../plugins/service.js'
 import { emitSharedErrorsFile } from '../plugins/errors-emitter.js'
 import { cleanupRuntimeScratch, loadGeneratedModule } from './runtime-helpers.js'
@@ -53,7 +54,7 @@ const spec: OpenAPIV3_1.Document = {
           '200': json({
             type: 'object',
             required: ['count'],
-            properties: { count: { type: 'integer' } },
+            properties: { count: { type: 'integer', minimum: 0 }, mean: { type: 'number' } },
           }),
         },
       },
@@ -133,6 +134,42 @@ async function expressCaller(opts: object): Promise<Caller> {
     }
   }
 }
+
+async function fastifyCaller(opts: object): Promise<Caller> {
+  const mod = await loadGeneratedModule<{ createRouter: (s: unknown) => FastifyPluginAsync }>({
+    'router.ts': generateFastifyRouter(spec, opts).content,
+    'schemas.ts': schemasTs,
+  })
+  return async (url) => {
+    const app = Fastify()
+    try {
+      await app.register(mod.createRouter(service))
+      const res = await app.inject({ method: 'GET', url })
+      return { status: res.statusCode, body: res.json() }
+    } finally {
+      await app.close()
+    }
+  }
+}
+
+it.each([
+  ['Fastify', fastifyCaller],
+  ['Hono', honoCaller],
+  ['Express', expressCaller],
+] as const)(
+  '%s: inline integer responses reject fractions but numbers allow them',
+  async (_, makeCaller) => {
+    const call = await makeCaller(rvOpts)
+    results['getStats'] = { count: 3, mean: 1.5 }
+    expect(await call('/stats')).toEqual({ status: 200, body: results['getStats'] })
+    results['getStats'] = { count: 2 ** 53 }
+    expect((await call('/stats')).status).toBe(200)
+    results['getStats'] = { count: 1.5, mean: 1.5 }
+    expect((await call('/stats')).status).toBe(500)
+    results['getStats'] = { count: -1 }
+    expect((await call('/stats')).status).toBe(500)
+  }
+)
 
 describe.each([
   ['Hono', honoCaller],
@@ -218,7 +255,9 @@ describe('emit_response_validation emission', () => {
     const withRv = gen(spec, rvOpts).content
     expect(withRv).toContain("import { PetSchema } from './schemas.js'")
     expect(withRv).toContain('z.array(PetSchema).safeParse(')
-    expect(withRv).toContain('z.object({ count: z.number() }).safeParse(')
+    expect(withRv).toContain(
+      'z.object({ count: z.number().min(0).refine(Number.isInteger), mean: z.number().optional() }).safeParse('
+    )
   })
 
   it('a bare named schema does not pull in the z import on its own', () => {

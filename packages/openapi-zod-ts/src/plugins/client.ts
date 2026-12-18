@@ -363,16 +363,57 @@ function pickResponseContent(
   return null
 }
 
+function resolveSuccessResponse(
+  response: ResponseObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
+): ResponseObject | undefined {
+  const seen = new Set<string>()
+  while (isRef(response)) {
+    if (seen.has(response.$ref)) return undefined
+    seen.add(response.$ref)
+    response = resolveJsonPointer(spec, response.$ref) as
+      ResponseObject | ReferenceObject | undefined
+  }
+  return response
+}
+
+/** Collect every empty alternative before choosing the first usable body (200, 201, ...). */
+function collectSuccessResponses(
+  responses: Record<string, ResponseObject | ReferenceObject>,
+  spec: OpenAPIV3_1.Document
+) {
+  const emptyStatuses: string[] = []
+  const bodies: NonNullable<ResponseObject['content']>[] = []
+  const successes = Object.keys(responses)
+    .filter((code) => /^2\d\d$/.test(code))
+    .sort()
+  for (const code of successes) {
+    if (code === '204' || code === '205') {
+      emptyStatuses.push(code)
+      continue
+    }
+    const response = resolveSuccessResponse(responses[code], spec)
+    if (response === undefined) continue
+    const { content } = response
+    if (content === undefined || Object.keys(content).length === 0) emptyStatuses.push(code)
+    // Keep body selection limited to inline Response Objects as before. A local
+    // reference still tells us when the selected decoder must be skipped.
+    else if (!isRef(responses[code])) bodies.push(content)
+  }
+  return { emptyStatuses, bodies }
+}
+
 // fallow-ignore-next-line complexity
 function getReturnType(
   operation: OperationObject,
-  spec?: OpenAPIV3_1.Document,
-  importsOut?: Set<string>
+  spec: OpenAPIV3_1.Document,
+  importsOut: Set<string>
 ): {
   typeName: string
   isArray: boolean
   isVoid: boolean
   bodyKind: ResponseBodyKind
+  jsonSchema?: SchemaObject | ReferenceObject
   emptyStatuses: string[]
 } {
   const responses = operation.responses as
@@ -386,20 +427,8 @@ function getReturnType(
       emptyStatuses: [],
     }
 
-  // Both No Content and Reset Content forbid a response body.
-  const emptyStatuses = ['204', '205'].filter((code) => responses[code] !== undefined)
-
-  // Check 200 first, then 201
-  for (const code of ['200', '201']) {
-    const response = responses[code]
-    if (response === undefined) continue
-    if (isRef(response)) continue
-
-    const resp = response as ResponseObject
-    const content = resp.content as
-      Record<string, { schema?: SchemaObject | ReferenceObject }> | undefined
-    if (content === undefined) continue
-
+  const { emptyStatuses, bodies } = collectSuccessResponses(responses, spec)
+  for (const content of bodies) {
     const picked = pickResponseContent(content)
     if (picked === null) continue
 
@@ -407,11 +436,15 @@ function getReturnType(
       if (picked.entry.schema === undefined) continue
       // Collect component schema names referenced anywhere in the response type so
       // inline-expanded objects/arrays (e.g. { data: User[] }) import their members.
-      if (importsOut !== undefined && spec !== undefined) {
-        collectComponentRefNames(picked.entry.schema, spec, importsOut)
-      }
+      collectComponentRefNames(picked.entry.schema, spec, importsOut)
       const resolved = resolveSchema(picked.entry.schema, spec)
-      return { ...resolved, isVoid: false, bodyKind: 'json', emptyStatuses }
+      return {
+        ...resolved,
+        isVoid: false,
+        bodyKind: 'json',
+        jsonSchema: picked.entry.schema,
+        emptyStatuses,
+      }
     }
 
     if (picked.kind === 'text') {
@@ -1040,36 +1073,14 @@ function getRequestBodySchemaName(operation: OperationObject): string | undefine
   return refToTypeName((jsonContent.schema as ReferenceObject).$ref)
 }
 
-/** Get the $ref schema name and isArray from a 200/201 response, if any. */
-// fallow-ignore-next-line complexity
+/** Validate only the JSON body selected for the return type, never a later status. */
 function getResponseSchemaName(
-  operation: OperationObject
+  schema: SchemaObject | ReferenceObject | undefined
 ): { name: string; isArray: boolean } | undefined {
-  const responses = operation.responses as
-    Record<string, ResponseObject | ReferenceObject> | undefined
-  if (responses === undefined) return undefined
-  for (const code of ['200', '201']) {
-    const response = responses[code]
-    if (response === undefined || isRef(response)) continue
-    const resp = response as ResponseObject
-    const content = resp.content as
-      Record<string, { schema?: SchemaObject | ReferenceObject }> | undefined
-    if (content === undefined) continue
-    const jsonContent = content['application/json']
-    if (jsonContent === undefined || jsonContent.schema === undefined) continue
-    const schema = jsonContent.schema
-    if (isRef(schema)) {
-      return { name: refToTypeName((schema as ReferenceObject).$ref), isArray: false }
-    }
-    // Array of $ref items
-    const s = schema as SchemaObject
-    if (s.type === 'array') {
-      const items = (s as OpenAPIV3_1.ArraySchemaObject).items as
-        SchemaObject | ReferenceObject | undefined
-      if (items !== undefined && isRef(items)) {
-        return { name: refToTypeName((items as ReferenceObject).$ref), isArray: true }
-      }
-    }
+  if (schema === undefined) return undefined
+  if (isRef(schema)) return { name: refToTypeName(schema.$ref), isArray: false }
+  if (schema.type === 'array' && isRef(schema.items)) {
+    return { name: refToTypeName(schema.items.$ref), isArray: true }
   }
   return undefined
 }
@@ -2057,7 +2068,7 @@ function buildOperation(
   const requestBodySchemaName =
     options?.schemaNames !== undefined ? getRequestBodySchemaName(operation) : undefined
   const responseSchemaName =
-    options?.schemaNames !== undefined ? getResponseSchemaName(operation) : undefined
+    options?.schemaNames !== undefined ? getResponseSchemaName(returnType.jsonSchema) : undefined
 
   resolveOperationTypes(bodyInfo, returnType, typeNames, aliases)
   const needsZ = addOperationSchemaNames(

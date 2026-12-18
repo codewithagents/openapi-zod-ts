@@ -1,3 +1,12 @@
+import { withBooleanReferences } from '../utils/normalize-nullable.js'
+import {
+  arrayShape,
+  containsBoolean,
+  hasBooleanItems,
+  isRef,
+  isTupleIntersection,
+  type SchemaNode,
+} from '../utils/schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { toPropertyKey, toTypeName, uniquifyName, refToTypeName } from '../utils/naming.js'
 import { isDeepRef, resolveJsonPointer } from '../utils/ref-resolver.js'
@@ -7,7 +16,6 @@ import {
   readShapeProperties,
   filterAllOfMembersForRead,
   effectiveWriteProperties,
-  rawSchemaNameFromRef,
   schemaHasSplitProperties,
 } from '../utils/writable-variants.js'
 
@@ -17,12 +25,7 @@ export interface GeneratedFile {
 }
 
 type SchemaObject = OpenAPIV3_1.SchemaObject
-type ArraySchemaObject = OpenAPIV3_1.ArraySchemaObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
-
-function isRef(schema: SchemaObject | ReferenceObject): schema is ReferenceObject {
-  return '$ref' in schema
-}
 
 /**
  * Build a rename map from raw schema names to unique TypeScript identifiers.
@@ -85,33 +88,38 @@ function objectTypeString(
  */
 function arrayTypeString(
   schema: SchemaObject,
-  renameMap?: Map<string, string>,
-  spec?: OpenAPIV3_1.Document,
-  visited?: Set<string>
+  render: (node: SchemaNode) => string,
+  writable = false
 ): string {
-  // prefixItems (OpenAPI 3.1 / JSON Schema 2020-12): fixed-position tuple elements
-  const prefixItems = (
-    schema as SchemaObject & { prefixItems?: (SchemaObject | ReferenceObject)[] }
-  ).prefixItems
-  if (prefixItems !== undefined && prefixItems.length > 0) {
-    const tupleElements = prefixItems.map((item) =>
-      schemaToTypeString(item, renameMap, spec, visited)
+  const { items, prefix, required } = arrayShape(schema, writable)
+  if (prefix !== undefined) {
+    if (required > prefix.length) return 'never'
+    const elements = prefix.map((node, index) =>
+      index < required ? render(node) : `(${render(node)})?`
     )
-    const arraySchema = schema as ArraySchemaObject
-    const restItems = arraySchema.items as SchemaObject | ReferenceObject | undefined
-    if (restItems !== undefined) {
-      // Tuple with rest: [T0, T1, ...Rest[]]
-      return `[${tupleElements.join(', ')}, ...${schemaToTypeString(restItems, renameMap, spec, visited)}[]]`
-    }
-    return `[${tupleElements.join(', ')}]`
+    if (items !== undefined) elements.push(`...${arrayOf(schema, items, render(items))}`)
+    const tuple = `[${elements.join(', ')}]`
+    return items !== undefined && hasBooleanItems(schema)
+      ? boundOpenTuple(tuple, schema, prefix.length)
+      : tuple
   }
+  return items === undefined ? 'unknown[]' : arrayOf(schema, items, render(items))
+}
 
-  const arraySchema = schema as ArraySchemaObject
-  const items = arraySchema.items as SchemaObject | ReferenceObject | undefined
-  if (items !== undefined) {
-    return `${schemaToTypeString(items, renameMap, spec, visited)}[]`
+function arrayOf(schema: SchemaObject, items: SchemaNode, type: string): string {
+  // Group unions and intersections before applying [] to a boolean-schema array.
+  if (/[|&]/.test(type) && (hasBooleanItems(schema) || containsBoolean(items))) return `(${type})[]`
+  return `${type}[]`
+}
+
+// Constrain literal lengths without expanding untrusted numeric bounds into huge tuples.
+function boundOpenTuple(tuple: string, schema: SchemaObject, prefixLength: number): string {
+  const bounds: string[] = []
+  if (schema.minItems !== undefined && schema.minItems > prefixLength) {
+    bounds.push(`${schema.minItems - 1}: unknown`)
   }
-  return 'unknown[]'
+  if (schema.maxItems !== undefined) bounds.push(`${schema.maxItems}?: never`)
+  return bounds.length ? `(${tuple} & { ${bounds.join('; ')} })` : tuple
 }
 
 /** Return an inline comment for date/date-time formats, or '' for others. */
@@ -126,11 +134,12 @@ function formatComment(schema: SchemaObject): string {
 // pre-existing size, tracked in #228
 // fallow-ignore-next-line complexity
 function schemaToTypeString(
-  schema: SchemaObject | ReferenceObject,
+  schema: SchemaNode,
   renameMap?: Map<string, string>,
   spec?: OpenAPIV3_1.Document,
   visited?: Set<string>
 ): string {
+  if (typeof schema === 'boolean') return schema ? 'unknown' : 'never'
   if (isRef(schema)) {
     const ref = schema.$ref
     if (spec !== undefined && isDeepRef(ref)) {
@@ -161,7 +170,8 @@ function schemaToTypeString(
   if (Array.isArray(schema.type)) {
     const types = (schema.type as string[]).map((t) => {
       if (t === 'null') return 'null'
-      if (t === 'array') return arrayTypeString(schema, renameMap, spec, visited)
+      if (t === 'array')
+        return arrayTypeString(schema, (node) => schemaToTypeString(node, renameMap, spec, visited))
       if (t === 'object') return objectTypeString(schema, renameMap, spec, visited)
       return primitiveToTs(t, schema.format as string | undefined)
     })
@@ -194,6 +204,9 @@ function schemaToTypeString(
       parts.push(inlineObjectType(schema, renameMap, spec, visited))
     }
     if (parts.length === 1) return parts[0]!
+    if (containsBoolean(schema)) {
+      return parts.map((part) => (part.includes(' | ') ? `(${part})` : part)).join(' & ')
+    }
     return parts.join(' & ')
   }
 
@@ -215,7 +228,7 @@ function schemaToTypeString(
 
   // array
   if (type === 'array') {
-    return arrayTypeString(schema, renameMap, spec, visited)
+    return arrayTypeString(schema, (node) => schemaToTypeString(node, renameMap, spec, visited))
   }
 
   // object
@@ -238,39 +251,21 @@ function schemaToTypeString(
  * All other paths (read types, plain types) use the original schemaToTypeString unchanged.
  */
 function schemaToWritableTypeString(
-  schema: SchemaObject | ReferenceObject,
+  schema: SchemaNode,
   writableVariantMap: Map<string, string>,
   renameMap?: Map<string, string>,
   spec?: OpenAPIV3_1.Document,
   visited?: Set<string>
 ): string {
-  if (isRef(schema)) {
-    const ref = schema.$ref
-    // Check if this component ref has a writable variant; if so, emit XWritable.
-    const rawName = rawSchemaNameFromRef(ref)
-    if (rawName !== undefined) {
-      const writableName = writableVariantMap.get(rawName)
-      if (writableName !== undefined) {
-        return writableName
-      }
-    }
-    // Fall back to the standard ref rendering (handles deep refs, renames, etc.).
+  const names = new Map([...(renameMap ?? []), ...writableVariantMap])
+  // Preserve the legacy projection for ordinary inline arrays and dictionaries.
+  if (typeof schema === 'boolean' || isRef(schema) || containsBoolean(schema))
+    return schemaToTypeString(schema, names, spec, visited)
+  if (schema.type === 'array')
+    return arrayTypeString(schema, (node) => schemaToTypeString(node, names, spec, visited), true)
+  if (schema.additionalProperties !== undefined && !schema.properties)
     return schemaToTypeString(schema, renameMap, spec, visited)
-  }
-
-  // array: recurse into items with the writable-aware renderer
-  if ((schema as SchemaObject).type === 'array') {
-    const arraySchema = schema as OpenAPIV3_1.ArraySchemaObject
-    const items = arraySchema.items as SchemaObject | ReferenceObject | undefined
-    if (items !== undefined) {
-      return `${schemaToWritableTypeString(items, writableVariantMap, renameMap, spec, visited)}[]`
-    }
-    return 'unknown[]'
-  }
-
-  // For all other schema forms (objects, composites, primitives) delegate to the
-  // standard renderer: the writable rewrite is only needed for component $refs.
-  return schemaToTypeString(schema, renameMap, spec, visited)
+  return schemaToTypeString(schema, names, spec, visited)
 }
 
 /**
@@ -418,7 +413,7 @@ function buildWritableInterface(
 // fallow-ignore-next-line complexity
 function generateSchemaDeclaration(
   name: string,
-  schema: SchemaObject | ReferenceObject,
+  schema: SchemaNode,
   options?: TypesOptions,
   renameMap?: Map<string, string>,
   spec?: OpenAPIV3_1.Document,
@@ -428,6 +423,7 @@ function generateSchemaDeclaration(
   // otherwise fall back to the standard sanitization.
   const safeName = renameMap?.get(name) ?? toTypeName(name)
 
+  if (typeof schema === 'boolean') return `export type ${safeName} = ${schemaToTypeString(schema)}`
   if (isRef(schema)) {
     const ref = schema.$ref
     if (spec !== undefined && isDeepRef(ref)) {
@@ -436,7 +432,11 @@ function generateSchemaDeclaration(
         resolved !== undefined ? schemaToTypeString(resolved, renameMap, spec) : 'unknown'
       return `export type ${safeName} = ${inlineType}`
     }
-    return `export type ${safeName} = ${refToTypeName(ref, renameMap)}`
+    const readAlias = `export type ${safeName} = ${refToTypeName(ref, renameMap)}`
+    const writeAlias = writableVariantMap?.get(name)
+    return writeAlias && writableVariantMap
+      ? `${readAlias}\n\nexport type ${writeAlias} = ${schemaToWritableTypeString(schema, writableVariantMap, renameMap, spec)}`
+      : readAlias
   }
 
   // const keyword: single fixed value -> TS literal type alias
@@ -512,7 +512,7 @@ function generateSchemaDeclaration(
   // allOf with sibling properties: emit as merged type alias, not an interface.
   // Generating an interface here would only capture the sibling properties and silently
   // drop the allOf base types. schemaToTypeString handles the merge correctly.
-  if (schema.allOf !== undefined && schema.allOf.length > 0) {
+  if (schema.allOf !== undefined && schema.allOf.length > 0 && !isTupleIntersection(schema)) {
     const writableName = writableVariantMap?.get(name)
     if (writableName !== undefined) {
       // Read shape: rebuild allOf with writeOnly properties removed from inline members.
@@ -541,7 +541,16 @@ function generateSchemaDeclaration(
         renameMap,
         spec
       )
-      return `export type ${safeName} = Record<string, ${valType}>`
+      const readDecl = `export type ${safeName} = Record<string, ${valType}>`
+      const writableName = writableVariantMap?.get(name)
+      if (!writableName || !writableVariantMap) return readDecl
+      const writeValue = schemaToWritableTypeString(
+        schema.additionalProperties,
+        writableVariantMap,
+        renameMap,
+        spec
+      )
+      return `${readDecl}\n\nexport type ${writableName} = Record<string, ${writeValue}>`
     }
 
     // Check if this schema has a writable variant (readOnly/writeOnly properties present)
@@ -600,8 +609,17 @@ function generateSchemaDeclaration(
     return `export type ${safeName} =\n${lines.join('\n')}`
   }
 
-  // allOf / anyOf / oneOf or other -> type alias
+  // Named arrays can themselves carry writable references in tuple positions.
   const typeStr = schemaToTypeString(schema, renameMap, spec)
+  const writable = writableVariantMap?.get(name)
+  if (writable && writableVariantMap) {
+    const writeType = schemaToTypeString(
+      schema,
+      new Map([...(renameMap ?? []), ...writableVariantMap]),
+      spec
+    )
+    return `export type ${safeName} = ${typeStr}\n\nexport type ${writable} = ${writeType}`
+  }
   return `export type ${safeName} = ${typeStr}`
 }
 
@@ -699,6 +717,7 @@ export function generateTypes(
   options?: TypesOptions,
   writableVariantMap?: Map<string, string>
 ): GeneratedFile {
+  spec = withBooleanReferences(spec)
   const schemas = spec.components?.schemas as
     Record<string, SchemaObject | ReferenceObject> | undefined
 

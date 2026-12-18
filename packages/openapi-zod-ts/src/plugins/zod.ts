@@ -1,3 +1,12 @@
+import { withBooleanReferences } from '../utils/normalize-nullable.js'
+import {
+  arrayShape,
+  hasBooleanItems,
+  childSchemas,
+  containsBoolean,
+  isRef,
+  type SchemaNode,
+} from '../utils/schema-node.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { toPropertyKey, toTypeName, uniquifyName } from '../utils/naming.js'
 import { findRecursiveSchemaNames } from '../utils/recursive-schemas.js'
@@ -5,12 +14,7 @@ import type { GeneratedFile } from './types.js'
 
 type OperationObject = OpenAPIV3_1.OperationObject
 type SchemaObject = OpenAPIV3_1.SchemaObject
-type ArraySchemaObject = OpenAPIV3_1.ArraySchemaObject
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
-
-function isRef(schema: SchemaObject | ReferenceObject): schema is ReferenceObject {
-  return '$ref' in schema
-}
 
 function refToSchemaName(ref: string): string {
   // '#/components/schemas/Foo' -> 'FooSchema' (sanitized to a valid TS identifier)
@@ -201,7 +205,7 @@ function enumToZod(schema: SchemaObject): string {
 /**
  * Handle allOf/anyOf/oneOf composite schemas.
  * allOf chains members with .and(), merging any sibling properties as an extra intersection member.
- * anyOf and oneOf both produce z.union([...]).
+ * Boolean-bearing oneOf alternatives require exclusive matching, including through references.
  */
 function compositeToZod(schema: SchemaObject): string {
   if (schema.allOf !== undefined && schema.allOf.length > 0) {
@@ -219,9 +223,37 @@ function compositeToZod(schema: SchemaObject): string {
     const parts = (schema.anyOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
     return `z.union([${parts.join(', ')}])`
   }
-  // oneOf -> z.union([...])
-  const parts = (schema.oneOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
-  return `z.union([${parts.join(', ')}])`
+  const variants = schema.oneOf as SchemaNode[]
+  const combinator = containsBoolean(schema) ? 'xor' : 'union'
+  return `z.${combinator}([${variants.map(schemaToZod).join(', ')}])`
+}
+
+function tupleToZod(
+  schema: SchemaObject,
+  prefix: SchemaNode[],
+  required: number,
+  items?: SchemaNode
+): string {
+  if (required > prefix.length) return 'z.never()'
+  const tupleElements = prefix.map((item, index) =>
+    index < required ? schemaToZod(item) : `${schemaToZod(item)}.optional()`
+  )
+  let base = `z.tuple([${tupleElements.join(', ')}])`
+  // items after prefixItems is the rest type in JSON Schema 2020-12
+  if (items !== undefined) {
+    base += `.rest(${schemaToZod(items)})`
+    if (
+      hasBooleanItems(schema) &&
+      schema.minItems !== undefined &&
+      schema.minItems > prefix.length
+    ) {
+      base += `.refine((a) => a.length >= ${schema.minItems})`
+    }
+    if (hasBooleanItems(schema) && schema.maxItems !== undefined) {
+      base += `.refine((a) => a.length <= ${schema.maxItems})`
+    }
+  }
+  return base
 }
 
 /**
@@ -230,24 +262,9 @@ function compositeToZod(schema: SchemaObject): string {
  * applies nullable + default itself, so default must not be applied here).
  */
 function arraySchemaToZodBase(schema: SchemaObject): string {
-  const arraySchema = schema as unknown as ArraySchemaObject
+  const { items, prefix, required } = arrayShape(schema)
+  if (prefix !== undefined) return tupleToZod(schema, prefix, required, items)
 
-  // prefixItems (OpenAPI 3.1 / JSON Schema 2020-12): fixed-position tuple elements
-  const prefixItems = (
-    schema as SchemaObject & { prefixItems?: (SchemaObject | ReferenceObject)[] }
-  ).prefixItems
-  if (prefixItems !== undefined && prefixItems.length > 0) {
-    const tupleElements = prefixItems.map((item) => schemaToZod(item))
-    let base = `z.tuple([${tupleElements.join(', ')}])`
-    // items after prefixItems is the rest type in JSON Schema 2020-12
-    const restItems = arraySchema.items as SchemaObject | ReferenceObject | undefined
-    if (restItems !== undefined) {
-      base += `.rest(${schemaToZod(restItems)})`
-    }
-    return base
-  }
-
-  const items = arraySchema.items as SchemaObject | ReferenceObject | undefined
   let base: string
   if (items !== undefined) {
     base = `z.array(${schemaToZod(items)})`
@@ -329,7 +346,8 @@ function primitiveTypeToZod(schema: SchemaObject): string {
 }
 
 // fallow-ignore-next-line complexity
-function schemaToZod(schema: SchemaObject | ReferenceObject): string {
+function schemaToZod(schema: SchemaNode): string {
+  if (typeof schema === 'boolean') return schema ? 'z.unknown()' : 'z.never()'
   if (isRef(schema)) return refToZod(schema)
 
   // const keyword must be checked before type/enum handling (const overrides type in JSON Schema)
@@ -384,7 +402,8 @@ function inlineObjectZod(schema: SchemaObject): string {
 }
 
 /** Collect all #/components/schemas/ ref names reachable from a schema tree. */
-function collectRefsInto(schema: SchemaObject | ReferenceObject, out: Set<string>): void {
+function collectRefsInto(schema: SchemaNode, out: Set<string>): void {
+  if (typeof schema === 'boolean') return
   if (isRef(schema)) {
     if (schema.$ref.startsWith('#/components/schemas/')) {
       out.add(refToTypeName(schema.$ref))
@@ -392,30 +411,7 @@ function collectRefsInto(schema: SchemaObject | ReferenceObject, out: Set<string
     return
   }
 
-  for (const key of ['allOf', 'anyOf', 'oneOf'] as const) {
-    const list = schema[key] as (SchemaObject | ReferenceObject)[] | undefined
-    if (list !== undefined) {
-      for (const item of list) collectRefsInto(item, out)
-    }
-  }
-
-  if (schema.properties !== undefined) {
-    for (const propSchema of Object.values(
-      schema.properties as Record<string, SchemaObject | ReferenceObject>
-    )) {
-      collectRefsInto(propSchema, out)
-    }
-  }
-
-  const items = (schema as unknown as ArraySchemaObject).items
-  if (items !== undefined) collectRefsInto(items as SchemaObject | ReferenceObject, out)
-
-  if (
-    schema.additionalProperties !== undefined &&
-    typeof schema.additionalProperties === 'object'
-  ) {
-    collectRefsInto(schema.additionalProperties as SchemaObject | ReferenceObject, out)
-  }
+  for (const child of childSchemas(schema)) collectRefsInto(child, out)
 }
 
 /**
@@ -479,7 +475,7 @@ function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>
 
 function generateSchemaDeclaration(
   name: string,
-  schema: SchemaObject | ReferenceObject,
+  schema: SchemaNode,
   modelTypeName?: string
 ): string {
   // Sanitize schema name to a valid TS identifier (e.g. 'Foo-bar' -> 'FooBar')
@@ -709,6 +705,7 @@ function emitSynthesizedResponseSchemas(spec: OpenAPIV3_1.Document): string[] {
 }
 
 export function generateZodSchemas(spec: OpenAPIV3_1.Document): GeneratedFile {
+  spec = withBooleanReferences(spec)
   const schemas = spec.components?.schemas as
     Record<string, SchemaObject | ReferenceObject> | undefined
 
