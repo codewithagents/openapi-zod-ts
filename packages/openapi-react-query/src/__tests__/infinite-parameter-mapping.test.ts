@@ -15,32 +15,12 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
   ])('substitutes pageParam for $wire as $client ($mode)', async ({ wire, client, mode }) => {
     const detail = mode === 'detail'
     const spec = moonCatalog(wire, mode)
-    const { content } = generateHooks(spec, {
-      staleTime: 0,
-      gcTime: 0,
-      infiniteQuery: mode === 'config' ? true : 'auto',
-    })
-    const requests: string[] = []
-    const api = loadModule(generateClient(spec).content, {
-      './client-config.js': {
-        getConfig: () => ({
-          fetch: async (url: string) => {
-            requests.push(url)
-            return Response.json([])
-          },
-        }),
-      },
-    })
-    const hooks = loadModule(content, {
-      './client.js': api,
-      '@tanstack/react-query': { useInfiniteQuery: (options: unknown) => options },
-    }) as {
-      useListMoonsInfinite(...args: [...path: string[], params: Record<string, unknown>]): {
-        queryFn(context: { pageParam: unknown }): Promise<unknown>
-        initialPageParam: unknown
-      }
-    }
-    const { queryFn, initialPageParam } = hooks.useListMoonsInfinite(...(detail ? ['luna'] : []), {
+    const { useInfinite, requests } = loadInfiniteHook(
+      spec,
+      'useListMoonsInfinite',
+      mode === 'config' ? true : 'auto'
+    )
+    const { queryFn, initialPageParam } = useInfinite(...(detail ? ['luna'] : []), {
       [client]: wire === 'cursor' ? '25' : 25,
       planet: 'Mars',
     })
@@ -50,6 +30,64 @@ describe('generateHooks — #452: infinite queryFn uses client parameter names',
     expect(requests).toEqual([`${path}?${wire}=25&planet=Mars`, `${path}?${wire}=50&planet=Mars`])
   })
 })
+
+it('#495: keeps boardId and uses the caller page until React Query supplies a page', async () => {
+  const spec: OpenAPIV3_1.Document = {
+    openapi: '3.1.0',
+    info: { title: 'Board API', version: '1' },
+    paths: {
+      '/boards/{boardId}/cards': {
+        get: {
+          operationId: 'listCards',
+          ...{ 'x-infinite': true },
+          parameters: [
+            { name: 'boardId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'page', in: 'query', schema: { type: 'integer' } },
+          ],
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+    },
+  }
+  const { useInfinite, requests } = loadInfiniteHook(spec, 'useListCardsInfinite')
+  const { queryFn, initialPageParam } = useInfinite('board-7', { page: 2 })
+  await queryFn({ pageParam: initialPageParam })
+  await queryFn({ pageParam: 3 })
+  expect(requests).toEqual(['/boards/board-7/cards?page=2', '/boards/board-7/cards?page=3'])
+})
+
+function loadInfiniteHook(
+  spec: OpenAPIV3_1.Document,
+  name: string,
+  infiniteQuery: true | 'auto' = 'auto'
+) {
+  const { content } = generateHooks(spec, {
+    staleTime: 0,
+    gcTime: 0,
+    infiniteQuery,
+  })
+  const requests: string[] = []
+  const api = loadModule(generateClient(spec).content, {
+    './client-config.js': {
+      getConfig: () => ({
+        fetch: async (url: string) => {
+          requests.push(url)
+          return Response.json([])
+        },
+      }),
+    },
+  })
+  const hooks = loadModule(content, {
+    './client.js': api,
+    '@tanstack/react-query': { useInfiniteQuery: (options: unknown) => options },
+  }) as {
+    [name: string]: (...args: [...path: string[], params: Record<string, unknown>]) => {
+      queryFn(context: { pageParam: unknown }): Promise<unknown>
+      initialPageParam: unknown
+    }
+  }
+  return { useInfinite: hooks[name]!, requests }
+}
 
 function moonCatalog(wire: string, mode: string): OpenAPIV3_1.Document {
   const detail = mode === 'detail'

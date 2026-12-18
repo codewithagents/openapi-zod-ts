@@ -35,6 +35,17 @@ const spec: OpenAPIV3_1.Document = {
     },
   },
   paths: {
+    '/boards/{boardId}/cards': {
+      get: {
+        operationId: 'listCards',
+        ...{ 'x-infinite': true },
+        parameters: [
+          { name: 'boardId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer' } },
+        ],
+        responses: { '200': { description: 'OK' } },
+      },
+    },
     '/pets': {
       get: {
         operationId: 'listPets',
@@ -177,6 +188,8 @@ describe('hooks against a split_by_tag client', () => {
       'index.ts':
         "export * from './models.js'\nexport * from './client-config.js'\nexport * from './client.js'\n",
       [hooks.filename]: hooks.content,
+      'consumer.ts': `import { useListCardsInfinite } from './hooks.js'
+        useListCardsInfinite('board-7', { page: 2 })`,
     }
     for (const f of clientFiles) files[f.filename] = f.content
     expect(compile(files)).toEqual([])
