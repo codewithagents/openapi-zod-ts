@@ -1,4 +1,5 @@
 import {
+  emitBracketQueryHelper,
   emitIntegerInput,
   queryParamZodExpr,
   wireParamZodExpr,
@@ -159,20 +160,6 @@ function delimiterChar(style: 'csv' | 'ssv' | 'psv'): string {
 
 function queryKey(name: string): string {
   return /^[a-zA-Z0-9_\[\]-]+$/.test(name) ? "'" + name + "'" : JSON.stringify(name)
-}
-
-/** Keep the bracket parser static; the parameter name is only a runtime argument. */
-function emitBracketQueryHelper(lines: string[], operations: RouteOperation[]): void {
-  if (!operations.some((op) => op.queryParams.some((q) => q.isDeepObject))) return
-  lines.push(
-    'function _bracketQuery(query: Record<string, unknown>, name: string, first: boolean) {',
-    "  const prefix = name + '['",
-    '  return Object.fromEntries(Object.entries(query)',
-    "    .filter(([key]) => key.startsWith(prefix) && key.endsWith(']'))",
-    '    .map(([key, value]) => [key.slice(prefix.length, -1), first && Array.isArray(value) ? value[0] : value]))',
-    '}',
-    ''
-  )
 }
 
 /**

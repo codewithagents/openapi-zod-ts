@@ -74,6 +74,24 @@ function numericCheck(members?: number[], wire = false): string {
   return '.refine((v) => ' + guard + JSON.stringify(members) + '.includes(' + value + '))'
 }
 
+/** Keep the bracket parser static; the parameter name is only a runtime argument. */
+export function emitBracketQueryHelper(
+  lines: string[],
+  operations: { queryParams: QueryParam[] }[]
+): void {
+  if (!operations.some((op) => op.queryParams.some((q) => q.isDeepObject))) return
+  lines.push(
+    'function _bracketQuery(query: Record<string, unknown>, name: string, first: boolean, includeDirect = false) {',
+    '  if (includeDirect && Object.hasOwn(query, name)) return query[name]',
+    "  const prefix = name + '['",
+    '  return Object.fromEntries(Object.entries(query)',
+    "    .filter(([key]) => key.startsWith(prefix) && key.endsWith(']'))",
+    '    .map(([key, value]) => [key.slice(prefix.length, -1), first && Array.isArray(value) ? value[0] : value]))',
+    '}',
+    ''
+  )
+}
+
 // Check integrality in decimal before Number can round a fractional wire value.
 // A positive exponent moves the point right; trailing zeros absorb negative shifts.
 export function emitIntegerInput(

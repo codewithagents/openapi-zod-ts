@@ -1162,7 +1162,10 @@ describe('deepObject query param assembles bracket-notation keys into object', (
   it('Fastify: reshapes deepObject via preValidation hook and filter[ prefix assembly', () => {
     const { content } = generateFastifyRouter(deepSpec)
     expect(content).toContain('preValidation:')
-    expect(content).toContain('startsWith("filter[")')
+    expect(content).toContain('_bracketQuery(_dq, "filter", false, false)')
+    expect(content).toContain('key.startsWith(prefix)')
+    expect(content).toContain('key.slice(prefix.length, -1)')
+    expect(content).not.toContain('startsWith("filter[")')
     expect(content).toContain('z.coerce.number()')
   })
 

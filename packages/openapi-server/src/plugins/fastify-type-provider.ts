@@ -1,4 +1,5 @@
 import {
+  emitBracketQueryHelper,
   emitIntegerInput,
   queryParamZodExpr,
   wireParamZodExpr,
@@ -519,11 +520,8 @@ function buildPreValidationLines(queryParams: QueryParam[]): string[] | undefine
   for (const q of queryParams) {
     const key = /[^a-zA-Z0-9_$]/.test(q.name) ? JSON.stringify(q.name) : q.name
     if (q.isDeepObject === true) {
-      const prefixLen = q.rawName.length + 1
-      const bracketPrefix = q.rawName + '['
-      const direct = q.tsType === 'never' ? `_dq[${JSON.stringify(q.rawName)}] ?? ` : ''
       reshapedFields.push(
-        `        ${key}: ${direct}Object.fromEntries(Object.entries(_dq).filter(([k]) => k.startsWith(${JSON.stringify(bracketPrefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefixLen}, -1), v]))`
+        `        ${key}: _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, false, ${q.tsType === 'never'})`
       )
     } else if (q.delimiterStyle !== undefined) {
       const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
@@ -1017,6 +1015,7 @@ export function generateFastifyRouter(
   lines.push('')
   const problemJson = isProblemJson(options?.errorFormat)
   if (problemJson) lines.push(...fastifyProblemHelperLines())
+  emitBracketQueryHelper(lines, operations)
   emitIntegerInput(lines, operations)
   if (needsQueryArrayHelper(operations)) lines.push(...QUERY_ARRAY_HELPER_LINES)
   if (needsQueryListHelper(operations)) lines.push(...QUERY_LIST_HELPER_LINES)
