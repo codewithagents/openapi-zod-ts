@@ -81,12 +81,12 @@ export function emitBracketQueryHelper(
 ): void {
   if (!operations.some((op) => op.queryParams.some((q) => q.isDeepObject))) return
   lines.push(
-    'function _bracketQuery(query: Record<string, unknown>, name: string, first: boolean, includeDirect = false) {',
+    'function _bracketQuery(query: Record<string, unknown>, name: string, first: boolean | string[], includeDirect = false) {',
     '  if (includeDirect && Object.hasOwn(query, name)) return query[name]',
     "  const prefix = name + '['",
     '  return Object.fromEntries(Object.entries(query)',
     "    .filter(([key]) => key.startsWith(prefix) && key.endsWith(']'))",
-    '    .map(([key, value]) => [key.slice(prefix.length, -1), first && Array.isArray(value) ? value[0] : value]))',
+    '    .map(([key, value]) => [key.slice(prefix.length, -1), (first === true || (first && !first.includes(key.slice(prefix.length, -1)))) && Array.isArray(value) ? value[0] : value]))',
     '}',
     ''
   )
@@ -308,7 +308,10 @@ function queryParamBaseExpr(param: QueryParam, input: BooleanInput): string {
   const bool = input === 'raw' ? QUERY_BOOL_EXPR : 'z.boolean()'
   if (param.isDeepObject === true && param.deepObjectProperties !== undefined) {
     const propFields = param.deepObjectProperties.map((p) => {
-      const coerced = queryParamBaseExpr(p, 'raw')
+      const base = queryParamBaseExpr(p, 'raw')
+      const coerced = p.isArray
+        ? 'z.preprocess(v => typeof v === "string" ? [v] : v, ' + base + ')'
+        : base
       const key = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p.name) ? p.name : JSON.stringify(p.name)
       return `${key}: ${coerced}${p.required ? '' : '.optional()'}`
     })

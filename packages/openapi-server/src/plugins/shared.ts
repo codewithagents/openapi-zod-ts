@@ -245,10 +245,25 @@ function componentSchema(
   return schemaNode(target, spec)
 }
 
+/** Assertions on both sides of a 3.1 schema ref apply. Intersect like bounds;
+ * The parameter renderer emits inclusive and exclusive keywords independently. */
+function mergeSchemaKeywords(inner: Record<string, unknown>, outer: Record<string, unknown>) {
+  const merged = { ...inner, ...outer }
+  for (const key of ['minimum', 'exclusiveMinimum', 'maximum', 'exclusiveMaximum']) {
+    const a = inner[key]
+    const b = outer[key]
+    if (typeof a === 'number' && typeof b === 'number') {
+      merged[key] =
+        key === 'minimum' || key === 'exclusiveMinimum' ? Math.max(a, b) : Math.min(a, b)
+    }
+  }
+  return merged
+}
+
 /**
  * Resolve a schema that is a `$ref` to `#/components/schemas/<Name>` to that component schema,
  * following `$ref` to `$ref` chains. In OpenAPI 3.1 and later, keywords written next to a `$ref`
- * override the target's, the outermost ref winning, and the result is a new merged object; in 3.0.x
+ * intersect numeric ranges, the outermost ref winning otherwise, and the result is a new merged object; in 3.0.x
  * they are ignored. Without keywords to merge the result is the component schema itself.
  *
  * Anything that does not resolve is returned unchanged, as the original `$ref`: an inline schema,
@@ -272,10 +287,12 @@ export function resolveSchemaRef(
     const target = componentSchema(spec, refStr)
     if (target === undefined) return schema
     if (target === rejectParameter) return target
-    if (keepSiblings) overrides = { ...siblingKeywords(current), ...overrides }
+    if (keepSiblings) overrides = mergeSchemaKeywords(siblingKeywords(current), overrides)
     current = target
   }
-  return Object.keys(overrides).length === 0 ? current : { ...current, ...overrides }
+  return Object.keys(overrides).length === 0
+    ? current
+    : mergeSchemaKeywords({ ...current }, overrides)
 }
 
 // ── Service name ──────────────────────────────────────────────────────────────
@@ -507,9 +524,12 @@ function applyDeepObjectStyle(
       name: key,
       rawName: key,
       required: Array.isArray(s.required) && s.required.includes(key),
-      tsType: tsType === 'string[]' ? 'string' : tsType,
+      tsType,
     }
-    if (resolved && !isRef(resolved)) applyScalarConstraints(field, resolved)
+    if (resolved && !isRef(resolved)) {
+      applyArrayStyle(field, resolved, undefined, undefined, spec)
+      applyScalarConstraints(field, resolved)
+    }
     return field
   })
   const propFields = param.deepObjectProperties

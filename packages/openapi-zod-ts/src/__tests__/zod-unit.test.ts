@@ -670,24 +670,31 @@ describe('number validation constraints', () => {
     expect(out).not.toContain('.max(')
   })
 
-  it('exclusiveMinimum (numeric, OpenAPI 3.0 style) → .min(n)', () => {
-    // Covers the `typeof schema.exclusiveMinimum === 'number'` branch
-
-    expect(genSingle('A', { type: 'number', exclusiveMinimum: 0 } as any)).toContain(
-      'z.number().min(0)'
-    )
-  })
-
-  it('exclusiveMaximum (numeric, OpenAPI 3.0 style) → .max(n)', () => {
-    expect(genSingle('A', { type: 'integer', exclusiveMaximum: 100 } as any)).toContain(
-      'z.number().max(100)'
-    )
-  })
-
-  it('exclusiveMinimum + exclusiveMaximum both numeric → chained .min().max()', () => {
+  it('keeps 3.1 numeric exclusives independent of inclusive constraints', () => {
     expect(
-      genSingle('A', { type: 'number', exclusiveMinimum: 1, exclusiveMaximum: 99 } as any)
-    ).toContain('z.number().min(1).max(99)')
+      genSingle('A', {
+        type: 'number',
+        minimum: -1,
+        maximum: 3,
+        exclusiveMinimum: 0,
+        exclusiveMaximum: 2,
+      })
+    ).toContain('z.number().min(-1).max(3).gt(0).lt(2)')
+  })
+
+  it('uses 3.0 flags only to modify the corresponding bound', () => {
+    expect(
+      genSingle('A', {
+        type: 'integer',
+        minimum: 0,
+        maximum: 3,
+        exclusiveMinimum: true,
+        exclusiveMaximum: false,
+      })
+    ).toContain('z.number().gt(0).max(3)')
+    expect(
+      genSingle('A', { type: 'number', exclusiveMinimum: true, exclusiveMaximum: true })
+    ).not.toMatch(/\.(gt|lt)\(/)
   })
 })
 

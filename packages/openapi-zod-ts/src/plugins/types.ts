@@ -488,13 +488,14 @@ function generateSchemaDeclaration(
 
   if (isEnumSchema(schema)) {
     const union = schema
-      .enum!.map((v: unknown) => {
+      .enum!.filter((v: unknown) => schema.type !== 'string' || v === null || typeof v === 'string')
+      .map((v: unknown) => {
         if (v === null) return 'null'
         if (typeof v === 'string') return JSON.stringify(v) // double-quotes, handles apostrophes safely
-        return String(v)
+        return typeof v === 'number' || typeof v === 'boolean' ? String(v) : 'unknown'
       })
       .join(' | ')
-    const typeDecl = `export type ${safeName} = ${union}`
+    const typeDecl = `export type ${safeName} = ${union || 'never'}`
     // Emit a values array for pure string and pure numeric enums so consumers can
     // iterate valid values (e.g. to populate a <select>) without hardcoding them.
     // Mixed enums (string + number, or containing null) intentionally get no array.
@@ -502,7 +503,7 @@ function generateSchemaDeclaration(
       const arr = (schema.enum as string[]).map((v) => JSON.stringify(v)).join(', ')
       return `${typeDecl}\nexport const ${safeName}Values = [${arr}] as const`
     }
-    if (isNumericEnum(schema)) {
+    if (schema.type !== 'string' && isNumericEnum(schema)) {
       const arr = (schema.enum as number[]).join(', ')
       return `${typeDecl}\nexport const ${safeName}Values = [${arr}] as const`
     }

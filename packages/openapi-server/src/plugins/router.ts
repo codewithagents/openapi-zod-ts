@@ -755,7 +755,7 @@ function buildRouteHandler(
       lines.push(`${indent}  const _dq = c.req.queries()`)
       for (const q of deepObjectParams) {
         lines.push(
-          `${indent}  const _deep_${q.name} = _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, true)`
+          `${indent}  const _deep_${q.name} = _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, ${q.deepObjectProperties?.some((p) => p.isArray) ? JSON.stringify(q.deepObjectProperties.filter((p) => p.isArray).map((p) => p.name)) : 'true'})`
         )
       }
     }

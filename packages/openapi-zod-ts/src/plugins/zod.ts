@@ -28,16 +28,29 @@ function refToTypeName(ref: string): string {
   return toTypeName(parts[parts.length - 1]!)
 }
 
-/**
- * Serialize a JSON value as a TypeScript literal expression.
- * Used for `default` and `const` values.
- */
+// Construct one quoted token from UTF-16 code units. Only printable ASCII
+// other than the delimiter and escape can enter source verbatim. Escaping
+// individual units preserves lone surrogates as well as astral characters.
+function stringToken(value: string): string {
+  const units = ['"']
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    units.push(
+      code >= 32 && code <= 126 && code !== 34 && code !== 92
+        ? String.fromCharCode(code)
+        : '\\u' + code.toString(16).padStart(4, '0')
+    )
+  }
+  units.push('"')
+  return units.join('')
+}
+
 function serializeLiteral(value: unknown): string {
-  if (value === null) return 'null'
-  if (typeof value === 'string') return JSON.stringify(value)
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  // Arrays and objects: use JSON.stringify (produces valid JS literal)
-  return JSON.stringify(value)
+  if (typeof value === 'string') return stringToken(value)
+  if (value === null || typeof value === 'number' || typeof value === 'boolean')
+    return String(value)
+  // Composite defaults are JSON data, not JS object initializers (notably __proto__).
+  return 'JSON.parse(' + stringToken(JSON.stringify(value)) + ')'
 }
 
 /**
@@ -94,8 +107,7 @@ function applyStringConstraints(base: string, schema: SchemaObject): string {
   let s = base
   if (typeof schema.minLength === 'number') s += `.min(${schema.minLength})`
   if (typeof schema.maxLength === 'number') s += `.max(${schema.maxLength})`
-  if (typeof schema.pattern === 'string')
-    s += `.regex(new RegExp(${JSON.stringify(schema.pattern)}))`
+  if (typeof schema.pattern === 'string') s += `.regex(new RegExp(${stringToken(schema.pattern)}))`
   return s
 }
 
@@ -106,24 +118,78 @@ function stringSchemaExpr(schema: SchemaObject): string {
   return applyStringConstraints(base, schema)
 }
 
-/** Chain OpenAPI numeric range constraints and multipleOf onto a Zod number expression. */
+/** OpenAPI 3.0 flags modify a bound; 3.1 numeric exclusives are independent constraints. */
+function zodNumberBounds({
+  minimum,
+  maximum,
+  exclusiveMinimum,
+  exclusiveMaximum,
+}: Pick<SchemaObject, 'minimum' | 'maximum' | 'exclusiveMinimum' | 'exclusiveMaximum'>): string {
+  let s = ''
+  if (typeof minimum === 'number')
+    s += exclusiveMinimum === true ? `.gt(${minimum})` : `.min(${minimum})`
+  if (typeof maximum === 'number')
+    s += exclusiveMaximum === true ? `.lt(${maximum})` : `.max(${maximum})`
+  if (typeof exclusiveMinimum === 'number') s += `.gt(${exclusiveMinimum})`
+  if (typeof exclusiveMaximum === 'number') s += `.lt(${exclusiveMaximum})`
+  return s
+}
+
 function applyNumberConstraints(base: string, schema: SchemaObject): string {
-  let s = base
-  const min =
-    schema.minimum ??
-    (typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : undefined)
-  const max =
-    schema.maximum ??
-    (typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : undefined)
-  if (typeof min === 'number') s += `.min(${min})`
-  if (typeof max === 'number') s += `.max(${max})`
+  let s = base + zodNumberBounds(schema)
   if (typeof schema.multipleOf === 'number') s += `.multipleOf(${schema.multipleOf})`
   return s
 }
 
-/** Handle a $ref schema by returning the referenced schema variable name. */
-function refToZod(schema: ReferenceObject): string {
-  return refToSchemaName(schema.$ref)
+// Numeric keywords constrain numbers only; preserve nullable and union targets.
+function refineNumbers(expr: string, schema: SchemaObject): string {
+  const bounds = zodNumberBounds(schema)
+  return bounds
+    ? `${expr}.refine(value => typeof value !== 'number' || z.number()${bounds}.safeParse(value).success)`
+    : expr
+}
+
+type RenderSchema = (schema: SchemaNode, optional?: boolean) => string
+
+interface DefaultScope {
+  members: Set<string>
+}
+
+/** Keep version handling local to one generation, including nested references. */
+function createSchemaRenderer(
+  spec: OpenAPIV3_1.Document,
+  recursiveDefaults?: Set<string>,
+  scope?: DefaultScope
+): RenderSchema {
+  const [major, minor] = spec.openapi.split('.').map(Number)
+  const siblings = (major ?? 0) > 3 || (major === 3 && (minor ?? 0) >= 1)
+  const renderBase = (schema: SchemaNode): string => {
+    if (typeof schema === 'boolean') return schema ? 'z.unknown()' : 'z.never()'
+    if (!isRef(schema)) return schemaToZod(schema, render)
+    const name = refToSchemaName(schema.$ref)
+    // Recursive edges validate supplied children without reapplying the root default.
+    const ref = scope?.members.has(refToTypeName(schema.$ref))
+      ? '$scope.' + name
+      : recursiveDefaults?.has(name)
+        ? `$inner${name}`
+        : name
+    return siblings ? refineNumbers(ref, schema as SchemaObject) : ref
+  }
+  const render: RenderSchema = (schema, optional = false) => {
+    if (scope && hasContainerDefault(schema)) {
+      const { default: value, ...inner } = schema
+      return [
+        '$withDefault($scope',
+        referencesGroup(inner, scope),
+        serializeLiteral(value),
+        optional,
+        '($scope) => ' + renderBase(inner) + ')',
+      ].join(', ')
+    }
+    const expr = renderBase(schema)
+    return optional ? expr + '.optional()' : expr
+  }
+  return render
 }
 
 /**
@@ -142,7 +208,7 @@ function constToZod(schema: SchemaObject): string | null {
  * Single non-null type becomes base.nullable() when null is in the array.
  * Multiple types produce z.union([...]).
  */
-function arrayTypeToZod(schema: SchemaObject): string {
+function arrayTypeToZod(schema: SchemaObject, render: RenderSchema): string {
   const types = schema.type as string[]
   const isNullable = types.includes('null')
   const nonNull = types.filter((t) => t !== 'null')
@@ -157,9 +223,9 @@ function arrayTypeToZod(schema: SchemaObject): string {
       base = primitiveToZod('number')
       base = applyNumberConstraints(base, schema)
     } else if (nonNull[0] === 'array') {
-      base = arraySchemaToZodBase(schema)
+      base = arraySchemaToZodBase(schema, render)
     } else if (nonNull[0] === 'object') {
-      base = objectSchemaToZodBase(schema)
+      base = objectSchemaToZodBase(schema, render)
     } else {
       base = primitiveToZod(nonNull[0]!)
     }
@@ -168,8 +234,9 @@ function arrayTypeToZod(schema: SchemaObject): string {
   }
   const parts = types.map((t) => {
     if (t === 'null') return 'z.null()'
-    if (t === 'array') return arraySchemaToZodBase(schema)
-    if (t === 'object') return objectSchemaToZodBase(schema)
+    if (t === 'array') return arraySchemaToZodBase(schema, render)
+    if (t === 'object') return objectSchemaToZodBase(schema, render)
+    if (t === 'number' || t === 'integer') return applyNumberConstraints(primitiveToZod(t), schema)
     return primitiveToZod(t)
   })
   return applyDefault(`z.union([${parts.join(', ')}])`, schema)
@@ -179,21 +246,23 @@ function arrayTypeToZod(schema: SchemaObject): string {
  * Handle `enum` schemas.
  * String enums use z.enum([...]).
  * Mixed/number/integer enums use z.union([z.literal(...), ...]).
- * Use JSON.stringify to produce double-quoted strings, safe for values with apostrophes ("won't fix").
+ * Use string tokens to produce double-quoted strings, safe for values with apostrophes ("won't fix").
  * Cast null values to string "null" - some specs mix null with string enums (technically invalid OpenAPI
  * but common in practice, e.g. GitHub's dismissed_reason: [null, "false positive", "won't fix"]).
  * Non-primitive values (objects, arrays) are widened to z.unknown() - no valid Zod literal exists.
  */
 function enumToZod(schema: SchemaObject): string {
   if (schema.type === 'string') {
-    const vals = (schema.enum as (string | null)[])
-      .map((v) => JSON.stringify(v ?? 'null'))
+    const vals = (schema.enum as unknown[])
+      .filter((v) => typeof v === 'string' || v === null)
+      .map((v) => stringToken(v ?? 'null'))
       .join(', ')
+    if (!vals) return 'z.never()'
     return applyDefault(`z.enum([${vals}])`, schema)
   }
   const literals = (schema.enum as unknown[])
     .map((v) => {
-      if (typeof v === 'string') return `z.literal(${JSON.stringify(v)})`
+      if (typeof v === 'string') return `z.literal(${stringToken(v)})`
       if (v === null) return `z.literal(null)`
       if (typeof v === 'number' || typeof v === 'boolean') return `z.literal(${String(v)})`
       return 'z.unknown()' // object or array enum value - no valid Zod literal representation
@@ -207,41 +276,40 @@ function enumToZod(schema: SchemaObject): string {
  * allOf chains members with .and(), merging any sibling properties as an extra intersection member.
  * Boolean-bearing oneOf alternatives require exclusive matching, including through references.
  */
-function compositeToZod(schema: SchemaObject): string {
+function compositeToZod(schema: SchemaObject, render: RenderSchema): string {
   if (schema.allOf !== undefined && schema.allOf.length > 0) {
-    const parts = (schema.allOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
+    const parts = (schema.allOf as (SchemaObject | ReferenceObject)[]).map((part) => render(part))
     // Sibling properties outside the allOf array must be merged in as an extra intersection member
     const siblingProps = schema.properties as
       Record<string, SchemaObject | ReferenceObject> | undefined
     if (siblingProps !== undefined && Object.keys(siblingProps).length > 0) {
-      parts.push(inlineObjectZod(schema))
+      parts.push(inlineObjectZod(schema, render))
     }
     if (parts.length === 1) return parts[0]!
     return parts.slice(1).reduce((acc, part) => `${acc}.and(${part})`, parts[0]!)
   }
   if (schema.anyOf !== undefined && schema.anyOf.length > 0) {
-    const parts = (schema.anyOf as (SchemaObject | ReferenceObject)[]).map(schemaToZod)
+    const parts = (schema.anyOf as (SchemaObject | ReferenceObject)[]).map((part) => render(part))
     return `z.union([${parts.join(', ')}])`
   }
   const variants = schema.oneOf as SchemaNode[]
   const combinator = containsBoolean(schema) ? 'xor' : 'union'
-  return `z.${combinator}([${variants.map(schemaToZod).join(', ')}])`
+  return `z.${combinator}([${variants.map((part) => render(part)).join(', ')}])`
 }
 
 function tupleToZod(
   schema: SchemaObject,
   prefix: SchemaNode[],
   required: number,
+  render: RenderSchema,
   items?: SchemaNode
 ): string {
   if (required > prefix.length) return 'z.never()'
-  const tupleElements = prefix.map((item, index) =>
-    index < required ? schemaToZod(item) : `${schemaToZod(item)}.optional()`
-  )
+  const tupleElements = prefix.map((item, index) => render(item, index >= required))
   let base = `z.tuple([${tupleElements.join(', ')}])`
   // items after prefixItems is the rest type in JSON Schema 2020-12
   if (items !== undefined) {
-    base += `.rest(${schemaToZod(items)})`
+    base += `.rest(${render(items)})`
     if (
       hasBooleanItems(schema) &&
       schema.minItems !== undefined &&
@@ -261,13 +329,13 @@ function tupleToZod(
  * Called by both arraySchemaToZod (which applies default) and arrayTypeToZod (which
  * applies nullable + default itself, so default must not be applied here).
  */
-function arraySchemaToZodBase(schema: SchemaObject): string {
+function arraySchemaToZodBase(schema: SchemaObject, render: RenderSchema): string {
   const { items, prefix, required } = arrayShape(schema)
-  if (prefix !== undefined) return tupleToZod(schema, prefix, required, items)
+  if (prefix !== undefined) return tupleToZod(schema, prefix, required, render, items)
 
   let base: string
   if (items !== undefined) {
-    base = `z.array(${schemaToZod(items)})`
+    base = `z.array(${render(items)})`
   } else {
     base = 'z.array(z.unknown())'
   }
@@ -285,8 +353,8 @@ function arraySchemaToZodBase(schema: SchemaObject): string {
  * Supports prefixItems (OpenAPI 3.1 / JSON Schema 2020-12 tuples), plain arrays,
  * and array constraints (minItems, maxItems, uniqueItems).
  */
-function arraySchemaToZod(schema: SchemaObject): string {
-  return applyDefault(arraySchemaToZodBase(schema), schema)
+function arraySchemaToZod(schema: SchemaObject, render: RenderSchema): string {
+  return applyDefault(arraySchemaToZodBase(schema, render), schema)
 }
 
 /**
@@ -294,7 +362,7 @@ function arraySchemaToZod(schema: SchemaObject): string {
  * Called by both objectSchemaToZod (which applies default) and arrayTypeToZod (which
  * applies nullable + default itself, so default must not be applied here).
  */
-function objectSchemaToZodBase(schema: SchemaObject): string {
+function objectSchemaToZodBase(schema: SchemaObject, render: RenderSchema): string {
   // additionalProperties only (no explicit properties) -> z.record()
   if (
     schema.additionalProperties !== undefined &&
@@ -302,12 +370,12 @@ function objectSchemaToZodBase(schema: SchemaObject): string {
     schema.additionalProperties !== true &&
     (schema.properties === undefined || Object.keys(schema.properties).length === 0)
   ) {
-    const valZod = schemaToZod(schema.additionalProperties as SchemaObject | ReferenceObject)
+    const valZod = render(schema.additionalProperties as SchemaObject | ReferenceObject)
     return `z.record(z.string(), ${valZod})`
   }
 
   if (schema.properties !== undefined && Object.keys(schema.properties).length > 0) {
-    return inlineObjectZod(schema)
+    return inlineObjectZod(schema, render)
   }
 
   return 'z.record(z.string(), z.unknown())'
@@ -319,8 +387,8 @@ function objectSchemaToZodBase(schema: SchemaObject): string {
  * inlineObjectZod() for objects with explicit properties,
  * and z.record(z.string(), z.unknown()) as the open-object fallback.
  */
-function objectSchemaToZod(schema: SchemaObject): string {
-  return applyDefault(objectSchemaToZodBase(schema), schema)
+function objectSchemaToZod(schema: SchemaObject, render: RenderSchema): string {
+  return applyDefault(objectSchemaToZodBase(schema, render), schema)
 }
 
 /**
@@ -346,19 +414,17 @@ function primitiveTypeToZod(schema: SchemaObject): string {
 }
 
 // fallow-ignore-next-line complexity
-function schemaToZod(schema: SchemaNode): string {
-  if (typeof schema === 'boolean') return schema ? 'z.unknown()' : 'z.never()'
-  if (isRef(schema)) return refToZod(schema)
-
+function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
   // const keyword must be checked before type/enum handling (const overrides type in JSON Schema)
   const constExpr = constToZod(schema)
-  if (constExpr !== null) return constExpr
+  if (constExpr !== null) return refineNumbers(constExpr, schema)
 
   // OpenAPI 3.1 array-of-types: type: ['string', 'null']
-  if (Array.isArray(schema.type)) return arrayTypeToZod(schema)
+  if (Array.isArray(schema.type)) return arrayTypeToZod(schema, render)
 
   // enum handling (string enum first, then mixed)
-  if (schema.enum !== undefined && schema.enum.length > 0) return enumToZod(schema)
+  if (schema.enum !== undefined && schema.enum.length > 0)
+    return refineNumbers(enumToZod(schema), schema)
 
   // composite: allOf / anyOf / oneOf
   if (
@@ -366,34 +432,31 @@ function schemaToZod(schema: SchemaNode): string {
     (schema.anyOf !== undefined && schema.anyOf.length > 0) ||
     (schema.oneOf !== undefined && schema.oneOf.length > 0)
   ) {
-    return compositeToZod(schema)
+    return refineNumbers(compositeToZod(schema, render), schema)
   }
 
   const type = schema.type as string | undefined
-  if (type === 'array') return arraySchemaToZod(schema)
-  if (type === 'object') return objectSchemaToZod(schema)
+  if (type === 'array') return arraySchemaToZod(schema, render)
+  if (type === 'object') return objectSchemaToZod(schema, render)
   if (type !== undefined) return primitiveTypeToZod(schema)
 
-  return 'z.unknown()'
+  return refineNumbers('z.unknown()', schema)
 }
 
-/**
- * If the schema has a `default` value, append `.default(value)` to the zod expression.
- * Skips if the expression already ends with a complex refine (for readability).
- */
+/** Parse containers too: nested constraints may live behind a component reference. */
 function applyDefault(expr: string, schema: SchemaObject): string {
   if (schema.default === undefined) return expr
-  return `${expr}.default(${serializeLiteral(schema.default)})`
+  const method = hasContainerDefault(schema) || zodNumberBounds(schema) ? 'prefault' : 'default'
+  return `${expr}.${method}(${serializeLiteral(schema.default)})`
 }
 
-function inlineObjectZod(schema: SchemaObject): string {
+function inlineObjectZod(schema: SchemaObject, render: RenderSchema): string {
   const required = new Set<string>(schema.required ?? [])
   const props = schema.properties as Record<string, SchemaObject | ReferenceObject>
   const lines = Object.entries(props).map(([key, propSchema]) => {
     const propKey = toPropertyKey(key)
-    const zodStr = schemaToZod(propSchema)
-    const suffix = required.has(key) ? '' : '.optional()'
-    return `  ${propKey}: ${zodStr}${suffix}`
+    const zodStr = render(propSchema, !required.has(key))
+    return `  ${propKey}: ${zodStr}`
   })
   // additionalProperties: false means no extra keys are allowed -> use .strict()
   // otherwise use .passthrough() to keep unknown server fields (forward-compatible)
@@ -418,13 +481,11 @@ function collectRefsInto(schema: SchemaNode, out: Set<string>): void {
  * Topologically sort schemas so dependencies (referenced schemas) are emitted
  * before the schemas that reference them.
  *
- * Returns { sorted, cyclic } where:
- * - sorted: all schema names in a safe emission order
- * - cyclic: names that are part of a dependency cycle (appended at the end of sorted)
+ * Retain the dependency graph for determining which references can reapply a default.
  */
 function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>): {
   sorted: string[]
-  cyclic: Set<string>
+  deps: Map<string, Set<string>>
 } {
   const names = Object.keys(schemas)
   const knownNames = new Set(names)
@@ -470,12 +531,143 @@ function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>
   const sortedSet = new Set(sorted)
   const cyclic = new Set(names.filter((n) => !sortedSet.has(n)))
 
-  return { sorted: [...sorted, ...cyclic], cyclic }
+  return { sorted: [...sorted, ...cyclic], deps }
+}
+
+function hasContainerDefault(schema: SchemaNode): schema is SchemaObject & { default: object } {
+  return (
+    typeof schema === 'object' &&
+    !isRef(schema) &&
+    schema.default !== null &&
+    typeof schema.default === 'object'
+  )
+}
+
+function reachableRecursiveSchemas(
+  target: string,
+  recursive: Set<string>,
+  deps: Map<string, Set<string>>
+): Set<string> {
+  const pending = [target]
+  const seen = new Set(pending)
+  while (pending.length) {
+    for (const next of deps.get(pending.pop()!)!) {
+      if (!recursive.has(next) || seen.has(next)) continue
+      seen.add(next)
+      pending.push(next)
+    }
+  }
+  return seen
+}
+
+/** A reference source -> target closes a cycle only if target can reach source.
+ * Start at each defaulted recursive target and follow dependencies iteratively.
+ * Self edges are implicit because the topological sort omits them. */
+function defaultsOnCycles(
+  recursive: Set<string>,
+  schemas: Record<string, SchemaNode>,
+  deps: Map<string, Set<string>>
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>()
+  for (const target of recursive) {
+    if (!hasContainerDefault(schemas[target]!)) continue
+    for (const source of reachableRecursiveSchemas(target, recursive, deps)) {
+      if (source !== target && !deps.get(source)!.has(target)) continue
+      const defaults = result.get(source) ?? new Set<string>()
+      defaults.add(target + 'Schema')
+      result.set(source, defaults)
+    }
+  }
+  return result
+}
+
+// A component default is guarded at the public entry point. Inline defaults
+// instead need a fresh validation path only when the input was omitted.
+function hasInlineDefault(schema: SchemaNode): boolean {
+  return (
+    typeof schema !== 'boolean' &&
+    !isRef(schema) &&
+    childSchemas(schema).some((child) => hasContainerDefault(child) || hasInlineDefault(child))
+  )
+}
+
+function inlineDefaultGroups(
+  recursive: Set<string>,
+  schemas: Record<string, SchemaNode>,
+  deps: Map<string, Set<string>>
+) {
+  const groups = new Map<string, DefaultScope>()
+  for (const name of recursive) {
+    if (groups.has(name) || !hasInlineDefault(schemas[name]!)) continue
+    const reachable = reachableRecursiveSchemas(name, recursive, deps)
+    const members = new Set(
+      [...reachable].filter((other) => reachableRecursiveSchemas(other, recursive, deps).has(name))
+    )
+    const scope = { members }
+    for (const member of members) groups.set(member, scope)
+  }
+  return groups
+}
+
+function referencesGroup(schema: SchemaNode, scope: DefaultScope): boolean {
+  const refs = new Set<string>()
+  collectRefsInto(schema, refs)
+  return [...refs].some((name) => scope.members.has(name))
+}
+
+// A scope owns lazy validators for one strongly connected group. Supplied
+// children reuse that scope. Insertions disable all defaults that could
+// re-enter the group, not just their own site: otherwise N sibling defaults
+// can expand in N! orders. Defaults unrelated to the cycle still apply.
+function emitDefaultGroup(
+  scope: DefaultScope,
+  schemas: Record<string, SchemaNode>,
+  spec: OpenAPIV3_1.Document,
+  index: number
+): string[] {
+  const make = '$make' + index
+  const render = createSchemaRenderer(spec, undefined, scope)
+  const fields = [...scope.members].map((name) => name + 'Schema: z.ZodType<' + name + '>')
+  const lines = [
+    'function ' + make + '(active: boolean) {',
+    '  const $scope: {active: boolean; ' + fields.join('; ') + '} = { active,',
+  ]
+  const exports: string[] = []
+  for (const name of scope.members) {
+    const schema = schemas[name]!
+    const inner = hasContainerDefault(schema) ? { ...schema, default: undefined } : schema
+    lines.push(
+      '    ' + name + 'Schema: z.lazy(() => ' + render(inner) + ') as z.ZodType<' + name + '>,'
+    )
+    const fallback = hasContainerDefault(schema)
+      ? '.prefault(' + serializeLiteral(schema.default) + ')'
+      : ''
+    exports.push(
+      'export const ' + name + 'Schema = $root' + index + '.' + name + 'Schema' + fallback
+    )
+  }
+  lines.push(
+    '  }',
+    '  return $scope',
+    '  function $withDefault(scope: typeof $scope, recursive: boolean, value: unknown, optional: boolean, build: (scope: typeof $scope) => z.ZodType): z.ZodType {',
+    '    const supplied = build(scope)',
+    '    if (scope.active && recursive) return optional ? supplied.optional() : supplied',
+    '    const inserted = recursive ? z.lazy(() => build($nested' + index + ')) : supplied',
+    '    return z.union([z.undefined().transform(() => value).pipe(inserted), supplied]).prefault(undefined)',
+    '  }',
+    '}',
+    'const $nested' + index + ' = ' + make + '(true)',
+    'const $root' + index + ' = ' + make + '(false)',
+    ...exports,
+    ''
+  )
+  return lines
 }
 
 function generateSchemaDeclaration(
   name: string,
   schema: SchemaNode,
+  render: RenderSchema,
   modelTypeName?: string
 ): string {
   // Sanitize schema name to a valid TS identifier (e.g. 'Foo-bar' -> 'FooBar')
@@ -494,10 +686,14 @@ function generateSchemaDeclaration(
     // passthrough object infers an index signature ({ [x: string]: unknown }) that TS cannot
     // always prove assignable to the strict generated model interface in those toolchains.
     // The assertion form bypasses that check while keeping z.infer concrete and exact.
-    return `export const ${safeName}Schema = z.lazy(() => ${schemaToZod(schema)}) as z.ZodType<${modelTypeName}>`
+    if (hasContainerDefault(schema)) {
+      const { default: value, ...inner } = schema
+      return `const $inner${safeName}Schema = z.lazy(() => ${render(inner)}) as z.ZodType<${modelTypeName}>\nexport const ${safeName}Schema = $inner${safeName}Schema.prefault(${serializeLiteral(value)})`
+    }
+    return `export const ${safeName}Schema = z.lazy(() => ${render(schema)}) as z.ZodType<${modelTypeName}>`
   }
 
-  return `export const ${safeName}Schema = ${schemaToZod(schema)}`
+  return `export const ${safeName}Schema = ${render(schema)}`
 }
 
 // ── Inline response schema synthesis ─────────────────────────────────────────
@@ -560,6 +756,7 @@ function synthesizeInlineResponseSchemas(spec: OpenAPIV3_1.Document): InlineResp
   const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
   if (paths === undefined) return []
 
+  const render = createSchemaRenderer(spec)
   const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const
   const result: InlineResponseSchema[] = []
 
@@ -596,14 +793,14 @@ function synthesizeInlineResponseSchemas(spec: OpenAPIV3_1.Document): InlineResp
 
       if (inlineResps.length === 1) {
         // Single inline response: emit a plain schema.
-        const zodExpr = schemaToZod(inlineResps[0]!.schema)
+        const zodExpr = render(inlineResps[0]!.schema)
         result.push({
           name: baseName,
           zodDecl: `${baseName}Schema = ${zodExpr}`,
         })
       } else {
         // Multiple 2xx inline responses: emit z.union([...]).
-        const variants = inlineResps.map((r) => schemaToZod(r.schema))
+        const variants = inlineResps.map((r) => render(r.schema))
         result.push({
           name: baseName,
           zodDecl: `${baseName}Schema = z.union([${variants.join(', ')}])`,
@@ -660,14 +857,15 @@ const SCHEMAS_FILE_HEADER: readonly string[] = [
  */
 function emitComponentSchemas(
   schemas: Record<string, SchemaObject | ReferenceObject>,
-  recursive: Set<string>
+  recursive: Set<string>,
+  spec: OpenAPIV3_1.Document
 ): string[] {
   const sanitizedSchemas: Record<string, SchemaObject | ReferenceObject> = {}
   for (const [name, schema] of Object.entries(schemas)) {
     sanitizedSchemas[toTypeName(name)] = schema
   }
 
-  const { sorted } = topoSortSchemas(sanitizedSchemas)
+  const { sorted, deps } = topoSortSchemas(sanitizedSchemas)
   const lines: string[] = []
 
   const recursiveTypeNames = sorted.filter((name) => recursive.has(name))
@@ -676,9 +874,24 @@ function emitComponentSchemas(
   }
   lines.push('')
 
+  const render = createSchemaRenderer(spec)
+  const cyclicDefaults = defaultsOnCycles(recursive, sanitizedSchemas, deps)
+  const groups = inlineDefaultGroups(recursive, sanitizedSchemas, deps)
+  const emitted = new Set<DefaultScope>()
   for (const name of sorted) {
+    const group = groups.get(name)
+    if (group) {
+      if (!emitted.has(group))
+        lines.push(...emitDefaultGroup(group, sanitizedSchemas, spec, emitted.size))
+      emitted.add(group)
+      continue
+    }
     const schema = sanitizedSchemas[name]!
-    lines.push(generateSchemaDeclaration(name, schema, recursive.has(name) ? name : undefined))
+    const defaults = cyclicDefaults.get(name)
+    const renderSchema = defaults ? createSchemaRenderer(spec, defaults) : render
+    lines.push(
+      generateSchemaDeclaration(name, schema, renderSchema, recursive.has(name) ? name : undefined)
+    )
     lines.push('')
   }
   return lines
@@ -714,7 +927,7 @@ export function generateZodSchemas(spec: OpenAPIV3_1.Document): GeneratedFile {
   const recursive = findRecursiveSchemaNames(spec)
 
   const lines: string[] = [...SCHEMAS_FILE_HEADER, '', "import { z } from 'zod'"]
-  lines.push(...(schemas !== undefined ? emitComponentSchemas(schemas, recursive) : ['']))
+  lines.push(...(schemas !== undefined ? emitComponentSchemas(schemas, recursive, spec) : ['']))
   lines.push(...emitSynthesizedResponseSchemas(spec))
 
   return {
