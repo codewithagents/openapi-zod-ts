@@ -479,7 +479,9 @@ function queryParamZodExpr(param: QueryParam): string {
   // .default() rather than .optional(): the declared value reaches the handler when the param is
   // omitted, so the service interface can type the param as always present.
   if (!param.required && param.default !== undefined) {
-    return `${base}.default(${JSON.stringify(param.default)})`
+    // Zod defaults short-circuit validation. Parse bounded defaults like supplied values.
+    const method = param.numberBounds || param.itemBounds ? 'prefault' : 'default'
+    return `${base}.${method}(${JSON.stringify(param.default)})`
   }
   return withOptional(base, param.required)
 }

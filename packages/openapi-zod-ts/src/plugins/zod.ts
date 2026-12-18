@@ -129,6 +129,14 @@ function applyNumberConstraints(base: string, schema: SchemaObject): string {
   return s
 }
 
+// Numeric keywords constrain numbers only; preserve nullable and union targets.
+function refineNumbers(expr: string, schema: SchemaObject): string {
+  const bounds = zodNumberBounds(schema)
+  return bounds
+    ? `${expr}.refine(value => typeof value !== 'number' || z.number()${bounds}.safeParse(value).success)`
+    : expr
+}
+
 type RenderSchema = (schema: SchemaNode) => string
 
 /** Keep version handling local to one generation, including nested references. */
@@ -139,11 +147,7 @@ function createSchemaRenderer(spec: OpenAPIV3_1.Document): RenderSchema {
     if (typeof schema === 'boolean') return schema ? 'z.unknown()' : 'z.never()'
     if (!isRef(schema)) return schemaToZod(schema, render)
     const ref = refToSchemaName(schema.$ref)
-    const bounds = siblings ? zodNumberBounds(schema as SchemaObject) : ''
-    // Numeric keywords constrain numbers only; preserve nullable and union targets.
-    return bounds
-      ? `${ref}.refine(value => typeof value !== 'number' || z.number()${bounds}.safeParse(value).success)`
-      : ref
+    return siblings ? refineNumbers(ref, schema as SchemaObject) : ref
   }
   return render
 }
@@ -192,6 +196,7 @@ function arrayTypeToZod(schema: SchemaObject, render: RenderSchema): string {
     if (t === 'null') return 'z.null()'
     if (t === 'array') return arraySchemaToZodBase(schema, render)
     if (t === 'object') return objectSchemaToZodBase(schema, render)
+    if (t === 'number' || t === 'integer') return applyNumberConstraints(primitiveToZod(t), schema)
     return primitiveToZod(t)
   })
   return applyDefault(`z.union([${parts.join(', ')}])`, schema)
@@ -370,16 +375,16 @@ function primitiveTypeToZod(schema: SchemaObject): string {
 
 // fallow-ignore-next-line complexity
 function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
-
   // const keyword must be checked before type/enum handling (const overrides type in JSON Schema)
   const constExpr = constToZod(schema)
-  if (constExpr !== null) return constExpr
+  if (constExpr !== null) return refineNumbers(constExpr, schema)
 
   // OpenAPI 3.1 array-of-types: type: ['string', 'null']
   if (Array.isArray(schema.type)) return arrayTypeToZod(schema, render)
 
   // enum handling (string enum first, then mixed)
-  if (schema.enum !== undefined && schema.enum.length > 0) return enumToZod(schema)
+  if (schema.enum !== undefined && schema.enum.length > 0)
+    return refineNumbers(enumToZod(schema), schema)
 
   // composite: allOf / anyOf / oneOf
   if (
@@ -387,7 +392,7 @@ function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
     (schema.anyOf !== undefined && schema.anyOf.length > 0) ||
     (schema.oneOf !== undefined && schema.oneOf.length > 0)
   ) {
-    return compositeToZod(schema, render)
+    return refineNumbers(compositeToZod(schema, render), schema)
   }
 
   const type = schema.type as string | undefined
@@ -395,7 +400,7 @@ function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
   if (type === 'object') return objectSchemaToZod(schema, render)
   if (type !== undefined) return primitiveTypeToZod(schema)
 
-  return 'z.unknown()'
+  return refineNumbers('z.unknown()', schema)
 }
 
 /**
@@ -404,7 +409,8 @@ function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
  */
 function applyDefault(expr: string, schema: SchemaObject): string {
   if (schema.default === undefined) return expr
-  return `${expr}.default(${serializeLiteral(schema.default)})`
+  const method = zodNumberBounds(schema) ? 'prefault' : 'default'
+  return `${expr}.${method}(${serializeLiteral(schema.default)})`
 }
 
 function inlineObjectZod(schema: SchemaObject, render: RenderSchema): string {

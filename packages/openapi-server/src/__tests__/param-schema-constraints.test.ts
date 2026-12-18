@@ -1013,6 +1013,17 @@ describe('Hono and Express routers: enum reached through a $ref', () => {
 })
 
 describe('exclusive numeric bounds', () => {
+  it('does not let an omitted input bypass an exclusive bound via a default', async () => {
+    const score = { type: 'number' as const, exclusiveMinimum: 0, default: 0 }
+    const spec = withSchemas(listPetsSpec([query('score', ref('Score'))]), { Score: score })
+    const { ScoreSchema } = await loadGeneratedModule<{
+      ScoreSchema: { safeParse(value: unknown): { success: boolean } }
+    }>({ 'schemas.ts': generateZodSchemas(spec).content }, 'schemas.ts')
+    expect(ScoreSchema.safeParse(undefined).success).toBe(false)
+    expect((await call(spec, 'GET', '/pets')).status).toBe(400)
+    expect((await call(spec, 'GET', '/pets?score=1')).status).toBe(200)
+  })
+
   it.each([
     {
       version: '3.1.0',

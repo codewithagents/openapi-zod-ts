@@ -34,6 +34,13 @@ const schemas = {
     },
   },
   Anything: true,
+  PositiveIfNumeric: { $ref: '#/components/schemas/Anything', exclusiveMinimum: 0 },
+  Score: { type: ['number', 'string'], exclusiveMinimum: 0 },
+  ScoreTuple: {
+    type: 'array',
+    prefixItems: [{ oneOf: [false, { $ref: '#/components/schemas/Score', exclusiveMaximum: 2 }] }],
+    items: false,
+  },
   Nothing: false,
   Pair: pair,
   NamedOuter: {
@@ -312,6 +319,14 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(models).toContain('type FlagDictWritable = Record<string, FlaggedWritable>')
     expect(models).toContain('type DictTupleWritable = [(FlagDictWritable)?]')
     expect(models).toContain('type Identity = [(string)?]')
+    for (const value of ['ok', 1]) {
+      expect(generated.PositiveIfNumericSchema.safeParse(value).success).toBe(true)
+      expect(generated.ScoreTupleSchema.safeParse([value]).success).toBe(true)
+    }
+    expect(generated.PositiveIfNumericSchema.safeParse(0).success).toBe(false)
+    for (const invalid of [[0], [2], [1, 1]]) {
+      expect(generated.ScoreTupleSchema.safeParse(invalid).success).toBe(false)
+    }
     expect(generated.UnsatisfiableSchema.safeParse('no').success).toBe(false)
     expect(generated.NestedImpossibleSchema.safeParse('no').success).toBe(false)
     expect(generated.EmptyUnionSchema.safeParse([]).success).toBe(false)
