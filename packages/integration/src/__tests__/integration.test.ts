@@ -127,6 +127,22 @@ describe('generated client — ApiError on non-2xx', () => {
 // ---------------------------------------------------------------------------
 
 describe('ApiError → extractFieldErrors', () => {
+  it('preserves JSON:API titles from a 422 response without detail', async () => {
+    mockFetch(422, {
+      errors: [
+        { source: { pointer: '/data/attributes/title' }, title: 'Title required' },
+        { title: 'Task rejected' },
+      ],
+    })
+
+    const error = await createTask({ title: '' }).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(extractFieldErrors(error, { fallbackField: 'form' })).toEqual([
+      { field: 'title', message: 'Title required' },
+      { field: 'form', message: 'Task rejected' },
+    ])
+  })
+
   it('extracts RFC 7807 field errors from a 422 ApiError', async () => {
     mockFetch(422, {
       title: 'Unprocessable Entity',
