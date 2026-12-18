@@ -12,12 +12,12 @@
   "dependencies": {
     "@codewithagents/petstore-hono": "workspace:*",
     "@fastify/formbody": "^9.0.2",
-    "@fastify/multipart": "^10.1.9",
-    "@hono/node-server": "^2.1.8",
+    "@fastify/multipart": "^10.1.10",
+    "@hono/node-server": "^2.1.13",
     "express": "^5.3.0",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "fastify-type-provider-zod": "^7.0.0",
-    "hono": "^4.13.19",
+    "hono": "^5.0.3",
     "petstore-express": "workspace:*",
     "petstore-fastify": "workspace:*",
     "zod": "catalog:"

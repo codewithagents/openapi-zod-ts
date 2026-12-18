@@ -14,23 +14,23 @@
   "dependencies": {
     "@codewithagents/openapi-react-query": "workspace:*",
     "@codewithagents/openapi-server": "workspace:*",
-    "@hono/node-server": "^2.1.8",
+    "@hono/node-server": "^2.1.13",
     "@tanstack/react-query": "catalog:",
-    "hono": "^4.13.19",
+    "hono": "^5.0.3",
     "openapi-zod-ts": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "^6.3.0",
-    "concurrently": "^10.0.7",
-    "tsx": "^4.23.15",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
-    "vite": "^8.3.8"
+    "vite": "^8.4.4"
   }
 }
