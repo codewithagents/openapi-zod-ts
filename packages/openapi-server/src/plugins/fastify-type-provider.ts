@@ -1,3 +1,12 @@
+import {
+  emitBracketQueryHelper,
+  emitIntegerInput,
+  queryParamZodExpr,
+  wireParamZodExpr,
+  pathSchemaExpr,
+  numberConstraintSuffix,
+  stringConstraintSuffix,
+} from './parameter-zod.js'
 /**
  * Fastify type-provider-zod emitter for openapi-server.
  *
@@ -16,7 +25,7 @@
  */
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { toTypeName, zodNumberBounds } from 'openapi-zod-ts'
+import { toTypeName } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -28,20 +37,18 @@ import {
   deriveServiceName,
   deriveMethodName,
   type QueryParam,
-  boundedStringExpr,
-  QUERY_BOOL_EXPR,
   getQueryParams,
   type BodyInfo,
   getBodyInfo,
   objectPathItemEntries,
+  effectiveOperation,
 } from './shared.js'
 import { deriveEffectiveSecurity } from './security-meta.js'
 import {
   type HeaderParam,
   type CookieParam,
   type ResponseStatus,
-  getHeaderParams,
-  getCookieParams,
+  getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
   collectUsedSchemaNames,
@@ -78,11 +85,6 @@ interface RouteOperation {
   responseIsArray?: boolean
   /** Raw OpenAPI operation object for schema.params resolution. */
   rawOperation: OperationObject
-  /**
-   * `parameters` declared on the path item itself, shared by every operation on the path. The
-   * raw operation carries only its own list, so path param resolution reads both.
-   */
-  pathItemParameters: Array<ParameterObject | ReferenceObject>
   /**
    * Effective security requirements for this operation, derived from
    * operation.security if present, otherwise from the global spec.security.
@@ -240,14 +242,14 @@ function collectOperations(
 
   for (const [path, pathItem] of objectPathItemEntries(spec)) {
     for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
+      const operation = effectiveOperation(pathItem, method, spec)
       if (operation === undefined) continue
 
       const methodName = deriveMethodName(operation.operationId, method, path)
       const pathParams = extractPathParamsFromPath(path)
       const queryParams = getQueryParams(operation, spec)
-      const headerParams = getHeaderParams(operation, spec)
-      const cookieParams = getCookieParams(operation, spec)
+      const headerParams = getWireParams(operation, 'header')
+      const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation)
       const responseStatus = getResponseStatus(operation, method)
       // Pass schemaNames so synthesized response schema names are recognised.
@@ -268,9 +270,6 @@ function collectOperations(
         responseTypeName: responseTypeInfo?.typeName,
         responseIsArray: responseTypeInfo?.isArray,
         rawOperation: operation,
-        pathItemParameters: Array.isArray(pathItem.parameters)
-          ? (pathItem.parameters as Array<ParameterObject | ReferenceObject>)
-          : [],
         effectiveSecurity,
       })
     }
@@ -285,39 +284,6 @@ function delimiterChar(style: 'csv' | 'ssv' | 'psv'): string {
   if (style === 'ssv') return ' '
   if (style === 'psv') return '|'
   return ','
-}
-
-/** Append .min/.max/.regex string constraints in a stable order. */
-function stringConstraintSuffix(p: {
-  minLength?: number
-  maxLength?: number
-  pattern?: string
-}): string {
-  let s = ''
-  if (p.minLength !== undefined) s += `.min(${p.minLength})`
-  if (p.maxLength !== undefined) s += `.max(${p.maxLength})`
-  if (p.pattern !== undefined) s += `.regex(/${p.pattern}/)`
-  return s
-}
-
-/** z.enum([...]) for an enum, z.uuid() for format uuid, else z.string(), plus string constraints. */
-function enumOrStringExpr(p: {
-  enum?: string[]
-  format?: string
-  minLength?: number
-  maxLength?: number
-  pattern?: string
-}): string {
-  if (p.enum !== undefined && p.enum.length > 0) {
-    return `z.enum([${p.enum.map((v) => JSON.stringify(v)).join(', ')}])${stringConstraintSuffix(p)}`
-  }
-  const base = p.format === 'uuid' ? 'z.uuid()' : 'z.string()'
-  return base + stringConstraintSuffix(p)
-}
-
-/** Wrap a Zod expression in .optional() unless the param is required. */
-function withOptional(base: string, required: boolean): string {
-  return required ? base : `${base}.optional()`
 }
 
 // ── Inline response schema synthesizer (emit_response_validation) ─────────────
@@ -349,9 +315,10 @@ function synthesizeBasePropExpr(s: OpenAPIV3_1.SchemaObject): string {
     if (Array.isArray(s.enum) && s.enum.length > 0) {
       return `z.enum([${(s.enum as unknown[]).map((v) => JSON.stringify(v)).join(', ')}])`
     }
-    return `z.string()${stringConstraintSuffix(s as { minLength?: number; maxLength?: number; pattern?: string })}`
+    return `z.string()${stringConstraintSuffix(s)}`
   }
-  if (s.type === 'number' || s.type === 'integer') return `z.number()${zodNumberBounds(s)}`
+  if (s.type === 'number' || s.type === 'integer')
+    return `z.number()${numberConstraintSuffix(s as { minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number })}`
   if (s.type === 'boolean') return 'z.boolean()'
   // Array with simple items.
   if (s.type === 'array' && s.items !== undefined && !isRef(s.items)) {
@@ -448,80 +415,22 @@ export function findPrimaryJsonResponseSchema(
   return undefined
 }
 
-function queryParamItemExpr({ itemsTsType, itemsEnum, itemBounds }: QueryParam): string {
-  if (itemsEnum !== undefined && itemsEnum.length > 0) {
-    return `z.enum([${itemsEnum.map((v) => JSON.stringify(v)).join(', ')}])`
-  }
-  if (itemsTsType === 'number') return 'z.coerce.number()' + (itemBounds ?? '')
-  // Items arrive as the strings 'true' / 'false', exactly like a scalar boolean.
-  if (itemsTsType === 'boolean') return QUERY_BOOL_EXPR
-  return 'z.string()'
-}
-
-function queryParamBaseExpr(param: QueryParam): string {
-  if (param.delimiterStyle !== undefined) return `z.array(${boundedStringExpr(param.itemBounds)})`
-  if (param.deepObjectExpr !== undefined) return param.deepObjectExpr
-  // Plain repeated-key array (type:array, explode:true). Emit z.array(<itemExpr>) so the
-  // querystring schema matches the service T[] signature. Item coercion mirrors the scalar path.
-  if (param.isArray === true) {
-    return `z.array(${queryParamItemExpr(param)})`
-  }
-  if (param.tsType === 'number') return 'z.coerce.number()' + (param.numberBounds ?? '')
-  // Fastify's querystring parser never converts types, so a scalar boolean arrives as the
-  // string 'true'/'false'. Accept exactly those two and transform to a boolean; anything
-  // else is rejected with 400 by the validatorCompiler.
-  if (param.tsType === 'boolean') return QUERY_BOOL_EXPR
-  return enumOrStringExpr(param)
-}
-
-function queryParamZodExpr(param: QueryParam): string {
-  const base = queryParamBaseExpr(param)
-  // .default() rather than .optional(): the declared value reaches the handler when the param is
-  // omitted, so the service interface can type the param as always present.
-  if (!param.required && param.default !== undefined) {
-    // Zod defaults short-circuit validation. Parse bounded defaults like supplied values.
-    const method = param.numberBounds || param.itemBounds ? 'prefault' : 'default'
-    return `${base}.${method}(${JSON.stringify(param.default)})`
-  }
-  return withOptional(base, param.required)
-}
-
-function headerParamZodExpr(param: HeaderParam): string {
-  return withOptional(enumOrStringExpr(param), param.required)
-}
-
-function cookieParamZodExpr(param: CookieParam): string {
-  return withOptional(enumOrStringExpr(param), param.required)
-}
-
 // ── Path param schema builder ─────────────────────────────────────────────────
 
 // fallow-ignore-next-line complexity
 function pathParamSchemaExpr(resolved: ParameterObject, spec: OpenAPIV3_1.Document): string {
   const schema = resolveSchemaRef(resolved.schema, spec)
   if (schema === undefined || isRef(schema)) return 'z.string()'
-  const s = schema
-  if (s.type === 'integer' || s.type === 'number') {
-    return boundedStringExpr(zodNumberBounds(s))
-  }
-  if (s.type !== 'string') return 'z.string()'
-  const format = s.format as string | undefined
-  if (format === 'uuid') return 'z.uuid()'
-  if (format === 'email') return 'z.email()'
-  if (format === 'uri' || format === 'url') return 'z.url()'
-  if (format === 'date-time') return 'z.iso.datetime()'
-  return 'z.string()'
+  return pathSchemaExpr(schema, resolved, spec)
 }
 
 function buildParamsSchemaExpr(op: RouteOperation, spec: OpenAPIV3_1.Document): string | undefined {
   if (op.pathParams.length === 0) return undefined
 
-  // Path-item-level parameters first, then operation-level: an operation-level param with the same
-  // name overrides the path-item-level one, per the OpenAPI override rule (Map.set replaces).
   const paramByName = new Map<string, ParameterObject>()
   const operationParameters = op.rawOperation.parameters as
     (ParameterObject | ReferenceObject)[] | undefined
-  for (const p of [...op.pathItemParameters, ...(operationParameters ?? [])]) {
+  for (const p of operationParameters ?? []) {
     const resolved = resolveParam(p, spec)
     if (resolved !== undefined && resolved.in === 'path') {
       paramByName.set(resolved.name, resolved)
@@ -611,10 +520,8 @@ function buildPreValidationLines(queryParams: QueryParam[]): string[] | undefine
   for (const q of queryParams) {
     const key = /[^a-zA-Z0-9_$]/.test(q.name) ? JSON.stringify(q.name) : q.name
     if (q.isDeepObject === true) {
-      const prefixLen = q.rawName.length + 1
-      const bracketPrefix = q.rawName + '['
       reshapedFields.push(
-        `        ${key}: Object.fromEntries(Object.entries(_dq).filter(([k]) => k.startsWith(${JSON.stringify(bracketPrefix)}) && k.endsWith(']')).map(([k, v]) => [k.slice(${prefixLen}, -1), v]))`
+        `        ${key}: _bracketQuery(_dq, ${JSON.stringify(q.rawName)}, false, ${q.tsType === 'never'})`
       )
     } else if (q.delimiterStyle !== undefined) {
       const delim = JSON.stringify(delimiterChar(q.delimiterStyle))
@@ -703,7 +610,7 @@ function buildFastifyTypeProviderHandler(
     const fields = op.queryParams
       .map((q) => {
         const key = /[^a-zA-Z0-9_$]/.test(q.name) ? JSON.stringify(q.name) : q.name
-        return `${key}: ${queryParamZodExpr(q)}`
+        return `${key}: ${queryParamZodExpr(q, 'raw')}`
       })
       .join(', ')
     querystringSchemaExpr = `z.object({ ${fields} })`
@@ -716,7 +623,7 @@ function buildFastifyTypeProviderHandler(
     const fields = op.headerParams
       .map((h) => {
         const key = JSON.stringify(h.rawName.toLowerCase())
-        const expr = headerParamZodExpr(h)
+        const expr = wireParamZodExpr(h)
         return `${key}: ${expr}`
       })
       .join(', ')
@@ -792,7 +699,7 @@ function buildFastifyTypeProviderHandler(
   if (op.cookieParams.length > 0) {
     const fieldIndent = `${indent}    `
     const schemaFields = op.cookieParams
-      .map((ck) => `${fieldIndent}${JSON.stringify(ck.rawName)}: ${cookieParamZodExpr(ck)}`)
+      .map((ck) => `${fieldIndent}${JSON.stringify(ck.rawName)}: ${wireParamZodExpr(ck)}`)
       .join(',\n')
     const rawFields = op.cookieParams
       .map(
@@ -1108,6 +1015,8 @@ export function generateFastifyRouter(
   lines.push('')
   const problemJson = isProblemJson(options?.errorFormat)
   if (problemJson) lines.push(...fastifyProblemHelperLines())
+  emitBracketQueryHelper(lines, operations)
+  emitIntegerInput(lines, operations)
   if (needsQueryArrayHelper(operations)) lines.push(...QUERY_ARRAY_HELPER_LINES)
   if (needsQueryListHelper(operations)) lines.push(...QUERY_LIST_HELPER_LINES)
   // Emit the CreateRouterOptions escape hatch so callers can override compilers/errorHandler

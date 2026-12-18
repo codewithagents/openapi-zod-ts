@@ -1,5 +1,5 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
-import { toTypeName, resolveBodyRefToWritableName, zodNumberBounds } from 'openapi-zod-ts'
+import { toTypeName, resolveBodyRefToWritableName } from 'openapi-zod-ts'
 
 type ReferenceObject = OpenAPIV3_1.ReferenceObject
 type ParameterObject = OpenAPIV3_1.ParameterObject
@@ -45,18 +45,152 @@ export function resolveParam(
   p: ParameterObject | ReferenceObject,
   spec: OpenAPIV3_1.Document
 ): ParameterObject | undefined {
-  // An empty `-` item in a YAML `parameters:` list parses to null: not a Parameter Object.
-  if (!isObjectNode(p)) return undefined
-  if (!isRef(p)) return p as ParameterObject
-  const refStr = (p as ReferenceObject).$ref
-  const name = refToName(refStr)
-  const components = spec.components as OpenAPIV3_1.ComponentsObject | undefined
-  if (components?.parameters === undefined) return undefined
-  const resolved = (components.parameters as Record<string, ParameterObject | ReferenceObject>)[
-    name
-  ]
-  if (resolved === undefined || isRef(resolved)) return undefined
-  return resolved as ParameterObject
+  const prefix = '#/components/parameters/'
+  const seen = new Set<string>()
+  while (isRef(p)) {
+    const ref = p.$ref
+    if (typeof ref !== 'string' || !ref.startsWith(prefix) || seen.has(ref)) return undefined
+    seen.add(ref)
+    const target = ownComponent(spec.components?.parameters, ref.slice(prefix.length))
+    if (!target || !isObjectNode(target)) return undefined
+    p = target
+  }
+  let parameter = p
+  if (typeof p?.schema === 'boolean' && allowsRefSiblings(spec)) {
+    parameter = { ...p, schema: booleanParameterSchema(p.schema) as ParameterObject['schema'] }
+  }
+  return validParameter(parameter, seen.size > 0) ? parameter : undefined
+}
+
+/** Look up one raw component key, never a generated type name or a nested pointer. */
+function ownComponent<T>(entries: Record<string, T> | undefined, key: string): T | undefined {
+  if (
+    !key ||
+    key.includes('/') ||
+    !entries ||
+    !isObjectNode(entries) ||
+    !Object.hasOwn(entries, key)
+  )
+    return undefined
+  return entries[key]
+}
+
+function validParameter(p: ParameterObject, component: boolean): boolean {
+  if (!isObjectNode(p) || typeof p.name !== 'string' || !p.name.trim()) return false
+  if (!['query', 'header', 'cookie', 'path'].includes(p.in)) return false
+  return validParameterFlags(p) && validParameterSchema(p, component)
+}
+
+const styles: Record<string, readonly string[]> = {
+  path: ['simple', 'matrix', 'label'],
+  query: ['form', 'spaceDelimited', 'pipeDelimited', 'deepObject'],
+  header: ['simple'],
+  cookie: ['form'],
+}
+function validParameterFlags(p: ParameterObject): boolean {
+  if (p.in === 'path' && p.required !== true) return false
+  if (p.required !== undefined && typeof p.required !== 'boolean') return false
+  if (p.explode !== undefined && typeof p.explode !== 'boolean') return false
+  return p.style === undefined || styles[p.in].includes(p.style)
+}
+
+const schemaTypes = new Set(['string', 'number', 'integer', 'array', 'boolean', 'object', 'null'])
+function validSchemaType(type: unknown): boolean {
+  if (type === undefined) return true
+  const types = Array.isArray(type) ? type : [type]
+  return types.length > 0 && types.every((t) => schemaTypes.has(t))
+}
+
+function validPattern(pattern: unknown): boolean {
+  if (pattern === undefined) return true
+  if (typeof pattern !== 'string') return false
+  try {
+    return !!new RegExp(pattern)
+  } catch {
+    return false
+  }
+}
+
+function validConstraints(node: OpenAPIV3_1.SchemaObject): boolean {
+  const lengths = [node.minLength, node.maxLength]
+  if (lengths.some((n) => n !== undefined && (!Number.isInteger(n) || n < 0))) return false
+  const exclusive = [node.exclusiveMinimum, node.exclusiveMaximum].filter(
+    (n) => typeof n !== 'boolean'
+  )
+  const bounds = [node.minimum, node.maximum, ...exclusive]
+  if (bounds.some((n) => n !== undefined && !Number.isFinite(n))) return false
+  if (!validPattern(node.pattern)) return false
+  return node.format === undefined || typeof node.format === 'string'
+}
+
+function validSchemaNode(schema: unknown): boolean {
+  const node = schema as OpenAPIV3_1.SchemaObject
+  return (
+    isObjectNode(schema) &&
+    (node.enum === undefined || Array.isArray(node.enum)) &&
+    validSchemaType(node.type) &&
+    validConstraints(node) &&
+    (!isRef(schema) || (typeof schema.$ref === 'string' && schema.$ref.trim().length > 0))
+  )
+}
+
+function validParameterSchema(p: ParameterObject, component: boolean): boolean {
+  // Preserve the plain-string fallback for inline declarations without a schema.
+  if (p.schema === undefined && p.content === undefined) return !component
+  if (p.schema !== undefined) return validSchemaNode(p.schema) && p.content === undefined
+  if (!isObjectNode(p.content)) return false
+  const media = Object.values(p.content!)
+  return media.length === 1 && isObjectNode(media[0])
+}
+
+function usableSchema(
+  schema: ReturnType<typeof resolveSchemaRef>,
+  spec: OpenAPIV3_1.Document,
+  allowFallback: boolean
+): boolean {
+  if (!schema || isRef(schema)) return allowFallback
+  if (!validSchemaNode(schema)) return false
+  if (allowFallback) return true
+  if (schema.properties !== undefined) {
+    if (!isObjectNode(schema.properties)) return false
+    if (!Object.values(schema.properties).every((p) => validChild(p, spec))) return false
+  }
+  if (!('items' in schema)) return true
+  return validChild(schema.items, spec)
+}
+function validChild(
+  child: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
+): boolean {
+  const resolved = resolveSchemaRef(child, spec)
+  return !!resolved && !isRef(resolved) && validSchemaNode(resolved)
+}
+
+/** Resolve before comparing identity: an operation replaces the whole inherited parameter. */
+export function effectiveOperation(
+  item: Record<string, unknown>,
+  method: SupportedMethod,
+  spec: OpenAPIV3_1.Document
+): OpenAPIV3_1.OperationObject | undefined {
+  const operation = item[method] as OpenAPIV3_1.OperationObject
+  if (!isObjectNode(operation)) return undefined
+  const parameters = new Map<string, ParameterObject>()
+  const lists = [item.parameters, operation.parameters].filter(Array.isArray)
+  for (const entry of lists.flat()) {
+    const param = resolveParam(entry, spec)
+    if (!param) continue
+    const name = param.in === 'header' ? param.name.toLowerCase() : param.name
+    const key = param.in + ':' + name
+    const schema = resolveSchemaRef(param.schema, spec)
+    // Unresolved schemas keep their standalone string fallback, but cannot erase a declaration.
+    if (!usableSchema(schema, spec, !!param.content || (!isRef(entry) && !parameters.has(key))))
+      continue
+    parameters.set(key, {
+      ...param,
+      schema: schema as ParameterObject['schema'],
+    })
+  }
+  return { ...operation, parameters: [...parameters.values()] }
 }
 
 const COMPONENT_SCHEMA_REF_PREFIX = '#/components/schemas/'
@@ -78,6 +212,21 @@ function siblingKeywords(ref: ReferenceObject): Record<string, unknown> {
   return Object.fromEntries(Object.entries(ref).filter(([key]) => key !== '$ref'))
 }
 
+// A false schema accepts no HTTP value. A null-only enum already emits never
+// in both service and validator, unlike an empty enum (historically ignored).
+const rejectParameter: OpenAPIV3_1.SchemaObject = { enum: [null] }
+function booleanParameterSchema(value: boolean): OpenAPIV3_1.SchemaObject {
+  return value ? {} : rejectParameter
+}
+
+function schemaNode(
+  value: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
+  spec: OpenAPIV3_1.Document
+) {
+  if (typeof value === 'boolean' && allowsRefSiblings(spec)) return booleanParameterSchema(value)
+  return isObjectNode(value) ? value : undefined
+}
+
 /**
  * The schema a `#/components/schemas/<Name>` ref points to, or undefined when the ref points
  * elsewhere (another section, an external file) or the component is not an object schema. Only the
@@ -87,16 +236,17 @@ function componentSchema(
   spec: OpenAPIV3_1.Document,
   refStr: string
 ): OpenAPIV3_1.SchemaObject | ReferenceObject | undefined {
-  if (!refStr.startsWith(COMPONENT_SCHEMA_REF_PREFIX)) return undefined
-  const schemas = spec.components?.schemas
-  const name = refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length)
-  if (schemas === undefined || !Object.hasOwn(schemas, name)) return undefined
-  const target = schemas[name]
-  return isObjectNode(target) ? target : undefined
+  if (typeof refStr !== 'string' || !refStr.startsWith(COMPONENT_SCHEMA_REF_PREFIX))
+    return undefined
+  const target = ownComponent(
+    spec.components?.schemas,
+    refStr.slice(COMPONENT_SCHEMA_REF_PREFIX.length)
+  )
+  return schemaNode(target, spec)
 }
 
 /** Assertions on both sides of a 3.1 schema ref apply. Intersect like bounds;
- * zodNumberBounds emits inclusive and exclusive keywords independently. */
+ * The parameter renderer emits inclusive and exclusive keywords independently. */
 function mergeSchemaKeywords(inner: Record<string, unknown>, outer: Record<string, unknown>) {
   const merged = { ...inner, ...outer }
   for (const key of ['minimum', 'exclusiveMinimum', 'maximum', 'exclusiveMaximum']) {
@@ -113,7 +263,7 @@ function mergeSchemaKeywords(inner: Record<string, unknown>, outer: Record<strin
 /**
  * Resolve a schema that is a `$ref` to `#/components/schemas/<Name>` to that component schema,
  * following `$ref` to `$ref` chains. In OpenAPI 3.1 and later, keywords written next to a `$ref`
- * intersect numeric bounds and otherwise prefer the outermost ref, and the result is a new merged object; in 3.0.x
+ * intersect numeric ranges, the outermost ref winning otherwise, and the result is a new merged object; in 3.0.x
  * they are ignored. Without keywords to merge the result is the component schema itself.
  *
  * Anything that does not resolve is returned unchanged, as the original `$ref`: an inline schema,
@@ -124,7 +274,8 @@ export function resolveSchemaRef(
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined,
   spec: OpenAPIV3_1.Document
 ): OpenAPIV3_1.SchemaObject | ReferenceObject | undefined {
-  if (schema === undefined || !isRef(schema)) return schema
+  schema = schemaNode(schema, spec)
+  if (!isRef(schema)) return schema
   const keepSiblings = allowsRefSiblings(spec)
   const visited = new Set<string>()
   let overrides: Record<string, unknown> = {}
@@ -135,6 +286,7 @@ export function resolveSchemaRef(
     visited.add(refStr)
     const target = componentSchema(spec, refStr)
     if (target === undefined) return schema
+    if (target === rejectParameter) return target
     if (keepSiblings) overrides = mergeSchemaKeywords(siblingKeywords(current), overrides)
     current = target
   }
@@ -250,21 +402,26 @@ export function normalizeParamName(name: string): string {
 
 // ── Schema type helpers ───────────────────────────────────────────────────────
 
+export function parameterType(type: OpenAPIV3_1.SchemaObject['type'], members?: unknown) {
+  if (Array.isArray(members) && members.length && members.every((v) => v === null)) return undefined
+  if (type === undefined && booleanMembers(members)) return 'boolean'
+  if (type === undefined && numericEnum(members)) return 'number'
+  if (!Array.isArray(type)) return type
+  const types = type.filter((t) => t !== 'null')
+  return types.length === 1 ? types[0] : undefined
+}
+
 export function schemaToTsType(
   schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined
 ): string {
   if (schema === undefined || isRef(schema)) return 'string'
   const s = schema as OpenAPIV3_1.SchemaObject
-  if (s.type === 'number' || s.type === 'integer') return 'number'
-  if (s.type === 'boolean') return 'boolean'
-  if (s.type === 'array') return 'string[]'
-  // Emit a TypeScript literal-union type for string enums so the service interface
-  // is more precise than plain `string`. Runtime behaviour is unchanged (Zod already
-  // enforces the constraint); this only tightens the TypeScript type.
-  if (Array.isArray(s.enum) && s.enum.length > 0) {
-    return (s.enum as unknown[]).map((v) => JSON.stringify(v)).join(' | ')
-  }
-  return 'string'
+  const members = stringEnum(s)
+  const type = parameterType(s.type, s.enum)
+  if (type === 'integer') return 'number'
+  if (type === 'boolean' || type === 'number') return type
+  if (type === 'array') return 'string[]'
+  return members ? members.map((v) => JSON.stringify(v)).join(' | ') || 'never' : 'string'
 }
 
 // ── Query params ──────────────────────────────────────────────────────────────
@@ -277,8 +434,15 @@ export interface QueryParam {
   required: boolean
   /** Allowed values from the schema enum constraint. */
   enum?: string[]
-  /** Numeric range constraints for the generated validator. */
-  numberBounds?: string
+  numericEnum?: number[]
+  /** Inclusive minimum from schema.minimum. */
+  minimum?: number
+  /** Inclusive maximum from schema.maximum. */
+  maximum?: number
+  /** Exclusive minimum from schema.exclusiveMinimum (numeric form, OpenAPI 3.1). */
+  exclusiveMinimum?: number
+  /** Exclusive maximum from schema.exclusiveMaximum (numeric form, OpenAPI 3.1). */
+  exclusiveMaximum?: number
   /** Minimum string length from schema.minLength. */
   minLength?: number
   /** Maximum string length from schema.maxLength. */
@@ -297,8 +461,11 @@ export interface QueryParam {
    * nested object before Zod validation.
    */
   isDeepObject?: boolean
-  /** Shared Zod expression matching the deepObject service fields. */
-  deepObjectExpr?: string
+  /**
+   * For deepObject params: property names and their types from the schema object.
+   * Used to emit typed coercion (e.g. z.coerce.number()) per property.
+   */
+  deepObjectProperties?: QueryParam[]
   /**
    * When true, this param is a plain repeated-key array (type:array, explode:true which is
    * the default for arrays). The router must emit z.array(<itemExpr>) for the querystring
@@ -311,10 +478,8 @@ export interface QueryParam {
    * coercion (e.g. z.coerce.number() for integer/number items) inside z.array().
    */
   itemsTsType?: string
-  itemBounds?: string
   /**
-   * String format from the param schema (e.g. 'uuid'). Read through a component $ref, unlike the
-   * constraints above, which come from an inline schema only.
+   * String format from the resolved schema (e.g. 'uuid').
    */
   format?: string
   /**
@@ -322,6 +487,11 @@ export interface QueryParam {
    * inline or through a component $ref. Used to emit z.array(z.enum([...])).
    */
   itemsEnum?: string[]
+  numericItemsEnum?: number[]
+  itemConstraints?: Partial<QueryParam>
+  allowBooleanWire?: boolean
+  numberAlternative?: OpenAPIV3_1.SchemaObject
+  integer?: boolean
   /**
    * Declared schema default, read through a component $ref. Only set when its type is one the
    * emitted Zod schema carries, so the router can emit `.default(value)` and the service type can
@@ -330,67 +500,44 @@ export interface QueryParam {
   default?: unknown
 }
 
-/** Check numeric ranges without changing string service inputs (path and delimited items). */
-export function boundedStringExpr(bounds?: string): string {
-  return bounds
-    ? `z.string().refine(value => z.coerce.number()${bounds}.safeParse(value).success)`
-    : 'z.string()'
-}
-
-function numericBounds(schema: OpenAPIV3_1.SchemaObject | ReferenceObject | undefined): string {
-  if (!schema || isRef(schema)) return ''
-  return schema.type === 'number' || schema.type === 'integer' ? zodNumberBounds(schema) : ''
-}
-
-export const QUERY_BOOL_EXPR = "z.enum(['true', 'false']).transform((v) => v === 'true')"
-
-function deepPropertyExpr(
-  tsType: string,
-  bounds: string,
-  schema: OpenAPIV3_1.SchemaObject | ReferenceObject
-) {
-  if (tsType === 'number') return 'z.coerce.number()' + bounds
-  if (tsType === 'boolean') return QUERY_BOOL_EXPR
-  if (tsType === 'string[]') return 'z.union([z.string().transform(v => [v]), z.array(z.string())])'
-  // Bracket values arrive as strings. Null in a nullable enum is not the string 'null'.
-  if (!isRef(schema) && Array.isArray(schema.enum) && schema.enum.length) {
-    const members = schema.enum.filter((member) => typeof member === 'string')
-    return members.length ? 'z.enum(' + JSON.stringify(members) + ')' : 'z.never()'
-  }
-  return 'z.string()'
-}
-
 /** Apply deepObject classification to a query param, mutating it in place. */
 function applyDeepObjectStyle(
   param: QueryParam,
-  schema: OpenAPIV3_1.SchemaObject,
-  parameter: ParameterObject,
+  schema: OpenAPIV3_1.SchemaObject | undefined,
+  resolvedStyle: string | undefined,
   spec: OpenAPIV3_1.Document
 ): void {
-  if (parameter.style !== 'deepObject' || schema.type !== 'object' || !schema.properties) return
-  const fields = Object.entries(schema.properties).map(([key, original]) => {
-    const resolved = resolveSchemaRef(original, spec) ?? original
-    return { key, original, resolved, bounds: numericBounds(resolved) }
-  })
-  // Leave existing unbounded service inputs alone. For a bounded object use
-  // the same resolved field schemas for validation and service types.
-  const bounded = fields.some((field) => field.bounds)
-  if (isRef(parameter.schema) && !bounded) return
-  const properties = fields.map(({ key, original, resolved, bounds }) => {
-    const propertyKey = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key)
-    const field = bounded ? resolved : original
-    const tsType = schemaToTsType(field)
-    return { propertyKey, tsType, expr: deepPropertyExpr(tsType, bounds, field) }
-  })
+  if (resolvedStyle !== 'deepObject' || schema === undefined || isRef(schema)) return
+  const s = schema as OpenAPIV3_1.SchemaObject
+  // A false schema still uses the parameter's bracket serialization. Keep
+  // the never validator, rather than losing supplied keys during extraction.
+  if (schema === rejectParameter) {
+    param.isDeepObject = true
+    return
+  }
+  if (parameterType(s.type) !== 'object' || !isObjectNode(s.properties)) return
   param.isDeepObject = true
-  const validators = properties.map((p) => `${p.propertyKey}: ${p.expr}.optional()`)
-  const object = `z.object({ ${validators.join(', ')} })`
-  // Extraction produces {} for an absent bracket group. Keep optional service
-  // inputs unchanged, but never let that placeholder satisfy a required group.
-  param.deepObjectExpr = param.required
-    ? `z.preprocess(v => v && typeof v === 'object' && !Object.keys(v).length ? undefined : v, ${object})`
-    : object
-  const propFields = properties.map((p) => `${p.propertyKey}?: ${p.tsType}`).join('; ')
+  param.deepObjectProperties = Object.entries(s.properties!).map(([key, propSchema]) => {
+    const resolved = resolveSchemaRef(propSchema, spec)
+    const tsType = schemaToTsType(resolved)
+    const field = {
+      name: key,
+      rawName: key,
+      required: Array.isArray(s.required) && s.required.includes(key),
+      tsType,
+    }
+    if (resolved && !isRef(resolved)) {
+      applyArrayStyle(field, resolved, undefined, undefined, spec)
+      applyScalarConstraints(field, resolved)
+    }
+    return field
+  })
+  const propFields = param.deepObjectProperties
+    .map(
+      (p) =>
+        `${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p.name) ? p.name : JSON.stringify(p.name)}${p.required ? '' : '?'}: ${p.tsType}`
+    )
+    .join('; ')
   param.tsType = `{ ${propFields} }`
 }
 
@@ -406,90 +553,176 @@ function queryArrayItemTsType(itemsTsType: string | undefined): string {
   return 'string'
 }
 
+function arrayDelimiter(style?: string, explode?: boolean): QueryParam['delimiterStyle'] {
+  if (explode) return undefined
+  if (style === 'pipeDelimited') return 'psv'
+  if (style === 'spaceDelimited') return 'ssv'
+  return explode === false ? 'csv' : undefined
+}
+
 /** Apply delimiter or plain-array classification to a query param, mutating it in place. */
 function applyArrayStyle(
   param: QueryParam,
-  schema: OpenAPIV3_1.SchemaObject,
-  parameter: ParameterObject,
+  schema: OpenAPIV3_1.SchemaObject | undefined,
+  resolvedStyle: string | undefined,
+  resolvedExplode: boolean | undefined,
   spec: OpenAPIV3_1.Document
-): void {
-  if (schema.type !== 'array') return
-  const { items } = schema
-  const bounds = numericBounds(resolveSchemaRef(items, spec))
-  if (isRef(parameter.schema) && !bounds) return
-  param.itemBounds = bounds
-  if (parameter.explode === false) {
-    // explode:false — value arrives as a single delimited string; split before validation.
-    if (parameter.style === 'spaceDelimited') {
-      param.delimiterStyle = 'ssv'
-    } else if (parameter.style === 'pipeDelimited') {
-      param.delimiterStyle = 'psv'
-    } else {
-      // style:form with explode:false = CSV (default for arrays when explode:false).
-      param.delimiterStyle = 'csv'
-    }
-    // Delimited arrays arrive as a single string and are split + validated as z.array(z.string())
-    // regardless of item type. The service type must match.
+): OpenAPIV3_1.SchemaObject | undefined {
+  if (schema === undefined || isRef(schema)) return
+  if (parameterType(schema.type) !== 'array') return
+
+  const items = resolveSchemaRef((schema as OpenAPIV3_1.ArraySchemaObject).items, spec)
+  param.itemsTsType = schemaToTsType(items)
+  const itemSchema = isRef(items) ? undefined : items
+  if (itemSchema) {
+    param.itemConstraints = {}
+    applyScalarConstraints(param.itemConstraints, itemSchema)
+    param.itemsEnum = param.itemConstraints.enum
+    param.numericItemsEnum = param.itemConstraints.numericEnum
+  }
+  const delimiter = arrayDelimiter(resolvedStyle, resolvedExplode)
+  if (delimiter) {
+    param.delimiterStyle = delimiter
+    // Delimited arrays retain their string[] service contract, including boolean literals.
+    if (param.itemsTsType === 'boolean') param.itemsEnum ??= ['true', 'false']
     param.tsType = 'string[]'
-    return
+    return itemSchema
   }
 
   // explode:true (default) — repeated keys (e.g. ?ids=1&ids=2). Needs z.array() in schema.
   param.isArray = true
-  param.itemsTsType = param.itemBounds ? 'number' : schemaToTsType(items)
   // Align the service query type with the router's z.array(<itemExpr>) inference (#375, #377, #378):
   // number/integer items -> number[], boolean -> boolean[], everything else -> string[]. This
   // element type round-trips cleanly on all three router targets (Fastify, Hono, Express).
   param.tsType = `${queryArrayItemTsType(param.itemsTsType)}[]`
+  return itemSchema
 }
 
-/** Copy inline enum and string constraints. */
+/** Copy scalar constraints (enum, numeric, string) from schema onto the param. */
 function applyScalarConstraints(
-  param: QueryParam,
+  param: Partial<QueryParam>,
   schema: OpenAPIV3_1.SchemaObject | undefined
 ): void {
   if (schema === undefined || isRef(schema)) return
-  const s = schema
-  if (Array.isArray(s.enum)) param.enum = s.enum as string[]
+  const s = schema as OpenAPIV3_1.SchemaObject & {
+    exclusiveMinimum?: number | boolean
+    exclusiveMaximum?: number | boolean
+  }
+  param.integer = parameterType(s.type) === 'integer'
+  param.enum = stringEnum(s)
+  param.numericEnum = numericEnum(s.enum, s)
+  if (typeof s.minimum === 'number') param.minimum = s.minimum
+  if (typeof s.maximum === 'number') param.maximum = s.maximum
+  // OpenAPI 3.1 uses numeric exclusiveMinimum/exclusiveMaximum; 3.0 uses boolean.
+  param.exclusiveMinimum = exclusiveBound(s.minimum, s.exclusiveMinimum)
+  param.exclusiveMaximum = exclusiveBound(s.maximum, s.exclusiveMaximum)
+  applyStringConstraints(param, s)
+}
+
+function applyWireAlternatives(param: Partial<QueryParam>, s: OpenAPIV3_1.SchemaObject): void {
+  if (Array.isArray(s.type)) {
+    if (s.type.includes('boolean')) param.allowBooleanWire = true
+    if (s.type.includes('number')) param.numberAlternative = { ...s, type: 'number' }
+    else if (s.type.includes('integer')) param.numberAlternative = { ...s, type: 'integer' }
+  }
+  if (parameterType(s.type) === 'string' || param.allowBooleanWire) param.format = s.format
+}
+
+export function applyStringConstraints(
+  param: Pick<
+    QueryParam,
+    'minLength' | 'maxLength' | 'pattern' | 'format' | 'allowBooleanWire' | 'numberAlternative'
+  >,
+  s: OpenAPIV3_1.SchemaObject
+): void {
+  if (hasMixedEnum(s) || parameterType(s.type, s.enum) === 'boolean') return
+  if (s.type !== undefined && !isStringType(s.type)) return
+  applyWireAlternatives(param, s)
   if (typeof s.minLength === 'number') param.minLength = s.minLength
   if (typeof s.maxLength === 'number') param.maxLength = s.maxLength
   if (typeof s.pattern === 'string') param.pattern = s.pattern
 }
 
-function isStringEnum(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string')
+export function exclusiveBound(bound?: number, exclusive?: number | boolean) {
+  return exclusive === true ? bound : typeof exclusive === 'number' ? exclusive : undefined
 }
-
-/** `type: 'string'`, or the 3.1 nullable form `['string', 'null']` (3.0 `nullable` normalizes to it). */
-function isStringType(type: unknown): boolean {
-  if (type === 'string') return true
+function booleanMembers(value: unknown): boolean {
   return (
-    Array.isArray(type) &&
-    type.includes('string') &&
-    type.every((t) => t === 'string' || t === 'null')
+    Array.isArray(value) &&
+    value.some((v) => typeof v === 'boolean') &&
+    value.every((v) => v === null || typeof v === 'boolean')
   )
 }
 
-/** Copy a string `format` onto the param. */
-function applyFormatConstraint(param: QueryParam, schema: OpenAPIV3_1.SchemaObject): void {
-  if (isStringType(schema.type) && typeof schema.format === 'string') param.format = schema.format
+/** HTTP parameters carry strings, not JSON null. Never feed non-strings to z.enum. */
+export function stringEnum(schema: OpenAPIV3_1.SchemaObject): string[] | undefined {
+  const { enum: value, type } = schema
+  if (!Array.isArray(value)) return undefined
+  const members = value.filter((v) => v !== null)
+  if (!value.length) return undefined
+  const declared = parameterType(type, value)
+  if (declared === 'boolean') return members.filter((v) => typeof v === 'boolean').map(String)
+  if (declared === 'number' || declared === 'integer') return undefined
+  if (declared === 'string') return members.filter((v) => typeof v === 'string')
+  // Mixed primitive enums without a single declared type stay on the string wire.
+  return members.filter((v) => validMixedMember(schema, v)).map(String)
 }
 
-/**
- * Copy a string `enum` of the resolved schema, and the string enum of array items, onto the
- * param. z.enum accepts string members only, so an enum read through a `$ref` with any other
- * member is left out. An inline enum was already copied by applyScalarConstraints, whatever its
- * members.
- */
-function applyEnumConstraint(
-  param: QueryParam,
-  schema: OpenAPIV3_1.SchemaObject,
-  spec: OpenAPIV3_1.Document
-): void {
-  if (isStringEnum(schema.enum)) param.enum = schema.enum
-  if (param.isArray !== true) return
-  const items = resolveSchemaRef((schema as OpenAPIV3_1.ArraySchemaObject).items, spec)
-  if (items !== undefined && !isRef(items) && isStringEnum(items.enum)) param.itemsEnum = items.enum
+// Constraints apply to the original JSON primitive, not its HTTP spelling.
+export function hasMixedEnum(schema: OpenAPIV3_1.SchemaObject): boolean {
+  return !!schema.enum?.length && parameterType(schema.type, schema.enum) === undefined
+}
+
+function validMixedMember(schema: OpenAPIV3_1.SchemaObject, value: unknown): boolean {
+  if (!matchesDeclaredType(schema.type, value)) return false
+  if (typeof value === 'number') return permitsNumber(schema, value)
+  if (typeof value === 'string') return validString(value, schema)
+  return typeof value === 'boolean'
+}
+
+function matchesDeclaredType(type: OpenAPIV3_1.SchemaObject['type'], value: unknown): boolean {
+  if (type === undefined) return true
+  const types = Array.isArray(type) ? type : [type]
+  return types.some((t) => t === typeof value || (t === 'integer' && Number.isInteger(value)))
+}
+
+function pastExclusiveBound(
+  value: number,
+  bound: unknown,
+  exclusive: unknown,
+  lower: boolean
+): boolean {
+  if (exclusive === true) return value === bound
+  if (typeof exclusive !== 'number') return false
+  return lower ? value <= exclusive : value >= exclusive
+}
+
+function permitsNumber(schema: OpenAPIV3_1.SchemaObject, n: number): boolean {
+  if (!Number.isFinite(n)) return false
+  if (n < (schema.minimum ?? -Infinity)) return false
+  if (n > (schema.maximum ?? Infinity)) return false
+  if (pastExclusiveBound(n, schema.minimum, schema.exclusiveMinimum, true)) return false
+  if (pastExclusiveBound(n, schema.maximum, schema.exclusiveMaximum, false)) return false
+  return parameterType(schema.type) !== 'integer' || Number.isInteger(n)
+}
+
+export function numericEnum(
+  value: unknown,
+  schema?: OpenAPIV3_1.SchemaObject
+): number[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  if (!value.length) return undefined
+  if (!schema) {
+    const members = value.filter((v) => v !== null)
+    return members.length && members.every(Number.isFinite) ? members : undefined
+  }
+  const type = parameterType(schema.type, value)
+  if (type !== 'integer' && type !== 'number') return undefined
+  return value.filter((n) => Number.isFinite(n) && permitsNumber(schema, n))
+}
+
+function isStringType(type: unknown): boolean {
+  return type === 'string' || (Array.isArray(type) && type.includes('string'))
 }
 
 /** True when `value` has the JS type a scalar of this tsType validates to. */
@@ -502,62 +735,179 @@ function fitsScalarTsType(tsType: string | undefined, value: unknown): boolean {
 
 /** True when no enum applies, or `value` is one of its members. */
 function isEnumMember(members: readonly unknown[] | undefined, value: unknown): boolean {
-  return members === undefined || members.length === 0 || members.includes(value)
+  return (
+    members === undefined || members.includes(typeof value === 'boolean' ? String(value) : value)
+  )
+}
+
+export const INTEGER_WIRE = /^[+-]?\d+(?:\.0+)?$/
+export const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+function validNumber(n: number, c: Partial<QueryParam> = {}): boolean {
+  return permitsNumber(
+    {
+      type: c.integer ? 'integer' : 'number',
+      minimum: c.minimum,
+      maximum: c.maximum,
+      exclusiveMinimum: c.exclusiveMinimum,
+      exclusiveMaximum: c.exclusiveMaximum,
+    },
+    n
+  )
+}
+
+function validDateTime(value: string): boolean {
+  // Check the local calendar fields before applying the offset, which can change the day.
+  const date = new Date(value.replace(/[+-]\d{2}:\d{2}$/, 'Z'))
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value.slice(0, 16)
+}
+function validFormat(value: string, format?: string): boolean {
+  switch (format) {
+    case 'uuid':
+      return (
+        /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(value) ||
+        value === '00000000-0000-0000-0000-000000000000' ||
+        value.toLowerCase() === 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+      )
+    case 'email':
+      return /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/.test(
+        value
+      )
+    case 'url':
+    case 'uri':
+      return URL.canParse(value)
+    case 'date-time':
+      return (
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(
+          value
+        ) && validDateTime(value)
+      )
+    default:
+      return true
+  }
+}
+
+function validString(
+  value: string,
+  c: Pick<QueryParam, 'minLength' | 'maxLength' | 'format' | 'pattern'> = {}
+): boolean {
+  if (value.length < (c.minLength ?? 0) || value.length > (c.maxLength ?? Infinity)) return false
+  if (!validFormat(value, c.format)) return false
+  if (!c.pattern) return true
+  try {
+    return new RegExp(c.pattern).test(value)
+  } catch {
+    return false
+  }
+}
+
+function fitsScalarConstraints(value: unknown, c: Partial<QueryParam> = {}): boolean {
+  if (typeof value === 'number') return validNumber(value, c)
+  if (typeof value === 'string') return validString(value, c)
+  return true
+}
+
+function requiresSafeInteger(type: OpenAPIV3_1.SchemaObject['type']): boolean {
+  const types = [type].flat()
+  return types.includes('integer') && !types.includes('number')
+}
+
+function scalarDefault(schema: OpenAPIV3_1.SchemaObject, value: unknown): unknown {
+  if (value === null || value === undefined) return undefined
+  // Reject imprecise numeric defaults before conversion. Exact integer wire
+  // strings are checked separately with BigInt, even beyond MAX_SAFE_INTEGER.
+  if (typeof value === 'number' && requiresSafeInteger(schema.type) && !Number.isSafeInteger(value))
+    return undefined
+  if (!hasMixedEnum(schema)) return value
+  return schema.enum?.includes(value) && validMixedMember(schema, value) ? String(value) : undefined
+}
+
+export function wireDefault(schema: OpenAPIV3_1.SchemaObject): string | undefined {
+  const value = scalarDefault(schema, schema.default)
+  const type = schemaToTsType(schema)
+  if (!fitsScalarTsType(type, value)) return undefined
+  const constraints: Partial<QueryParam> = {}
+  applyScalarConstraints(constraints, schema)
+  if (!fitsScalarConstraints(value, constraints)) return undefined
+  return isEnumMember(constraints.enum ?? constraints.numericEnum, value)
+    ? String(value)
+    : undefined
+}
+
+function validIntegerDefault(value: string, c: Partial<QueryParam>, members?: number[]): boolean {
+  if (!INTEGER_WIRE.test(value)) return false
+  const n = BigInt(value.split('.')[0]!)
+  const {
+    minimum = -Infinity,
+    maximum = Infinity,
+    exclusiveMinimum = -Infinity,
+    exclusiveMaximum = Infinity,
+  } = c
+  if (n < minimum || n > maximum) return false
+  if (n <= exclusiveMinimum || n >= exclusiveMaximum) return false
+  return members?.some((m) => BigInt(m) === n) ?? true
+}
+
+function fitsDelimitedItem(param: QueryParam, v: unknown): boolean {
+  if (typeof v !== 'string') return false
+  if (param.itemConstraints?.integer)
+    return validIntegerDefault(v, param.itemConstraints, param.numericItemsEnum)
+  if (param.itemsTsType === 'number')
+    return (
+      NUMERIC_LITERAL.test(v) &&
+      validNumber(Number(v), param.itemConstraints) &&
+      isEnumMember(param.numericItemsEnum, Number(v))
+    )
+  return validString(v, param.itemConstraints) && isEnumMember(param.itemsEnum, v)
+}
+
+function fitsRepeatedItem(param: QueryParam, v: unknown): boolean {
+  return (
+    fitsScalarTsType(param.itemsTsType, v) &&
+    fitsScalarConstraints(v, param.itemConstraints) &&
+    isEnumMember(param.itemsEnum ?? param.numericItemsEnum, v)
+  )
 }
 
 /**
  * True when `value` is a default the param's emitted Zod schema can carry: `.default(value)` on
  * a mismatched type, or on a z.enum without that member, does not typecheck, and a spec whose
- * default disagrees with its own schema must keep generating compilable output. Match the emitted type:
- * unbounded numeric references still use strings, while bounded ones are coerced. A deepObject
- * emitted as an object takes no default.
+ * default disagrees with its own schema must keep generating compilable output.
  */
 function defaultFitsParam(param: QueryParam, value: unknown): boolean {
   if (param.isDeepObject === true) return false
   if (param.isArray === true) {
-    return (
-      Array.isArray(value) &&
-      value.every((v) => fitsScalarTsType(param.itemsTsType, v) && isEnumMember(param.itemsEnum, v))
-    )
+    return Array.isArray(value) && value.every((v) => fitsRepeatedItem(param, v))
   }
   if (param.delimiterStyle !== undefined) {
-    return Array.isArray(value) && value.every((v) => typeof v === 'string')
+    return Array.isArray(value) && value.every((v) => fitsDelimitedItem(param, v))
   }
-  return fitsScalarTsType(param.tsType, value) && isEnumMember(param.enum, value)
+  return (
+    fitsScalarTsType(param.tsType, value) &&
+    fitsScalarConstraints(value, param) &&
+    isEnumMember(param.enum ?? param.numericEnum, value)
+  )
 }
 
 /** Copy a declared `default` onto the param when its emitted Zod schema can carry it. */
-function applyDefault(param: QueryParam, schema: OpenAPIV3_1.SchemaObject): void {
-  const value = schema.default
-  if (value !== undefined && defaultFitsParam(param, value)) param.default = value
-}
-
-/**
- * Apply the constraints that are read through a component `$ref`: query styles, numeric bounds, format,
- * string enums and the default.
- *
- * A separate pass from applyScalarConstraints on purpose: that one reads the inline schema only
- * and also carries minLength, maxLength and pattern, so resolving refs there would start emitting
- * length and .regex() checks on every $ref'd string param.
- */
-function applyResolvedConstraints(
+function applyDefault(
   param: QueryParam,
-  parameter: ParameterObject,
-  spec: OpenAPIV3_1.Document
+  schema: OpenAPIV3_1.SchemaObject,
+  items?: OpenAPIV3_1.SchemaObject
 ): void {
-  const target = resolveSchemaRef(parameter.schema, spec)
-  if (target === undefined || isRef(target)) return
-  applyDeepObjectStyle(param, target, parameter, spec)
-  applyArrayStyle(param, target, parameter, spec)
-  const bounds = numericBounds(target)
-  // Only opt a referenced scalar into numeric coercion when it has a range to validate.
-  if (bounds) {
-    param.tsType = 'number'
-    param.numberBounds = bounds
+  let value = scalarDefault(schema, schema.default)
+  if (items && Array.isArray(value)) {
+    value = value.map((v) => scalarDefault(items, v))
   }
-  applyFormatConstraint(param, target)
-  applyEnumConstraint(param, target, spec)
-  applyDefault(param, target)
+  // Delimited arrays have a string[] service contract, even for typed schemas.
+  if (
+    param.delimiterStyle &&
+    Array.isArray(value) &&
+    value.every((v) => fitsScalarTsType(param.itemsTsType, v))
+  ) {
+    value = value.map(String)
+  }
+  if (value !== undefined && defaultFitsParam(param, value)) param.default = value
 }
 
 export function getQueryParams(
@@ -568,20 +918,30 @@ export function getQueryParams(
   if (parameters === undefined) return []
 
   const result: QueryParam[] = []
+  const names = new Set<string>()
   for (const p of parameters) {
     const resolved = resolveParam(p, spec)
     if (resolved === undefined || resolved.in !== 'query') continue
 
     const schema = resolved.schema as OpenAPIV3_1.SchemaObject | undefined
+    const resolvedStyle = (resolved as { style?: string }).style as string | undefined
+    const resolvedExplode = (resolved as { explode?: boolean }).explode as boolean | undefined
+    // Distinct wire names (e.g. ids and ids[]) must remain distinct after normalization.
+    const base = normalizeParamName(resolved.name)
+    let name = base
+    for (let i = 2; names.has(name); i++) name = base + '_' + i
+    names.add(name)
     const param: QueryParam = {
-      name: normalizeParamName(resolved.name),
+      name,
       rawName: resolved.name,
       tsType: schemaToTsType(schema),
       required: resolved.required === true,
     }
 
+    applyDeepObjectStyle(param, schema, resolvedStyle, spec)
+    const items = applyArrayStyle(param, schema, resolvedStyle, resolvedExplode, spec)
     applyScalarConstraints(param, schema)
-    applyResolvedConstraints(param, resolved, spec)
+    if (schema && !isRef(schema)) applyDefault(param, schema, items)
 
     result.push(param)
   }

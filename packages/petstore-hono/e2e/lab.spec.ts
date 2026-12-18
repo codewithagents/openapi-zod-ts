@@ -628,7 +628,7 @@ test('lab/deep-filter: filter[gte] and filter[lte] are assembled into a nested o
   request,
 }) => {
   // Generator now emits c.req.queries() + bracket-key filtering to assemble deepObject
-  // params. filter[gte]=10 → filter = { gte: '10', ... }. Service coerces to numbers.
+  // params. The router coerces the required bounds to numbers before calling the service.
   const res = await labGet(request, 'deep-filter?filter[gte]=10&filter[lte]=100&filter[color]=blue')
   expect(res.status).toBe(200)
   const body = res.body as Record<string, unknown>

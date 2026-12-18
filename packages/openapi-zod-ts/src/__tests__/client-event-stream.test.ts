@@ -7,7 +7,7 @@
  * structurally, under tsc --strict, and at runtime against a mocked streaming fetch.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -42,7 +42,7 @@ async function emitJs(name: string, source: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  workDir = await mkdtemp(join(tmpdir(), 'ozt-sse-'))
+  workDir = await mkdtemp(join(await realpath(tmpdir()), 'ozt-sse-'))
   const path = await emitJs('sse-helper.mjs', EVENT_STREAM_HELPER_SOURCE)
   parseEventStream = ((await import(pathToFileURL(path).href)) as { parseEventStream: Parse })
     .parseEventStream

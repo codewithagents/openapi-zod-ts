@@ -9,9 +9,13 @@
  *   - Specs without params produce no validation code (no drift)
  *   - All three framework generators produce consistent output
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { generateRouter, generateExpressRouter, generateFastifyRouter } from '../plugins/router.js'
+import { generateService } from '../plugins/service.js'
+import { emitSharedErrorsFile } from '../plugins/errors-emitter.js'
+import { cleanupRuntimeScratch, loadGeneratedModule } from './runtime-helpers.js'
+import { assertNoTsDiagnostics, compileGeneratedFiles } from './ts-compile-helpers.js'
 
 // ── Fixture helpers ────────────────────────────────────────────────────────────
 
@@ -292,28 +296,34 @@ describe('integer query param generates z.coerce.number() validation', () => {
   it('Hono: generates _qv with z.coerce.number().optional() for optional integer', () => {
     const { content } = generateRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
-  it('Hono: still uses Number() coercion in params extraction', () => {
+  it('Hono: defers integer coercion until validation', () => {
     const { content } = generateRouter(intQuerySpec)
-    expect(content).toContain('Number(')
+    expect(content).not.toContain('Number(c.req.query(')
   })
 
   it('Express: generates _qv with z.coerce.number() for integer params', () => {
     const { content } = generateExpressRouter(intQuerySpec)
     expect(content).toContain('_qv')
-    expect(content).toContain('limit: z.coerce.number().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 
   it('Fastify: wires z.coerce.number() in schema.querystring for integer params', () => {
     const { content } = generateFastifyRouter(intQuerySpec)
     expect(content).not.toContain('_qv')
     expect(content).toContain('querystring: z.object({')
-    expect(content).toContain('limit: z.coerce.number().optional()')
-    expect(content).toContain('page: z.coerce.number()')
+    expect(content).toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
   })
 })
 
@@ -616,7 +626,7 @@ describe('additional format constraints generate appropriate Zod modifiers', () 
     expect(content).toContain('z.email()')
   })
 
-  it('date-time format generates z.iso.datetime() (Zod 4 top-level form)', () => {
+  it('date-time format generates z.iso.datetime({ offset: true }) (Zod 4 top-level form)', () => {
     const spec = makeSpec({
       '/events/{ts}': {
         get: {
@@ -634,7 +644,7 @@ describe('additional format constraints generate appropriate Zod modifiers', () 
       },
     })
     const { content } = generateRouter(spec)
-    expect(content).toContain('z.iso.datetime()')
+    expect(content).toContain('z.iso.datetime({ offset: true })')
   })
 
   it('uri format generates z.url() (Zod 4 top-level form)', () => {
@@ -957,7 +967,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
       expect(content).toContain('z.string()')
     } else {
       expect(content).toContain('_pv')
-      expect(content).toContain('z.coerce.number().min(10).max(20)')
+      expect(content).toContain('n >= 10 && n <= 20')
     }
     expect(content).toContain("import { z } from 'zod'")
   })
@@ -969,7 +979,7 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
     expect(content).toContain("error: 'Invalid path parameters'")
   })
 
-  it('integer path param without min/max does NOT generate _pv', () => {
+  it('integer path param without min/max still checks integer syntax', () => {
     const noConstraintSpec = makeSpec({
       '/items/{id}': {
         get: {
@@ -980,8 +990,8 @@ describe('integer path param with minimum/maximum generates Zod coerce validatio
       },
     })
     const { content } = generateRouter(noConstraintSpec)
-    expect(content).not.toContain('_pv')
-    expect(content).not.toContain('z.coerce.number()')
+    expect(content).toContain('_pv')
+    expect(content).toContain('z.string().regex(/^[+-]?\\d+')
   })
 })
 
@@ -1131,32 +1141,77 @@ describe('deepObject query param assembles bracket-notation keys into object', (
     },
   })
 
+  afterAll(() => cleanupRuntimeScratch())
+
+  it('Hono: compiles deepObject with installed Hono and possibly undefined query entries', () => {
+    // Exercise the wider query map even when compiling against Hono 4.
+    const probe = `
+      declare const queries: Record<string, string[] | undefined>
+      _bracketQuery(queries, 'filter', true)
+    `
+    assertNoTsDiagnostics(
+      compileGeneratedFiles({
+        'service.ts': generateService(deepSpec).content,
+        'router.ts': generateRouter(deepSpec).content + probe,
+        '_shared/errors.ts': emitSharedErrorsFile().content,
+      }),
+      'Hono deepObject query'
+    )
+  })
+
+  it('Hono: distinguishes missing bracket keys from empty entries and takes the first value', async () => {
+    const { _bracketQuery } = await loadGeneratedModule<{
+      _bracketQuery(
+        query: Record<string, string[] | undefined>,
+        name: string,
+        first: boolean
+      ): unknown
+    }>({ 'router.ts': generateRouter(deepSpec).content + '\nexport { _bracketQuery }' })
+    expect(_bracketQuery({}, 'filter', true)).toStrictEqual({})
+    const queries = {
+      'filter[gte]': undefined,
+      'filter[lte]': [],
+      'filter[color]': ['red', 'blue'],
+    }
+    expect(_bracketQuery(queries, 'filter', true)).toStrictEqual({
+      gte: undefined,
+      lte: undefined,
+      color: 'red',
+    })
+    expect(_bracketQuery({ 'filter[color]': ['', 'blue'] }, 'filter', true)).toStrictEqual({
+      color: '',
+    })
+  })
+
   it('Hono: emits c.req.queries() and filter[ prefix assembly', () => {
     const { content } = generateRouter(deepSpec)
     expect(content).toContain('c.req.queries()')
-    expect(content).toContain('startsWith("filter[")')
-    expect(content).toContain('_dq')
+    expect(content).toContain('_bracketQuery(_dq, "filter", true)')
+    expect(content).toContain('key.startsWith(prefix)')
     expect(content).toContain('z.coerce.number()')
     expect(content).toContain('_qv')
   })
 
   it('Hono: Zod object uses coerce.number for numeric properties', () => {
     const { content } = generateRouter(deepSpec)
-    expect(content).toContain('gte: z.coerce.number().optional()')
-    expect(content).toContain('lte: z.coerce.number().optional()')
+    expect(content).toContain('gte: z.coerce.number(),')
+    expect(content).toContain('lte: z.coerce.number(),')
     expect(content).toContain('color: z.string().optional()')
   })
 
   it('Express: emits bracket-notation deepObject access via req.query', () => {
     const { content } = generateExpressRouter(deepSpec)
-    expect(content).toContain("req.query['filter']")
+    expect(content).toContain('req.query["filter"] ?? _bracketQuery(req.query, "filter", false)')
     expect(content).toContain('z.coerce.number()')
   })
 
   it('Fastify: reshapes deepObject via preValidation hook and filter[ prefix assembly', () => {
     const { content } = generateFastifyRouter(deepSpec)
     expect(content).toContain('preValidation:')
-    expect(content).toContain('startsWith("filter[")')
+    expect(content).toContain('_bracketQuery(_dq, "filter", false, false)')
+    expect(content).toContain('key.startsWith(prefix)')
+    expect(content).toContain('key.slice(prefix.length, -1)')
+    expect(content).not.toContain('startsWith("filter[")')
     expect(content).toContain('z.coerce.number()')
   })
 
@@ -1183,7 +1238,7 @@ describe('deepObject query param assembles bracket-notation keys into object', (
     const { content } = generateRouter(noPropsSpec)
     // Falls back to plain string extraction, no bracket assembly
     expect(content).not.toContain('c.req.queries()')
-    expect(content).not.toContain("startsWith('filter[')")
+    expect(content).not.toContain('_bracketQuery')
   })
 })
 

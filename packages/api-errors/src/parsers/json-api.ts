@@ -27,12 +27,21 @@ export function tryParseJsonApi(body: Record<string, unknown>): ParsedErrors | n
 
 /** True when at least one item looks like a JSON:API error object (not Spring). */
 function isJsonApiShape(errors: unknown[]): boolean {
-  return errors.some(
+  const hasSourceOrDetail = errors.some(
     (item) =>
       isObject(item) &&
       (isObject(item['source']) || typeof item['detail'] === 'string') &&
       !('field' in item) &&
       !('defaultMessage' in item)
+  )
+  if (hasSourceOrDetail) return true
+
+  // A title alone is weaker evidence: don't steal GraphQL or Spring arrays.
+  return (
+    errors.some((item) => isObject(item) && typeof item['title'] === 'string') &&
+    !errors.some(
+      (item) => isObject(item) && ('message' in item || 'field' in item || 'defaultMessage' in item)
+    )
   )
 }
 
@@ -43,18 +52,18 @@ function classifyJsonApiItem(
   formErrors: string[]
 ): void {
   const detail = typeof item['detail'] === 'string' ? item['detail'] : null
-  const message = detail ?? 'Unknown error'
+  const title = typeof item['title'] === 'string' ? item['title'] : null
+  const message = detail ?? title
   const source = item['source']
+  const field =
+    isObject(source) && typeof source['pointer'] === 'string'
+      ? pointerToField(source['pointer'])
+      : null
 
-  if (isObject(source) && typeof source['pointer'] === 'string') {
-    const field = pointerToField(source['pointer'] as string)
-    if (field !== null) {
-      fieldErrors.push({ field, message })
-    } else if (detail !== null) {
-      formErrors.push(detail)
-    }
-  } else if (detail !== null) {
-    formErrors.push(detail)
+  if (field !== null) {
+    fieldErrors.push({ field, message: message ?? 'Unknown error' })
+  } else if (message !== null) {
+    formErrors.push(message)
   }
 }
 
