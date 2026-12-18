@@ -140,13 +140,18 @@ function refineNumbers(expr: string, schema: SchemaObject): string {
 type RenderSchema = (schema: SchemaNode) => string
 
 /** Keep version handling local to one generation, including nested references. */
-function createSchemaRenderer(spec: OpenAPIV3_1.Document): RenderSchema {
+function createSchemaRenderer(
+  spec: OpenAPIV3_1.Document,
+  recursiveDefaults?: Set<string>
+): RenderSchema {
   const [major, minor] = spec.openapi.split('.').map(Number)
   const siblings = (major ?? 0) > 3 || (major === 3 && (minor ?? 0) >= 1)
   const render: RenderSchema = (schema) => {
     if (typeof schema === 'boolean') return schema ? 'z.unknown()' : 'z.never()'
     if (!isRef(schema)) return schemaToZod(schema, render)
-    const ref = refToSchemaName(schema.$ref)
+    const name = refToSchemaName(schema.$ref)
+    // Recursive edges validate supplied children without reapplying the root default.
+    const ref = recursiveDefaults?.has(name) ? `$inner${name}` : name
     return siblings ? refineNumbers(ref, schema as SchemaObject) : ref
   }
   return render
@@ -406,8 +411,7 @@ function schemaToZod(schema: SchemaObject, render: RenderSchema): string {
 /** Parse containers too: nested constraints may live behind a component reference. */
 function applyDefault(expr: string, schema: SchemaObject): string {
   if (schema.default === undefined) return expr
-  const container = schema.default !== null && typeof schema.default === 'object'
-  const method = container || zodNumberBounds(schema) ? 'prefault' : 'default'
+  const method = hasContainerDefault(schema) || zodNumberBounds(schema) ? 'prefault' : 'default'
   return `${expr}.${method}(${serializeLiteral(schema.default)})`
 }
 
@@ -498,6 +502,15 @@ function topoSortSchemas(schemas: Record<string, SchemaObject | ReferenceObject>
   return { sorted: [...sorted, ...cyclic], cyclic }
 }
 
+function hasContainerDefault(schema: SchemaNode): schema is SchemaObject & { default: object } {
+  return (
+    typeof schema === 'object' &&
+    !isRef(schema) &&
+    schema.default !== null &&
+    typeof schema.default === 'object'
+  )
+}
+
 function generateSchemaDeclaration(
   name: string,
   schema: SchemaNode,
@@ -520,6 +533,10 @@ function generateSchemaDeclaration(
     // passthrough object infers an index signature ({ [x: string]: unknown }) that TS cannot
     // always prove assignable to the strict generated model interface in those toolchains.
     // The assertion form bypasses that check while keeping z.infer concrete and exact.
+    if (hasContainerDefault(schema)) {
+      const { default: value, ...inner } = schema
+      return `const $inner${safeName}Schema = z.lazy(() => ${render(inner)}) as z.ZodType<${modelTypeName}>\nexport const ${safeName}Schema = $inner${safeName}Schema.prefault(${serializeLiteral(value)})`
+    }
     return `export const ${safeName}Schema = z.lazy(() => ${render(schema)}) as z.ZodType<${modelTypeName}>`
   }
 
@@ -688,7 +705,7 @@ const SCHEMAS_FILE_HEADER: readonly string[] = [
 function emitComponentSchemas(
   schemas: Record<string, SchemaObject | ReferenceObject>,
   recursive: Set<string>,
-  render: RenderSchema
+  spec: OpenAPIV3_1.Document
 ): string[] {
   const sanitizedSchemas: Record<string, SchemaObject | ReferenceObject> = {}
   for (const [name, schema] of Object.entries(schemas)) {
@@ -704,10 +721,19 @@ function emitComponentSchemas(
   }
   lines.push('')
 
+  const render = createSchemaRenderer(spec)
+  const recursiveDefaults = new Set(
+    recursiveTypeNames
+      .filter((name) => hasContainerDefault(sanitizedSchemas[name]!))
+      .map((name) => name + 'Schema')
+  )
+  const renderRecursive = createSchemaRenderer(spec, recursiveDefaults)
   for (const name of sorted) {
     const schema = sanitizedSchemas[name]!
     lines.push(
-      generateSchemaDeclaration(name, schema, render, recursive.has(name) ? name : undefined)
+      recursive.has(name)
+        ? generateSchemaDeclaration(name, schema, renderRecursive, name)
+        : generateSchemaDeclaration(name, schema, render)
     )
     lines.push('')
   }
@@ -744,11 +770,7 @@ export function generateZodSchemas(spec: OpenAPIV3_1.Document): GeneratedFile {
   const recursive = findRecursiveSchemaNames(spec)
 
   const lines: string[] = [...SCHEMAS_FILE_HEADER, '', "import { z } from 'zod'"]
-  lines.push(
-    ...(schemas !== undefined
-      ? emitComponentSchemas(schemas, recursive, createSchemaRenderer(spec))
-      : [''])
-  )
+  lines.push(...(schemas !== undefined ? emitComponentSchemas(schemas, recursive, spec) : ['']))
   lines.push(...emitSynthesizedResponseSchemas(spec))
 
   return {

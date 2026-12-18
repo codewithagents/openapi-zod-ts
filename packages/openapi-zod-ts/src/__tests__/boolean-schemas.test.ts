@@ -36,6 +36,11 @@ const schemas = {
   Anything: true,
   PositiveIfNumeric: { $ref: '#/components/schemas/Anything', exclusiveMinimum: 0 },
   Score: { type: ['number', 'string'], exclusiveMinimum: 0 },
+  Node: {
+    type: 'object',
+    properties: { child: { $ref: '#/components/schemas/Node' } },
+    default: {},
+  },
   BadScores: { type: 'array', items: { type: 'number', exclusiveMinimum: 0 }, default: [0] },
   GoodScores: { type: 'array', items: { $ref: '#/components/schemas/Score' }, default: [1] },
   BadRecord: {
@@ -331,6 +336,9 @@ it('parses boolean schemas and compiles and runs the generated models and valida
     expect(models).toContain('type FlagDictWritable = Record<string, FlaggedWritable>')
     expect(models).toContain('type DictTupleWritable = [(FlagDictWritable)?]')
     expect(models).toContain('type Identity = [(string)?]')
+    expect(generated.NodeSchema.parse(undefined)).toEqual({})
+    expect(generated.NodeSchema.parse({})).toEqual({})
+    expect(generated.NodeSchema.parse({ child: {} })).toEqual({ child: {} })
     for (const value of [undefined, [0]]) {
       expect(generated.BadScoresSchema.safeParse(value).success).toBe(false)
     }
