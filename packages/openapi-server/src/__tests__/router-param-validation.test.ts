@@ -9,9 +9,13 @@
  *   - Specs without params produce no validation code (no drift)
  *   - All three framework generators produce consistent output
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import type { OpenAPIV3_1 } from 'openapi-types'
 import { generateRouter, generateExpressRouter, generateFastifyRouter } from '../plugins/router.js'
+import { generateService } from '../plugins/service.js'
+import { emitSharedErrorsFile } from '../plugins/errors-emitter.js'
+import { cleanupRuntimeScratch, loadGeneratedModule } from './runtime-helpers.js'
+import { assertNoTsDiagnostics, compileGeneratedFiles } from './ts-compile-helpers.js'
 
 // ── Fixture helpers ────────────────────────────────────────────────────────────
 
@@ -1135,6 +1139,48 @@ describe('deepObject query param assembles bracket-notation keys into object', (
         responses: { '200': { description: 'ok' } },
       },
     },
+  })
+
+  afterAll(() => cleanupRuntimeScratch())
+
+  it('Hono: compiles deepObject with installed Hono and possibly undefined query entries', () => {
+    // Exercise the wider query map even when compiling against Hono 4.
+    const probe = `
+      declare const queries: Record<string, string[] | undefined>
+      _bracketQuery(queries, 'filter', true)
+    `
+    assertNoTsDiagnostics(
+      compileGeneratedFiles({
+        'service.ts': generateService(deepSpec).content,
+        'router.ts': generateRouter(deepSpec).content + probe,
+        '_shared/errors.ts': emitSharedErrorsFile().content,
+      }),
+      'Hono deepObject query'
+    )
+  })
+
+  it('Hono: distinguishes missing bracket keys from empty entries and takes the first value', async () => {
+    const { _bracketQuery } = await loadGeneratedModule<{
+      _bracketQuery(
+        query: Record<string, string[] | undefined>,
+        name: string,
+        first: boolean
+      ): unknown
+    }>({ 'router.ts': generateRouter(deepSpec).content + '\nexport { _bracketQuery }' })
+    expect(_bracketQuery({}, 'filter', true)).toStrictEqual({})
+    const queries = {
+      'filter[gte]': undefined,
+      'filter[lte]': [],
+      'filter[color]': ['red', 'blue'],
+    }
+    expect(_bracketQuery(queries, 'filter', true)).toStrictEqual({
+      gte: undefined,
+      lte: undefined,
+      color: 'red',
+    })
+    expect(_bracketQuery({ 'filter[color]': ['', 'blue'] }, 'filter', true)).toStrictEqual({
+      color: '',
+    })
   })
 
   it('Hono: emits c.req.queries() and filter[ prefix assembly', () => {

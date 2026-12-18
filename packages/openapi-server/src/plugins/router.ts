@@ -749,7 +749,7 @@ function buildRouteHandler(
   // Query params extraction
   if (op.queryParams.length > 0) {
     // Emit deepObject assembly blocks before the params object.
-    // c.req.queries() returns Record<string, string[]> with raw bracket-notation keys.
+    // Keep raw bracket-notation keys and take the first value for each property.
     const deepObjectParams = op.queryParams.filter((q) => q.isDeepObject === true)
     if (deepObjectParams.length > 0) {
       lines.push(`${indent}  const _dq = c.req.queries()`)
