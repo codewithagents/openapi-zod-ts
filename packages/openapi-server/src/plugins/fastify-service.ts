@@ -15,7 +15,6 @@ import {
   isRef,
   refToName,
   extractPathParamsFromPath,
-  resolveParam,
   deriveServiceName,
   deriveMethodName,
   type QueryParam,
@@ -23,56 +22,12 @@ import {
   type BodyInfo,
   getBodyInfo,
   objectPathItemEntries,
+  effectiveOperation,
 } from './shared.js'
 import { escapeJsDocString, deriveEffectiveSecurity } from './security-meta.js'
 import { formatSchemaImportSpecifiers } from './schema-prefix.js'
 
-// ── Simple header/cookie param descriptors (service-interface generation only) ─
-
-/** Minimal shape needed to emit service method headers arg. */
-export interface ServiceHeaderParam {
-  /** Raw header name as it appears in the spec (original casing). */
-  rawName: string
-  required: boolean
-}
-
-/** Minimal shape needed to emit service method cookies arg. */
-export interface ServiceCookieParam {
-  rawName: string
-  required: boolean
-}
-
-/** Collect resolved parameters of a specific `in` kind from an operation. */
-function getServiceInParams(
-  operation: OpenAPIV3_1.OperationObject,
-  spec: OpenAPIV3_1.Document,
-  inKind: 'header' | 'cookie'
-): { rawName: string; required: boolean }[] {
-  const parameters = operation.parameters as
-    (OpenAPIV3_1.ParameterObject | OpenAPIV3_1.ReferenceObject)[] | undefined
-  if (parameters === undefined) return []
-  const result: { rawName: string; required: boolean }[] = []
-  for (const p of parameters) {
-    const resolved = resolveParam(p, spec)
-    if (resolved === undefined || resolved.in !== inKind) continue
-    result.push({ rawName: resolved.name, required: resolved.required === true })
-  }
-  return result
-}
-
-function getServiceHeaderParams(
-  operation: OpenAPIV3_1.OperationObject,
-  spec: OpenAPIV3_1.Document
-): ServiceHeaderParam[] {
-  return getServiceInParams(operation, spec, 'header')
-}
-
-function getServiceCookieParams(
-  operation: OpenAPIV3_1.OperationObject,
-  spec: OpenAPIV3_1.Document
-): ServiceCookieParam[] {
-  return getServiceInParams(operation, spec, 'cookie')
-}
+import { type HeaderParam, type CookieParam, getWireParams } from './operation-ir.js'
 
 // Parallel type aliases to service.ts: both emitters need the same narrow local types.
 // fallow-ignore-next-line code-duplication
@@ -228,8 +183,8 @@ interface OperationInfo {
   path: string
   pathParams: string[]
   queryParams: QueryParam[]
-  headerParams: ServiceHeaderParam[]
-  cookieParams: ServiceCookieParam[]
+  headerParams: HeaderParam[]
+  cookieParams: CookieParam[]
   bodyInfo: BodyInfo | undefined
   // fallow-ignore-next-line code-duplication
   // Parallel interface field to service.ts OperationInfo; both emitters need these fields.
@@ -245,14 +200,14 @@ function collectOperations(spec: OpenAPIV3_1.Document): OperationInfo[] {
 
   for (const [path, pathItem] of objectPathItemEntries(spec)) {
     for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
+      const operation = effectiveOperation(pathItem, method, spec)
       if (operation === undefined) continue
 
       const methodName = deriveMethodName(operation.operationId, method, path)
       const pathParams = extractPathParamsFromPath(path)
       const queryParams = getQueryParams(operation, spec)
-      const headerParams = getServiceHeaderParams(operation, spec)
-      const cookieParams = getServiceCookieParams(operation, spec)
+      const headerParams = getWireParams(operation, 'header')
+      const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation)
       const returnInfo = getReturnInfo(operation) as ReturnInfo & {
         isSynthesizedResponse?: boolean
@@ -384,8 +339,8 @@ function buildMethodSignature(
     const fields = op.headerParams
       .map((h) => {
         const key = JSON.stringify(h.rawName.toLowerCase())
-        const valType = h.required ? 'string' : 'string | undefined'
-        return `${key}${h.required ? '' : '?'}: ${valType}`
+        const valType = h.required || h.default !== undefined ? 'string' : 'string | undefined'
+        return `${key}${h.required || h.default !== undefined ? '' : '?'}: ${valType}`
       })
       .join('; ')
     facets.push(`headers: { ${fields} }`)
@@ -396,8 +351,8 @@ function buildMethodSignature(
     const fields = op.cookieParams
       .map((ck) => {
         const key = JSON.stringify(ck.rawName)
-        const valType = ck.required ? 'string' : 'string | undefined'
-        return `${key}${ck.required ? '' : '?'}: ${valType}`
+        const valType = ck.required || ck.default !== undefined ? 'string' : 'string | undefined'
+        return `${key}${ck.required || ck.default !== undefined ? '' : '?'}: ${valType}`
       })
       .join('; ')
     facets.push(`cookies: { ${fields} }`)

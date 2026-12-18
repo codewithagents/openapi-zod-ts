@@ -45,11 +45,11 @@ test.describe('query reshaping (#322)', () => {
     request,
   }) => {
     const res = await request.get('/api/lab/deep-filter', {
-      params: { 'filter[gte]': '10', 'filter[color]': 'red' },
+      params: { 'filter[gte]': '10', 'filter[lte]': '100', 'filter[color]': 'red' },
     })
     expect(res.status()).toBe(200)
     // gte arrived as "10" and was coerced to a number by the querystring schema.
-    expect(await res.json()).toMatchObject({ gte: 10, color: 'red' })
+    expect(await res.json()).toMatchObject({ gte: 10, lte: 100, color: 'red' })
   })
 
   test('delimited query params split by their delimiter: GET /api/lab/delimited-query', async ({

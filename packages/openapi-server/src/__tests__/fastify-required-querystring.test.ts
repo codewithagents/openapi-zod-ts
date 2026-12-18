@@ -68,8 +68,10 @@ describe('Fastify type-provider: required querystring params are narrowed (#344)
   it('required integer param uses z.coerce.number() WITHOUT .optional()', () => {
     const { content } = generateFastifyRouter(spec)
     // limit is required integer: schema field must be z.coerce.number(), no .optional()
-    expect(content).toContain('limit: z.coerce.number()')
-    expect(content).not.toContain('limit: z.coerce.number().optional()')
+    expect(content).toContain('limit: z.preprocess(_integerInput, z.coerce.number().int())')
+    expect(content).not.toContain(
+      'limit: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
   })
 
   it('required enum param uses z.enum([...]) WITHOUT .optional()', () => {
@@ -120,10 +122,14 @@ describe('Fastify: mixed required + optional query params in one operation', () 
 
   it('required integer params have no .optional()', () => {
     const { content } = generateFastifyRouter(mixedSpec)
-    expect(content).toContain('page: z.coerce.number()')
-    expect(content).toContain('size: z.coerce.number()')
-    expect(content).not.toContain('page: z.coerce.number().optional()')
-    expect(content).not.toContain('size: z.coerce.number().optional()')
+    expect(content).toContain('page: z.preprocess(_integerInput, z.coerce.number().int())')
+    expect(content).toContain('size: z.preprocess(_integerInput, z.coerce.number().int())')
+    expect(content).not.toContain(
+      'page: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
+    expect(content).not.toContain(
+      'size: z.preprocess(_integerInput, z.coerce.number().int()).optional()'
+    )
   })
 
   it('optional string param has .optional()', () => {

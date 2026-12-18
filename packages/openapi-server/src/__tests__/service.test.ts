@@ -892,7 +892,9 @@ describe('generateService with contextType option', () => {
     })
     const { content } = generateService(spec, { contextType: 'RequestContext' })
     // ctx must be after id, after params
-    expect(content).toContain('getPet(id: string, params?: { format?: string }, ctx: Ctx)')
+    expect(content).toContain(
+      'getPet(id: string, params: { format?: string } | undefined, ctx: Ctx)'
+    )
   })
 
   it('with contextType: ctx is present even on void-return operations', () => {

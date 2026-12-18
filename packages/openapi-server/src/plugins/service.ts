@@ -1,6 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from 'openapi-zod-ts'
-import { buildWritableVariantMap } from 'openapi-zod-ts'
+import { buildWritableVariantMap, uniquifyName, RESERVED } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
   type SupportedMethod,
@@ -16,6 +16,7 @@ import {
   getBodyInfo,
   warnOnNonObjectPathItems,
   objectPathItemEntries,
+  effectiveOperation,
 } from './shared.js'
 
 type OperationObject = OpenAPIV3_1.OperationObject
@@ -169,7 +170,7 @@ function collectOperations(
 
   for (const [path, pathItem] of objectPathItemEntries(spec)) {
     for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
+      const operation = effectiveOperation(pathItem, method, spec)
       if (operation === undefined) continue
 
       const methodName = deriveMethodName(operation.operationId, method, path)
@@ -225,14 +226,32 @@ export interface ServiceOptions {
   contextType?: string
 }
 
+// Module/strict-mode bindings also exclude these context-sensitive identifiers.
+const reservedBindings = new Set([
+  ...RESERVED,
+  'await',
+  'enum',
+  'implements',
+  'interface',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'arguments',
+  'eval',
+])
+
 // fallow-ignore-next-line complexity
 function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): string {
   const args: string[] = []
+  const bindings = new Set<string>()
 
   // Path params as positional string args (in template order).
   // Raw names are sanitized to valid TypeScript identifiers here.
   for (const p of op.pathParams) {
-    args.push(`${sanitizeOperationId(p)}: string`)
+    const name = sanitizeOperationId(p)
+    const binding = reservedBindings.has(name) ? '_' + name : name
+    args.push(`${uniquifyName(binding, bindings)}: string`)
   }
 
   // Body arg: synthesized names (inline schemas, not $ref) live only in schemas.ts
@@ -247,22 +266,25 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
     } else {
       typeName = 'unknown'
     }
-    args.push(`body: ${typeName}`)
+    args.push(`${uniquifyName('body', bindings)}: ${typeName}`)
   }
 
   // Query params as optional object
   if (op.queryParams.length > 0) {
-    const allOptional = op.queryParams.every((q) => !q.required)
+    const allOptional = op.queryParams.every((q) => !q.required && q.default === undefined)
     const fields = op.queryParams
-      .map((q) => `${q.name}${q.required ? '' : '?'}: ${q.tsType}`)
+      .map((q) => `${q.name}${q.required || q.default !== undefined ? '' : '?'}: ${q.tsType}`)
       .join('; ')
-    const paramsToken = allOptional ? 'params?' : 'params'
-    args.push(`${paramsToken}: { ${fields} }`)
+    const optionalPosition = allOptional && options?.contextType === undefined
+    const allowUndefined = allOptional && !optionalPosition
+    args.push(
+      `${uniquifyName('params', bindings)}${optionalPosition ? '?' : ''}: { ${fields} }${allowUndefined ? ' | undefined' : ''}`
+    )
   }
 
   // Context arg: appended last so all existing positional args remain in place.
   if (options?.contextType !== undefined) {
-    args.push('ctx: Ctx')
+    args.push(`${uniquifyName('ctx', bindings)}: Ctx`)
   }
 
   const returnType = buildReturnType(op.returnInfo)
