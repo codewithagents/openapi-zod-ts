@@ -11,9 +11,12 @@ The generator is tested against 128 real-world public API specs on every relevan
 
 | Version                         | Support level                                                                                                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAPI 3.2.x | Document loading, bundling and the existing operation set, plus [streaming responses](/openapi-zod-ts/#typed-event-streams-and-json-lines) with `itemSchema` and reusable media types. |
 | OpenAPI 3.1.x (including 3.1.1) | Primary target. Full support.                                                                                                                                                                                                                           |
 | OpenAPI 3.0.x                   | Supported in practice. 8 of the 13 showcase specs are 3.0.x and all compile under `tsc --strict`. Most 3.0-only constructs (including `nullable: true`) are normalized to their 3.1 equivalents; a few remaining 3.0 edge cases are still being closed. |
 | OpenAPI 2.0 (Swagger)           | Not supported.                                                                                                                                                                                                                                          |
+
+The 3.2 coverage is specific to these features. New HTTP methods, streaming requests, `itemEncoding` and automatic reconnection are outside this scope. The streaming tests compile generated clients and servers and exercise SSE and JSON Lines on Fastify, Hono and Express.
 
 OpenAPI 3.1 is the primary target across all packages in the suite. The same spec corpus and the same 3.1-primary support underpin the sibling generators that consume these specs: `openapi-server`, `openapi-react-query`, and `openapi-msw`.
 

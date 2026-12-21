@@ -9,7 +9,7 @@
 
 `@codewithagents/openapi-react-query` is an OpenAPI React Query codegen tool that generates typed TanStack Query v5 hooks (`useQuery`, `useMutation`, key factories) directly from your OpenAPI 3.1 spec, with no hand-written boilerplate and full TypeScript strict-mode compliance.
 
-- **One hook per operation**: a `useQuery` variant for every GET and a `useMutation` for every write. Types are derived directly from the generated client, no duplication.
+- **Query and mutation hooks.** Each finite GET generates a `useQuery` variant and each finite write generates a `useMutation` hook. Types come directly from the generated client.
 - **`queryOptions()` factories**: a plain `xxxQueryOptions()` factory alongside every `useQuery` hook, enabling `queryClient.prefetchQuery()` in Next.js App Router server components and `<HydrationBoundary>` SSR patterns.
 - **Smart detail hooks**: path-param hooks disable automatically when the param is `null` or `undefined`. No `enabled: !!id` at every call site.
 - **Key factories included**: structured cache keys per resource (`all()`, `list(params)`, `detail(id)`) for consistent invalidation.
@@ -81,6 +81,12 @@ Or add to `package.json`:
 ```
 
 Testing the hooks? The output directory also gets a generated `test-utils.ts` with `createTestQueryClient()` (no retries, `gcTime: 0`) and `createWrapper()` (a `QueryClientProvider` wrapper for `renderHook`), so you do not hand-write that setup. See [Testing](#testing).
+
+## Streaming operations
+
+Use the generated fetch client's `<operation>Events()` or `<operation>Items()` reader for long-lived subscriptions. Streaming-only responses declared in OpenAPI 3.2 or via `x-itemSchema` on 3.0/3.1 do not produce query keys, queries or mutations. If the operation also offers a regular JSON representation, the hook uses that representation. Unannotated 3.0/3.1 operations retain their existing hooks.
+
+Keep the subscription lifecycle with its owner. Forward an `AbortSignal` and use the existing key factories to invalidate affected queries when an event arrives.
 
 ## What gets generated
 

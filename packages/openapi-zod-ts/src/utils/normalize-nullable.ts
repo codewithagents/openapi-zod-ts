@@ -186,6 +186,21 @@ function walkParameterSchema(
   }
 }
 
+type MediaType = OpenAPIV3_1.MediaTypeObject & {
+  itemSchema?: SchemaNode
+  'x-itemSchema'?: SchemaNode
+}
+
+function walkMediaType(media: MediaType, walk: Walk): void {
+  walkInline(media, walk)
+  for (const key of ['itemSchema', 'x-itemSchema'] as const) {
+    if (media[key] === undefined) continue
+    const holder = { schema: media[key] }
+    walkInline(holder, walk)
+    media[key] = holder.schema
+  }
+}
+
 /** Walk all media-type schemas inside a request body object. */
 function walkRequestBody(
   requestBody: OpenAPIV3_1.RequestBodyObject | OpenAPIV3_1.ReferenceObject,
@@ -195,9 +210,7 @@ function walkRequestBody(
   const body = requestBody as OpenAPIV3_1.RequestBodyObject
   if (body.content === undefined) return
   for (const mediaType of Object.values(body.content)) {
-    if (mediaType.schema !== undefined) {
-      walkInline(mediaType, walk)
-    }
+    walkMediaType(mediaType, walk)
   }
 }
 
@@ -208,9 +221,7 @@ function walkResponses(responses: OpenAPIV3_1.ResponsesObject, walk: Walk): void
     const r = response as OpenAPIV3_1.ResponseObject
     if (r.content === undefined) continue
     for (const mediaType of Object.values(r.content)) {
-      if (mediaType.schema !== undefined) {
-        walkInline(mediaType, walk)
-      }
+      walkMediaType(mediaType, walk)
     }
   }
 }
@@ -273,6 +284,11 @@ function walkDocument(
 ): void {
   const walk: Walk = { visited: new Set(), visit, components }
   walkComponentSchemas(spec, walk)
+  const componentsWithMedia = spec.components as
+    { mediaTypes?: Record<string, MediaType> } | undefined
+  for (const media of Object.values(componentsWithMedia?.mediaTypes ?? {}))
+    walkMediaType(media, walk)
+  if (spec.components?.responses) walkResponses(spec.components.responses, walk)
   walkPathSchemas(spec, walk)
 }
 

@@ -41,6 +41,7 @@
     "dev": "tsc -p tsconfig.build.json --watch"
   },
   "dependencies": {
+    "@apidevtools/json-schema-ref-parser": "^16.0.8",
     "@apidevtools/swagger-parser": "^13.1.0",
     "openapi-types": "catalog:",
     "prettier": "catalog:"

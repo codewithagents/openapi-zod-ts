@@ -62,7 +62,7 @@ Everything else is generated and stays in sync when the spec changes.
 
 **Zero footprint.** Every package is a `devDependency` or generates code that uses only what your project already has. We never add a runtime dependency you didn't choose.
 
-**Latest only.** TypeScript 6 (actively supported), OpenAPI 3.1 (3.1.1 primary target, 3.0.x supported in practice), Zod v4, React Query v5. No legacy shims, no backports. Opinionated cuts mean less code, faster iteration, and a clear upgrade path.
+**Latest only.** TypeScript 6 (actively supported), OpenAPI 3.1 with [3.2 streaming responses](./packages/openapi-zod-ts#typed-event-streams-and-json-lines) and 3.0.x compatibility, Zod v4, React Query v5. No legacy shims, no backports. Opinionated cuts mean less code, faster iteration, and a clear upgrade path.
 
 **You own the output.** The Zod schema file is bootstrapped once and never overwritten. Add your own validation rules, error messages, and business logic. The generator treats your file as source of truth.
 

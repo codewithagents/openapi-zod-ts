@@ -1,11 +1,12 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import {
   sanitizeOperationId,
-  deriveOperationName,
+  clientOperations,
+  type ClientMethod,
   uniquifyName,
   buildWritableVariantMap,
   resolveBodyRefToWritableName,
-  CLIENT_INTERNAL_NAMES,
+  collectResponseStreams,
   getParamPresence,
   getQueryParamKeys,
   buildOperationErrorTypeNames,
@@ -71,9 +72,6 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-const SUPPORTED_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
-type SupportedMethod = (typeof SUPPORTED_METHODS)[number]
-
 function extractPathParams(path: string): string[] {
   const matches = path.match(/\{([^}]+)\}/g)
   if (matches === null) return []
@@ -131,7 +129,7 @@ interface OperationMeta {
   clientName: string
   funcName: string
   hookName: string
-  method: SupportedMethod
+  method: ClientMethod
   path: string
   pathParams: string[]
   hasBody: boolean
@@ -1055,94 +1053,52 @@ function _withOptimisticUpdate<TData, TError, TVariables, TContext, TQueryData>(
 
 // ── Main generator ─────────────────────────────────────────────────────────────
 
-// Cognitive complexity is dominated by the two nested for-loops that existed
-// before #189; the pagination detection call added here is a single ternary.
-// fallow-ignore-next-line complexity
-/**
- * Walks all paths in the spec and produces a flat list of OperationMeta records.
- *
- * Name deduplication mirrors the client generator so that funcName values stay in
- * sync with client exports (e.g. getConfig -> getConfig_2, fetch -> fetch_2).
- */
 function collectOperations(
   spec: OpenAPIV3_1.Document,
   infiniteQuery: boolean | 'auto' = 'auto',
   errorTypeNames: ReadonlyMap<string, string> = new Map()
 ): OperationMeta[] {
-  const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
-
-  // Build the writable-variant map so getBodyInfo can redirect request-body schemas
-  // that have readOnly/writeOnly props to their XWritable variant.
   const writableVariantMap = buildWritableVariantMap(spec)
-
-  // Pre-seed with client-internal names so that operation names derived from the spec
-  // receive the same numeric suffix that the client generator assigns. This keeps hook
-  // imports in sync with client exports (e.g. getConfig -> getConfig_2, fetch -> fetch_2).
-  const usedFuncNames = new Set<string>(CLIENT_INTERNAL_NAMES)
-
   const operations: OperationMeta[] = []
+  const streams = collectResponseStreams(spec)
 
-  if (paths !== undefined) {
-    for (const [path, pathItem] of Object.entries(paths)) {
-      for (const method of SUPPORTED_METHODS) {
-        const operation = pathItem[method] as OperationObject | undefined
-        if (operation === undefined) continue
+  for (const { path, pathItem, method, operation, funcName } of clientOperations(spec)) {
+    // The operation has its final client name, even if it has no cache entry.
+    if (streams.get(path, method)) continue
 
-        // Derive and deduplicate the client function name. Must mirror the dedup
-        // logic in openapi-zod-ts/client.ts so the import list stays in sync.
-        let funcName: string
-        if (operation.operationId !== undefined) {
-          funcName = sanitizeOperationId(operation.operationId)
-        } else {
-          funcName = deriveOperationName(method, path)
-        }
-        funcName = uniquifyName(funcName, usedFuncNames)
+    const hookName = 'use' + capitalize(funcName)
+    const pathParams = extractPathParams(path)
+    const { hasBody, bodyTypeName } = getBodyInfo(operation, writableVariantMap)
+    // Use getParamPresence from openapi-zod-ts — it resolves $ref parameters and
+    // merges path-item level parameters, exactly mirroring the client generator's
+    // rule: params is present when any query or header param exists; it is required
+    // when at least one of those params is required.
+    const { hasParams, hasRequiredParams } = getParamPresence(pathItem, operation, spec)
+    const hasQueryParams = hasParams
+    const hasRequiredQueryParams = hasRequiredParams
+    const deprecated = operation.deprecated === true
 
-        const hookName = 'use' + capitalize(funcName)
-        const pathParams = extractPathParams(path)
-        const { hasBody, bodyTypeName } = getBodyInfo(operation, writableVariantMap)
-        // Use getParamPresence from openapi-zod-ts — it resolves $ref parameters and
-        // merges path-item level parameters, exactly mirroring the client generator's
-        // rule: params is present when any query or header param exists; it is required
-        // when at least one of those params is required.
-        const { hasParams, hasRequiredParams } = getParamPresence(
-          pathItem as PathItemObject,
-          operation,
-          spec
-        )
-        const hasQueryParams = hasParams
-        const hasRequiredQueryParams = hasRequiredParams
-        const deprecated = operation.deprecated === true
+    // Pagination detection only applies to GET operations
+    const pageParamName =
+      method === 'get'
+        ? detectPagination(operation, pathItem, spec, pathParams, infiniteQuery)
+        : undefined
 
-        // Pagination detection only applies to GET operations
-        const pageParamName =
-          method === 'get'
-            ? detectPagination(
-                operation,
-                pathItem as PathItemObject,
-                spec,
-                pathParams,
-                infiniteQuery
-              )
-            : undefined
-
-        operations.push({
-          clientName: funcName,
-          funcName,
-          hookName,
-          method,
-          path,
-          pathParams,
-          hasBody,
-          bodyTypeName,
-          hasQueryParams,
-          hasRequiredQueryParams,
-          deprecated,
-          pageParamName,
-          errorType: errorTypeNames.get(funcName) ?? 'ApiError',
-        })
-      }
-    }
+    operations.push({
+      clientName: funcName,
+      funcName,
+      hookName,
+      method,
+      path,
+      pathParams,
+      hasBody,
+      bodyTypeName,
+      hasQueryParams,
+      hasRequiredQueryParams,
+      deprecated,
+      pageParamName,
+      errorType: errorTypeNames.get(funcName) ?? 'ApiError',
+    })
   }
 
   return operations
@@ -1200,6 +1156,22 @@ function buildClientImports(operations: OperationMeta[]): string[] {
     .sort()
     .map((t) => `type ${t}`)
   return [...funcNames, 'type ApiError', ...errorAliases]
+}
+
+function hookFileHeader(operations: OperationMeta[], rqImports: string[]): string[] {
+  const lines: string[] = []
+  lines.push('// This file is auto-generated by @codewithagents/openapi-react-query — do not edit')
+  lines.push('')
+  if (rqImports.length > 0) {
+    lines.push(`import { ${rqImports.join(', ')} } from '@tanstack/react-query'`)
+  }
+  if (operations.length > 0) {
+    lines.push(`import { ${buildClientImports(operations).join(', ')} } from './client.js'`)
+  } else {
+    lines.push('export {}')
+  }
+  lines.push('')
+  return lines
 }
 
 function allocateHookNames(operations: OperationMeta[], rqImports: string[]): Set<string> {
@@ -1415,16 +1387,7 @@ export function generateHooks(
     )
   }
 
-  // Build file content
-  const lines: string[] = []
-  lines.push('// This file is auto-generated by @codewithagents/openapi-react-query — do not edit')
-  lines.push('')
-  if (rqImports.length > 0) {
-    lines.push(`import { ${rqImports.join(', ')} } from '@tanstack/react-query'`)
-  }
-  lines.push(`import { ${buildClientImports(operations).join(', ')} } from './client.js'`)
-  lines.push('')
-
+  const lines = hookFileHeader(operations, rqImports)
   if (keyFactoryBlocks.length > 0) {
     lines.push('// ── Query key factories ──────────────────────────────────────')
     lines.push('')

@@ -251,8 +251,52 @@ for await (const msg of streamChatEvents(roomId, { prompt: 'hi' })) {
 
 - `<op>Events()` takes the same arguments as `<op>()`, sends `Accept: text/event-stream` (per-call `config.headers` still win) and throws `ApiError` on non-2xx before yielding anything. A 204 yields nothing.
 - The exported `parseEventStream(body)` helper does the parsing and can be used on any `ReadableStream<Uint8Array>`. It follows the WHATWG event-stream rules: CRLF / LF / CR line endings (also when a CRLF is split across chunks), a leading BOM, `:` comments, multi-line `data:` joined with `\n`, `id` persisting across events like `EventSource#lastEventId`, digit-only `retry`, and an unterminated final event is discarded.
-- `data` is always a string: parse JSON payloads yourself (`JSON.parse(msg.data)`, or a Zod schema).
+- `data` is always a string. Declare `contentSchema` for automatic JSON decoding as shown below.
 - The helper and the `<op>Events()` wrappers are only emitted when the spec has at least one streaming operation, so other clients are unchanged. If the name `<op>Events` is already taken by an operation, the wrapper gets a numeric suffix (`<op>Events_2`).
+
+#### Typed event streams and JSON Lines
+
+OpenAPI 3.2 `itemSchema` describes each record. On 3.0 and 3.1, use `x-itemSchema` in the same position. An ordinary `schema` still describes the complete response. When a response offers both JSON and a stream, the client selects JSON.
+
+```yaml
+# A response from the watchStation operation
+description: Live observations
+content:
+  text/event-stream:
+    itemSchema:
+      type: object
+      required: [data]
+      properties:
+        id: { type: string }
+        data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/Reading'
+```
+
+With a JSON `contentSchema` on `properties.data`, the event retains its wire string and exposes the decoded payload as `parsedData`. Use `watchStationItems()` if you only need the payload. Pass an `AbortSignal` to interrupt a pending read. The caller controls reconnection and the choice of which event ID to resume from.
+
+```ts
+for await (const event of watchStationEvents({ signal })) {
+  console.log(event.id, event.parsedData.value)
+}
+```
+
+```yaml
+# A response from the listReadings operation
+description: Recent observations
+content:
+  application/jsonl:
+    itemSchema:
+      $ref: '#/components/schemas/Reading'
+```
+
+`listReadingsItems()` yields a `Reading` for each JSON line. It also supports `application/x-ndjson` and `application/ndjson`. Without an item schema it yields `unknown`. The base method exposes the raw stream. Unannotated 3.0 and 3.1 JSON Lines methods keep returning a `Blob` and gain an incremental reader.
+
+Both readers forward the original arguments, authentication and request options. With `input_schema`, matching Zod schemas validate each record and decoded JSON payload before delivery. Without a matching schema the client decodes the wire format and relies on the declared static type. Breaking out of the loop, invalid input and validation failures release the reader.
+
+The standalone `parseJsonLines(body, maxLineLength?)` helper accepts UTF-8, LF or CRLF and a final line without a newline. It skips blank lines and rejects malformed JSON, invalid UTF-8 and lines longer than 8,388,608 UTF-16 code units by default.
 
 #### Splitting the client by tag (`split_by_tag: true`)
 

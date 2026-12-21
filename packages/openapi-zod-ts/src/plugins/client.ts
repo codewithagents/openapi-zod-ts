@@ -15,6 +15,15 @@ import {
 import type { GeneratedFile } from './types.js'
 import { generateIndexBarrel } from './index-barrel.js'
 import { generateTypes } from './types.js'
+import { collectResponseStreams } from '../utils/response-streams.js'
+import {
+  bindStreamType,
+  nameReaders,
+  streamReaders,
+  type ClientStream,
+  type StreamOperation,
+} from './stream-operation.js'
+import { JSON_LINES_HELPER_SOURCE } from './json-lines.js'
 import { EVENT_STREAM_HELPER_NAMES, EVENT_STREAM_HELPER_SOURCE } from './event-stream.js'
 
 type OperationObject = OpenAPIV3_1.OperationObject
@@ -25,7 +34,7 @@ type RequestBodyObject = OpenAPIV3_1.RequestBodyObject
 type ResponseObject = OpenAPIV3_1.ResponseObject
 
 const SUPPORTED_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
-type _SupportedMethod = (typeof SUPPORTED_METHODS)[number]
+export type ClientMethod = (typeof SUPPORTED_METHODS)[number]
 
 function isRef(obj: unknown): obj is ReferenceObject {
   return typeof obj === 'object' && obj !== null && '$ref' in obj
@@ -407,12 +416,14 @@ function collectSuccessResponses(
 function getReturnType(
   operation: OperationObject,
   spec: OpenAPIV3_1.Document,
-  importsOut: Set<string>
+  importsOut: Set<string>,
+  stream?: ClientStream
 ): {
   typeName: string
   isArray: boolean
   isVoid: boolean
   bodyKind: ResponseBodyKind
+  blobRequest?: string
   jsonSchema?: SchemaObject | ReferenceObject
   emptyStatuses: string[]
 } {
@@ -428,6 +439,17 @@ function getReturnType(
     }
 
   const { emptyStatuses, bodies } = collectSuccessResponses(responses, spec)
+  if (stream) {
+    const { blobRequest } = stream
+    return {
+      typeName: blobRequest ? 'Blob' : 'ReadableStream<Uint8Array> | null',
+      isArray: false,
+      isVoid: false,
+      bodyKind: blobRequest ? 'binary' : 'event-stream',
+      blobRequest,
+      emptyStatuses,
+    }
+  }
   for (const content of bodies) {
     const picked = pickResponseContent(content)
     if (picked === null) continue
@@ -1028,21 +1050,40 @@ export function buildOperationErrorTypeNames(
   modelNames: ReadonlySet<string> = modelExportNames(spec)
 ): Map<string, string> {
   const names = new Map<string, string>()
-  const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
-  if (paths === undefined) return names
   const usedAliasNames = new Set<string>([...ERROR_ALIAS_RESERVED_NAMES, ...modelNames])
-  const usedFuncNames = new Set<string>(CLIENT_INTERNAL_NAMES)
-  for (const [path, pathItem] of Object.entries(paths)) {
-    for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
-      if (operation === undefined) continue
-      const funcName = uniquifyName(operationFuncName(operation, method, path), usedFuncNames)
-      if (operationErrorUnion(operation, spec) === undefined) continue
-      const base = `${funcName.charAt(0).toUpperCase()}${funcName.slice(1)}Error`
-      names.set(funcName, uniquifyName(base, usedAliasNames))
-    }
+  for (const { operation, funcName } of clientOperations(spec)) {
+    if (operationErrorUnion(operation, spec) === undefined) continue
+    const base = `${funcName.charAt(0).toUpperCase()}${funcName.slice(1)}Error`
+    names.set(funcName, uniquifyName(base, usedAliasNames))
   }
   return names
+}
+
+/** Use the same names for fetch calls, error aliases and hooks, even when a
+ * consumer skips an operation. The stream readers are named after this pass. */
+export function* clientOperations(spec: OpenAPIV3_1.Document) {
+  const used = new Set(CLIENT_INTERNAL_NAMES)
+  for (const [path, pathItem] of Object.entries(spec.paths ?? {})) {
+    if (!pathItem) continue
+    for (const method of SUPPORTED_METHODS) {
+      const operation = pathItem[method]
+      if (!operation) continue
+      const funcName = uniquifyName(operationFuncName(operation, method, path), used)
+      yield { path, pathItem, method, operation, funcName }
+    }
+  }
+}
+
+/** Assign every base name first, so no additional stream reader can rename
+ * another operation. The server-side client factory uses this same list. */
+export function* clientEndpoints(spec: OpenAPIV3_1.Document) {
+  const operations = Array.from(clientOperations(spec))
+  const used = new Set([...CLIENT_INTERNAL_NAMES, ...operations.map((op) => op.funcName)])
+  const streams = collectResponseStreams(spec, true)
+  for (const op of operations) {
+    const stream = streams.get(op.path, op.method)
+    yield { ...op, stream: stream && nameReaders(op.funcName, stream, used, spec.openapi) }
+  }
 }
 
 /** Every name models.ts exports for this spec. */
@@ -1621,6 +1662,21 @@ function generateFunctionCode(
   }
 
   lines.push(`export async function ${funcName}(${sigParts.join(', ')}): ${returnTs} {`)
+  if (returnType.blobRequest) {
+    // Share one request implementation with the incremental reader. Only the
+    // old Blob method consumes the response as a whole.
+    const args = buildForwardedArgs(
+      pathParams,
+      queryParams.length + headerParams.length > 0,
+      bodyInfo
+    )
+    const optional = returnType.emptyStatuses.length > 0
+    lines.push(
+      `  const _response = await ${returnType.blobRequest}(${[...args, 'config'].join(', ')})`
+    )
+    lines.push(`  return _response${optional ? '?' : ''}.blob()`, '}', '')
+    lines.push(`async function ${returnType.blobRequest}(${sigParts.join(', ')}) {`)
+  }
 
   // Build URL path arg (template literal when path params present, plain string otherwise)
   const urlExpression = pathToUrlExpression(path)
@@ -1747,10 +1803,9 @@ function generateFunctionCode(
     if (kind === 'text') {
       lines.push(`  return res.text()`)
     } else if (kind === 'binary') {
-      lines.push(`  return res.blob()`)
+      lines.push(returnType.blobRequest ? '  return res' : '  return res.blob()')
     } else if (kind === 'event-stream') {
-      // Expose the raw ReadableStream (unchanged contract). The additive <op>Events
-      // wrapper (generateEventsFunctionCode) parses it into events via parseEventStream.
+      // Both SSE and JSONL readers use the raw stream without buffering.
       lines.push(`  return res.body`)
     } else {
       // json kind: apply Zod validation when schema-enhanced, otherwise plain res.json()
@@ -1858,6 +1913,7 @@ export const CLIENT_INTERNAL_NAMES: ReadonlySet<string> = new Set([
   // Reserve EventStreamMessage and parseEventStream for operation naming (including
   // hooks) and model imports, even when only another tag streams events.
   ...EVENT_STREAM_HELPER_NAMES,
+  'parseJsonLines',
 ])
 
 /** Directory (relative to the output dir) that holds the per-tag modules in split mode. */
@@ -1923,10 +1979,9 @@ interface ClientOperation {
   schemaNames: Set<string>
   needsZ: boolean
   isMultipart: boolean
-  /** Set for text/event-stream operations: what the additive <op>Events wrapper needs. */
-  eventStream?: { sigParts: string[]; forwardedArgs: string[]; deprecated: boolean }
-  /** The <op>Events wrapper, assigned after every operation name is final. */
-  eventsCode?: string
+  stream?: StreamOperation
+  /** Readers are assigned after every operation name is final. */
+  readersCode?: string
   /** The `export type <Op>Error = ...` alias (#195), when errors are documented. */
   errorTypeCode?: string
 }
@@ -1935,7 +1990,7 @@ interface ClientOperation {
 interface ClientNameContext {
   names: Map<string, string>
   aliases: ReadonlyMap<string, string>
-  fallbackBodyType: string
+  fallbackBodyType?: string
 }
 
 function clientNameContext(
@@ -1952,7 +2007,7 @@ function clientNameContext(
     ...names.values(),
   ])
   if (custom !== undefined && custom !== 'laravel') localNames.add(custom)
-  const fallbackBodyType = custom === 'laravel' ? 'LaravelValidationError' : (custom ?? 'unknown')
+  const fallbackBodyType = custom === 'laravel' ? 'LaravelValidationError' : custom
   // Allocate once across all tags and all uses (request, success, error and barrel).
   const used = new Set([...localNames, ...modelNames])
   const aliases = new Map<string, string>()
@@ -1984,6 +2039,7 @@ interface CollectedClient {
   helperFeatures: HelperFeatures | undefined
   /** True when at least one operation streams text/event-stream (emits parseEventStream). */
   hasEventStream: boolean
+  hasJsonLines: boolean
 }
 
 /** Body/response rendering already collected nested refs. Add simple names before
@@ -2044,6 +2100,7 @@ interface OperationInput {
   pathItem: PathItemObject
   operation: OperationObject
   funcName: string
+  stream?: ClientStream
 }
 
 /** Build one ClientOperation (function code + its imports) for a path/method pair. */
@@ -2062,7 +2119,7 @@ function buildOperation(
   const queryParams = getQueryParams(pathItem, operation, spec)
   const headerParams = getHeaderParams(pathItem, operation, spec)
   const bodyInfo = getRequestBodyInfo(operation, spec, writableVariantMap, typeNames)
-  const returnType = getReturnType(operation, spec, typeNames)
+  const returnType = getReturnType(operation, spec, typeNames, input.stream)
 
   // Schema-enhanced: compute request body and response schema names for this operation
   const requestBodySchemaName =
@@ -2094,19 +2151,20 @@ function buildOperation(
     responseSchemaName
   )
 
-  const eventStream =
-    returnType.bodyKind === 'event-stream'
-      ? {
-          sigParts: buildSignatureParts(pathParams, queryParams, headerParams, bodyInfo),
-          forwardedArgs: buildForwardedArgs(
-            pathParams,
-            queryParams.length + headerParams.length > 0,
-            bodyInfo
-          ),
-          deprecated: operation.deprecated === true,
-        }
-      : undefined
-
+  const bind = (name?: string) =>
+    bindStreamType(name, aliases, typeNames, schemaNames, options?.schemaNames)
+  const stream = input.stream && {
+    ...input.stream,
+    item: bind(input.stream.itemType),
+    data: bind(input.stream.dataType),
+    sigParts: buildSignatureParts(pathParams, queryParams, headerParams, bodyInfo),
+    forwardedArgs: buildForwardedArgs(
+      pathParams,
+      queryParams.length + headerParams.length > 0,
+      bodyInfo
+    ),
+    deprecated: operation.deprecated === true,
+  }
   return {
     op: {
       funcName,
@@ -2116,7 +2174,8 @@ function buildOperation(
       schemaNames,
       needsZ,
       isMultipart: bodyInfo !== undefined && bodyInfo.kind === 'multipart',
-      eventStream,
+      stream,
+      readersCode: stream && streamReaders(funcName, stream),
     },
     bodyInfo,
     headerCount: headerParams.length,
@@ -2124,53 +2183,26 @@ function buildOperation(
 }
 
 /** Walk every supported operation in the spec and build its function code + imports. */
-// fallow-ignore-next-line complexity
 function collectClient(
   spec: OpenAPIV3_1.Document,
   options: ClientOptions | undefined,
   writableVariantMap: Map<string, string>
 ): CollectedClient {
-  const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
   const operations: ClientOperation[] = []
   let hasMultipart = false
   let hasFormUrlencoded = false
   let hasHeaderParams = false
 
-  // Pre-seed used names with client-internal identifiers so that spec-derived
-  // operation names cannot collide with them. Any spec operation whose sanitized
-  // name matches a reserved identifier will receive a numeric suffix (_2, _3…).
-  // The CLIENT_INTERNAL_NAMES set is defined at module level and exported so that
-  // the hooks generator can reuse the same set (single source of truth).
-  const usedFuncNames = new Set<string>(CLIENT_INTERNAL_NAMES)
   const clientNames = clientNameContext(spec, options)
+  for (const input of clientEndpoints(spec)) {
+    const built = buildOperation(spec, input, options, writableVariantMap, clientNames.aliases)
+    operations.push(built.op)
+    attachErrorAlias(built.op, input.operation, spec, clientNames)
 
-  for (const [path, pathItem] of Object.entries(paths ?? {})) {
-    for (const method of SUPPORTED_METHODS) {
-      const operation = pathItem[method] as OperationObject | undefined
-      if (operation === undefined) continue
-
-      // Derive function name and ensure it is unique across all operations.
-      const baseName =
-        operation.operationId !== undefined
-          ? sanitizeOperationId(operation.operationId)
-          : deriveOperationName(method, path)
-      const funcName = uniquifyName(baseName, usedFuncNames)
-
-      const built = buildOperation(
-        spec,
-        { path, method, pathItem: pathItem as PathItemObject, operation, funcName },
-        options,
-        writableVariantMap,
-        clientNames.aliases
-      )
-      operations.push(built.op)
-      attachErrorAlias(built.op, operation, spec, clientNames)
-
-      // Track which features are used across the spec (drives conditional helper code-gen)
-      if (built.op.isMultipart) hasMultipart = true
-      if (built.bodyInfo !== undefined && built.bodyInfo.kind === 'form') hasFormUrlencoded = true
-      if (built.headerCount > 0) hasHeaderParams = true
-    }
+    // Track which features are used across the spec (drives conditional helper code-gen)
+    if (built.op.isMultipart) hasMultipart = true
+    if (built.bodyInfo?.kind === 'form') hasFormUrlencoded = true
+    if (built.headerCount > 0) hasHeaderParams = true
   }
 
   if (operations.length === 0)
@@ -2179,33 +2211,21 @@ function collectClient(
       operations,
       helperFeatures: undefined,
       hasEventStream: false,
+      hasJsonLines: false,
     }
 
-  // The additive <op>Events wrappers are named only after every operation has its final
-  // name, so adding them can never shift an operation name (hooks rely on that).
-  let hasEventStream = false
-  for (const op of operations) {
-    if (op.eventStream === undefined) continue
-    hasEventStream = true
-    const eventsName = uniquifyName(`${op.funcName}Events`, usedFuncNames)
-    op.eventsCode = generateEventsFunctionCode(op.funcName, eventsName, op.eventStream)
-  }
-
-  // Resolve the actual TS type name for the error body cast.
-  // 'laravel' is a config shorthand for the built-in LaravelValidationError type.
-  const resolvedErrorBodyType =
-    options?.errorBodyType === 'laravel' ? 'LaravelValidationError' : options?.errorBodyType
   return {
     aliases: clientNames.aliases,
     operations,
-    hasEventStream,
+    hasEventStream: operations.some((op) => op.stream?.kind === 'event-stream'),
+    hasJsonLines: operations.some((op) => op.stream?.kind === 'jsonl'),
     helperFeatures: {
       authSchemes: detectAuthSchemes(spec),
       hasCookieAuth: hasCookieAuth(spec),
       hasHeaderParams,
       hasMultipart,
       hasFormUrlencoded,
-      errorBodyType: resolvedErrorBodyType,
+      errorBodyType: clientNames.fallbackBodyType,
     },
   }
 }
@@ -2323,52 +2343,20 @@ function emitRuntimeBody(
     lines.push('')
     lines.push(EVENT_STREAM_HELPER_SOURCE)
   }
+  if (collected.hasJsonLines) lines.push('', JSON_LINES_HELPER_SOURCE)
 }
 
-/** Emit each endpoint function, followed by its <op>Events wrapper when it has one. */
+/** Emit each endpoint function followed by its optional stream readers. */
 function emitOperations(lines: string[], ops: ClientOperation[]): void {
   for (const op of ops) {
     lines.push('')
     lines.push(op.code)
-    if (op.eventsCode !== undefined) {
-      lines.push('')
-      lines.push(op.eventsCode)
-    }
+    if (op.readersCode) lines.push('', op.readersCode)
     if (op.errorTypeCode !== undefined) {
       lines.push('')
       lines.push(op.errorTypeCode)
     }
   }
-}
-
-/**
- * Emit the additive `<op>Events` async generator for a text/event-stream operation. It
- * calls the unchanged base function with `Accept: text/event-stream` (caller headers
- * still win) and parses the body with parseEventStream.
- */
-function generateEventsFunctionCode(
-  funcName: string,
-  eventsName: string,
-  info: NonNullable<ClientOperation['eventStream']>
-): string {
-  const lines: string[] = []
-  lines.push(`/**`)
-  lines.push(` * Like \`${funcName}\`, but parses the text/event-stream body into events.`)
-  lines.push(` * Breaking out of the \`for await\` loop closes the connection.`)
-  if (info.deprecated) lines.push(` * @deprecated`)
-  lines.push(` */`)
-  lines.push(
-    `export async function* ${eventsName}(${info.sigParts.join(', ')}): AsyncGenerator<EventStreamMessage, void, undefined> {`
-  )
-  const args = [
-    ...info.forwardedArgs,
-    `{ ...config, headers: { Accept: 'text/event-stream', ...(config?.headers ?? getConfig().headers) } }`,
-  ]
-  lines.push(`  const _stream = await ${funcName}(${args.join(', ')})`)
-  lines.push(`  if (_stream == null) return`)
-  lines.push(`  yield* parseEventStream(_stream)`)
-  lines.push(`}`)
-  return lines.join('\n')
 }
 
 /** Assemble the classic single client.ts (the default output). */
@@ -2423,6 +2411,21 @@ function compareImportNames(a: string, b: string): number {
   return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0
 }
 
+function splitRuntimeImports(ops: ClientOperation[]) {
+  const runtimeImports = new Set<string>()
+  for (const op of ops) runtimeImports.add(op.isMultipart ? '_requestForm' : '_request')
+  const hasEvents = ops.some((op) => op.stream?.kind === 'event-stream')
+  const hasJsonLines = ops.some((op) => op.stream?.kind === 'jsonl')
+  if (hasJsonLines) runtimeImports.add('parseJsonLines')
+  // Error aliases reference the ApiError class from the shared runtime module.
+  if (ops.some((op) => op.errorTypeCode !== undefined)) runtimeImports.add('type ApiError')
+  if (hasEvents) {
+    runtimeImports.add('parseEventStream')
+    runtimeImports.add('type EventStreamMessage')
+  }
+  return { runtimeImports, needsConfig: hasEvents || hasJsonLines }
+}
+
 /** Assemble one per-tag module of a split client (client/<tag>.ts). */
 function assembleSplitModule(
   moduleName: string,
@@ -2431,22 +2434,13 @@ function assembleSplitModule(
   options: ClientOptions | undefined
 ): GeneratedFile {
   const imports = mergeOperationImports(ops, aliases)
-  const runtimeImports = new Set<string>()
-  for (const op of ops) runtimeImports.add(op.isMultipart ? '_requestForm' : '_request')
-  const hasEvents = ops.some((op) => op.eventsCode !== undefined)
-  // Error aliases reference the ApiError class from the shared runtime module.
-  if (ops.some((op) => op.errorTypeCode !== undefined)) runtimeImports.add('type ApiError')
-  if (hasEvents) {
-    runtimeImports.add('parseEventStream')
-    runtimeImports.add('type EventStreamMessage')
-  }
-
+  const { runtimeImports, needsConfig } = splitRuntimeImports(ops)
   const lines: string[] = [GENERATED_HEADER, '']
   if (imports.typeNames.length > 0) {
     lines.push(`import type { ${imports.typeNames.join(', ')} } from '../models.js'`)
   }
   lines.push(
-    hasEvents
+    needsConfig
       ? `import { getConfig, type ClientConfig } from '../client-config.js'`
       : `import type { ClientConfig } from '../client-config.js'`
   )
@@ -2483,6 +2477,7 @@ function assembleSplitClient(
   const runtimeExports = ['ApiError']
   if (options?.errorBodyType === 'laravel') runtimeExports.push('type LaravelValidationError')
   if (collected.hasEventStream) runtimeExports.push('parseEventStream', 'type EventStreamMessage')
+  if (collected.hasJsonLines) runtimeExports.push('parseJsonLines')
 
   const barrel: string[] = [GENERATED_HEADER, '']
   barrel.push(

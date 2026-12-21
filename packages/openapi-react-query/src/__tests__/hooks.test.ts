@@ -1672,7 +1672,8 @@ describe('generateHooks — edge cases', () => {
       paths: {},
     }
     const { content: result } = generateHooks(spec, { staleTime: 0, gcTime: 0 })
-    expect(result).toContain("import { type ApiError } from './client.js'")
+    expect(result).toContain('export {}')
+    expect(result).not.toContain('import ')
     expect(result).not.toContain('export function use')
   })
 

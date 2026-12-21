@@ -1,5 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
-import type { GeneratedFile } from 'openapi-zod-ts'
+import { collectResponseStreams, type GeneratedFile, type ResponseStream } from 'openapi-zod-ts'
+import { streamReturnType } from './streaming.js'
 import { buildWritableVariantMap, uniquifyName, RESERVED } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
@@ -24,6 +25,7 @@ type ReferenceObject = OpenAPIV3_1.ReferenceObject
 type ResponseObject = OpenAPIV3_1.ResponseObject
 
 interface ReturnInfo {
+  stream?: ResponseStream
   typeName: string | undefined
   isArray: boolean
   isVoid: boolean
@@ -55,7 +57,8 @@ function collectContentfulTwoxxCodes(
 }
 
 // fallow-ignore-next-line complexity
-function getReturnInfo(operation: OperationObject): ReturnInfo {
+function getReturnInfo(operation: OperationObject, stream?: ResponseStream): ReturnInfo {
+  if (stream) return { stream, typeName: stream.itemType, isVoid: false, isArray: false }
   const responses = operation.responses as
     Record<string, ResponseObject | ReferenceObject> | undefined
   if (responses === undefined) return { typeName: undefined, isArray: false, isVoid: true }
@@ -133,6 +136,7 @@ function getReturnInfo(operation: OperationObject): ReturnInfo {
 
 // fallow-ignore-next-line complexity
 function buildReturnType(info: ReturnInfo): string {
+  if (info.stream) return streamReturnType(info.stream, info.typeName)
   if (info.isVoid) return 'Promise<void>'
   if (info.primitiveType !== undefined) return `Promise<${info.primitiveType}>`
   // Multi-status: wrap in discriminated envelope { status: number; body: T }
@@ -165,6 +169,7 @@ function collectOperations(
   spec: OpenAPIV3_1.Document,
   writableVariantMap?: Map<string, string>
 ): OperationInfo[] {
+  const streams = collectResponseStreams(spec)
   // fallow-ignore-next-line code-duplication
   const operations: OperationInfo[] = []
 
@@ -177,13 +182,14 @@ function collectOperations(
       const pathParams = extractPathParamsFromPath(path)
       const queryParams = getQueryParams(operation, spec)
       const bodyInfo = getBodyInfo(operation, writableVariantMap)
-      const returnInfo = getReturnInfo(operation)
+      const returnInfo = getReturnInfo(operation, streams.get(path, method))
 
       // Warn when the return type falls back to unknown due to a missing or
       // unresolvable response schema. Fires for Promise<unknown> and Promise<unknown[]>.
       // Does not fire for void, typed, or primitive (text/plain, octet-stream) responses.
       if (
         returnInfo.typeName === undefined &&
+        !returnInfo.stream &&
         !returnInfo.isVoid &&
         returnInfo.primitiveType === undefined
       ) {
@@ -275,13 +281,15 @@ function buildMethodSignature(op: OperationInfo, options?: ServiceOptions): stri
     const fields = op.queryParams
       .map((q) => `${q.name}${q.required || q.default !== undefined ? '' : '?'}: ${q.tsType}`)
       .join('; ')
-    const optionalPosition = allOptional && options?.contextType === undefined
+    const optionalPosition =
+      allOptional && !op.returnInfo.stream && options?.contextType === undefined
     const allowUndefined = allOptional && !optionalPosition
     args.push(
       `${uniquifyName('params', bindings)}${optionalPosition ? '?' : ''}: { ${fields} }${allowUndefined ? ' | undefined' : ''}`
     )
   }
 
+  if (op.returnInfo.stream) args.push(`${uniquifyName('signal', bindings)}: AbortSignal`)
   // Context arg: appended last so all existing positional args remain in place.
   if (options?.contextType !== undefined) {
     args.push(`${uniquifyName('ctx', bindings)}: Ctx`)

@@ -7,7 +7,8 @@
  * router.ts then use these z.infer aliases, eliminating all body/response casts.
  */
 import type { OpenAPIV3_1 } from 'openapi-types'
-import type { GeneratedFile } from 'openapi-zod-ts'
+import { collectResponseStreams, type GeneratedFile, type ResponseStream } from 'openapi-zod-ts'
+import { streamReturnType } from './streaming.js'
 import { toTypeName } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
@@ -38,6 +39,7 @@ type ResponseObject = OpenAPIV3_1.ResponseObject
 // ── Return type resolution (mirrors service.ts but with schema-type awareness) ──
 
 interface ReturnInfo {
+  stream?: ResponseStream
   typeName: string | undefined
   isArray: boolean
   isVoid: boolean
@@ -54,7 +56,8 @@ function collectContentfulTwoxxCodes(
 }
 
 // fallow-ignore-next-line complexity
-function getReturnInfo(operation: OperationObject): ReturnInfo {
+function getReturnInfo(operation: OperationObject, stream?: ResponseStream): ReturnInfo {
+  if (stream) return { stream, typeName: stream.itemType, isVoid: false, isArray: false }
   const responses = operation.responses as
     Record<string, ResponseObject | ReferenceObject> | undefined
   if (responses === undefined) return { typeName: undefined, isArray: false, isVoid: true }
@@ -195,6 +198,7 @@ interface OperationInfo {
 
 // Parallel operation collector to service.ts; each emitter owns its own collection pass.
 function collectOperations(spec: OpenAPIV3_1.Document): OperationInfo[] {
+  const streams = collectResponseStreams(spec)
   // fallow-ignore-next-line code-duplication
   const operations: OperationInfo[] = []
 
@@ -209,7 +213,7 @@ function collectOperations(spec: OpenAPIV3_1.Document): OperationInfo[] {
       const headerParams = getWireParams(operation, 'header')
       const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation)
-      const returnInfo = getReturnInfo(operation) as ReturnInfo & {
+      const returnInfo = getReturnInfo(operation, streams.get(path, method)) as ReturnInfo & {
         isSynthesizedResponse?: boolean
       }
       const effectiveSecurity = deriveEffectiveSecurity(operation, spec)
@@ -250,6 +254,8 @@ function buildReturnType(
   info: ReturnInfo & { isSynthesizedResponse?: boolean },
   schemaNames: Set<string>
 ): string {
+  if (info.stream)
+    return streamReturnType(info.stream, resolveAliasType(info.typeName, schemaNames))
   if (info.isVoid) return 'Promise<void>'
   if (info.primitiveType !== undefined) return `Promise<${info.primitiveType}>`
 
@@ -358,6 +364,7 @@ function buildMethodSignature(
     facets.push(`cookies: { ${fields} }`)
   }
 
+  if (op.returnInfo.stream) facets.push('signal: AbortSignal')
   const methodArgs: string[] = []
   if (facets.length > 0) {
     methodArgs.push(`input: { ${facets.join('; ')} }`)

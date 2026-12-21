@@ -1021,6 +1021,23 @@ Hono uses the shared `{ error }` envelope from the generated router. Fastify use
 
 ---
 
+## Streaming responses
+
+Declare a single streaming success representation with OpenAPI 3.2 `itemSchema` or the 3.0/3.1 `x-itemSchema` extension. The service can return an async iterable directly or resolve one from a promise. Each item is one JSON value for `application/jsonl`, `application/x-ndjson` or `application/ndjson`, or an envelope with string `data` for `text/event-stream`.
+
+```ts
+// Fastify with input_schema
+async function* watchStation({ signal }: { signal: AbortSignal }) {
+  for await (const reading of measurements(signal)) {
+    yield { id: String(reading.sequence), data: JSON.stringify(reading) }
+  }
+}
+```
+
+Fastify with `input_schema` passes `input.signal`. Positional services receive the signal after the operation arguments and before any context argument. Pass it to subscriptions so a disconnect wakes a producer waiting for data. The router pulls records on demand and calls the iterator's `return()` on cancellation. It frames multiline SSE data and rejects line breaks in event names and IDs.
+
+Fastify checks matched Zod schemas per item. For Express and Hono set `emit_response_validation: true` together with `input_schema` to enable the same checks. With a JSON `contentSchema` on an event's `data`, the encoder also validates the embedded JSON when the corresponding schema is available. Reject the service promise before opening a stream to send a normal HTTP error. A later failure terminates the stream without sending the invalid item.
+
 ## Response validation opt-in (`emit_response_validation`)
 
 Set `emit_response_validation: true` to validate what your service returns before it goes on the wire. It works for all three router frameworks:
@@ -1045,7 +1062,7 @@ Set `emit_response_validation: true` to validate what your service returns befor
    - `$ref`, `allOf`, `oneOf`, `anyOf`, or nested object properties: `z.unknown()` for that field or the whole response
 3. A `$ref` with no named schema, or a whole response that synthesizes to `z.unknown()`, is effectively not checked.
 
-Only JSON responses are validated: void (`204`), multi-status envelopes, `text/plain` and `application/octet-stream` responses are passed through.
+Void (`204`), multi-status envelopes, `text/plain` and `application/octet-stream` responses are passed through. Streaming responses use the per-item checks described above.
 
 **Hono and Express.** The router `safeParse`s the service result and sends the **parsed** data, so keys the schema does not declare are stripped. On failure it responds `500 { error: 'Response validation failed' }` (a `500` problem body with `error_format: "problem+json"`) and never sends the invalid result:
 
