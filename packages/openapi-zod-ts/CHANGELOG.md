@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.5.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-zod-ts-v2.4.0...openapi-zod-ts-v2.5.0) (2026-12-21)
+
+
+### Features
+
+* **openapi-zod-ts:** generate typed OpenAPI 3.2 event streams and JSON Lines ([#501](https://github.com/codewithagents/openapi-zod-ts/issues/501)) ([bddbcbe](https://github.com/codewithagents/openapi-zod-ts/commit/bddbcbe553147c9ac89b20a35a70e186c8f868b1))
+
+
+### Bug Fixes
+
+* enforce OpenAPI numeric bounds and validate recursive defaults ([#486](https://github.com/codewithagents/openapi-zod-ts/issues/486)) ([839304b](https://github.com/codewithagents/openapi-zod-ts/commit/839304bb35bc4ba9186fc0b07f44337be74bd380))
+* **openapi-zod-ts:** clean up stale split clients when returning to flat output ([#488](https://github.com/codewithagents/openapi-zod-ts/issues/488)) ([6f76fb8](https://github.com/codewithagents/openapi-zod-ts/commit/6f76fb886ff20c5be084a00a92f0f7f54c2887b3))
+* **openapi-zod-ts:** disambiguate client runtime and model exports ([#489](https://github.com/codewithagents/openapi-zod-ts/issues/489)) ([2c6912e](https://github.com/codewithagents/openapi-zod-ts/commit/2c6912eac53ce89b8ed1e8b1c1ae0e46a2f5ccfa))
+* **openapi-zod-ts:** return and validate concrete 2xx response bodies ([#485](https://github.com/codewithagents/openapi-zod-ts/issues/485)) ([4fb38a7](https://github.com/codewithagents/openapi-zod-ts/commit/4fb38a76ea8b9ec9617c4d8b73888b73a699a97a))
+* **openapi-zod-ts:** skip parsing declared 205 Reset Content responses ([#483](https://github.com/codewithagents/openapi-zod-ts/issues/483)) ([013e106](https://github.com/codewithagents/openapi-zod-ts/commit/013e106119452192b29b3709d8e3d3a935f738c0))
+* **openapi-zod-ts:** support OpenAPI 3.1 boolean schemas and closed tuples ([#491](https://github.com/codewithagents/openapi-zod-ts/issues/491)) ([b7804dc](https://github.com/codewithagents/openapi-zod-ts/commit/b7804dc1b566b613b2c77772c10f602fc3b6d45c))
+* **react-query:** preserve path guards and generate compatible TanStack v5 hooks ([#495](https://github.com/codewithagents/openapi-zod-ts/issues/495)) ([cb9385e](https://github.com/codewithagents/openapi-zod-ts/commit/cb9385e2f3034ee96db0b2423c50a123ceb2fdf1))
+
 ## [2.4.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-zod-ts-v2.3.1...openapi-zod-ts-v2.4.0) (2026-11-03)
 
 

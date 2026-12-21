@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/codewithagents/openapi-zod-ts/compare/api-errors-v1.2.1...api-errors-v1.2.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **api-errors:** preserve JSON:API titles when detail is absent ([#481](https://github.com/codewithagents/openapi-zod-ts/issues/481)) ([d50f974](https://github.com/codewithagents/openapi-zod-ts/commit/d50f974dbb6b6a8823525a6feda97ee5435c14b7))
+
 ## [1.2.1](https://github.com/codewithagents/openapi-zod-ts/compare/api-errors-v1.2.0...api-errors-v1.2.1) (2026-11-03)
 
 

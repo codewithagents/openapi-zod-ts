@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.15.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.14.0...openapi-react-query-v3.15.0) (2026-12-21)
+
+
+### Features
+
+* **openapi-zod-ts:** generate typed OpenAPI 3.2 event streams and JSON Lines ([#501](https://github.com/codewithagents/openapi-zod-ts/issues/501)) ([bddbcbe](https://github.com/codewithagents/openapi-zod-ts/commit/bddbcbe553147c9ac89b20a35a70e186c8f868b1))
+
+
+### Bug Fixes
+
+* **react-query:** preserve path guards and generate compatible TanStack v5 hooks ([#495](https://github.com/codewithagents/openapi-zod-ts/issues/495)) ([cb9385e](https://github.com/codewithagents/openapi-zod-ts/commit/cb9385e2f3034ee96db0b2423c50a123ceb2fdf1))
+
 ## [3.14.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.13.1...openapi-react-query-v3.14.0) (2026-12-06)
 
 
