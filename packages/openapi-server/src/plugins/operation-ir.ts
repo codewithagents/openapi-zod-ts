@@ -59,7 +59,7 @@ export interface ResponseStatus {
 }
 
 /**
- * Minimal operation shape required by collectSortedBodyTypes and collectUsedResponseSchemaNames.
+ * Minimal operation shape required by collectSortedBodyTypes and collectRouteSchemaNames.
  * Both RouteOperation local types in router.ts and fastify-type-provider.ts satisfy this
  * interface structurally.
  */
@@ -195,26 +195,6 @@ export function getResponseStatus(
     : { status: 200, isVoid: false, responseContentType: 'application/json' }
 }
 
-/**
- * Collect the subset of schemaNames used as body schemas for the given operations.
- * Used by the Fastify emitter, which handles non-JSON body content types (multipart,
- * octet-stream) separately at the route level rather than at the schema collection level.
- * Router-specific collection (with isNonJsonBody guard) stays in router.ts.
- */
-export function collectUsedSchemaNames(
-  operations: OperationBase[],
-  schemaNames: Set<string>
-): Set<string> {
-  const used = new Set<string>()
-  for (const op of operations) {
-    const typeName = op.bodyInfo?.typeName
-    if (typeName === undefined) continue
-    const schemaName = `${typeName}Schema`
-    if (schemaNames.has(schemaName)) used.add(schemaName)
-  }
-  return used
-}
-
 /** Collect sorted body type names from all operations.
  * Synthesized names (inline schema, no $ref) are excluded because they have no
  * corresponding entry in models.ts and must not appear in the model import.
@@ -231,23 +211,32 @@ export function collectSortedBodyTypes(operations: OperationBase[]): string[] {
   return Array.from(bodyTypes).sort()
 }
 
-/**
- * Collect the subset of schemaNames used as Fastify response schemas.
- * Only operations with a resolvable $ref response type (direct or array-of-$ref)
- * and a matching schema in schemaNames are included.
- * Multi-status operations are excluded because they cannot be mapped to a single
- * status code in schema.response at generation time.
- */
-export function collectUsedResponseSchemaNames(
+/** Fastify handles multipart and binary bodies at the route. Hono and
+ * Express skip their schemas here. Multi-status responses have no single
+ * response schema and streams are checked per item by the encoder. */
+export function collectRouteSchemaNames(
   operations: OperationBase[],
-  schemaNames: Set<string>
-): Set<string> {
-  const used = new Set<string>()
-  for (const op of operations) {
-    if (op.responseTypeName === undefined) continue
-    if (op.responseStatus.isMultiStatus === true) continue
-    const schemaName = `${op.responseTypeName}Schema`
-    if (schemaNames.has(schemaName)) used.add(schemaName)
+  schemaNames: ReadonlySet<string> | undefined,
+  bodies: 'all' | 'json'
+) {
+  const usedSchemaNames = new Set<string>()
+  const usedResponseSchemaNames = new Set<string>()
+  const used = { usedSchemaNames, usedResponseSchemaNames }
+  if (!schemaNames) return used
+  function include(target: Set<string>, type?: string) {
+    if (type !== undefined && schemaNames?.has(type + 'Schema')) target.add(type + 'Schema')
+  }
+  for (const { bodyInfo, responseTypeName, responseStatus } of operations) {
+    if (bodyInfo && (bodies === 'all' || isJsonBody(bodyInfo))) {
+      include(usedSchemaNames, bodyInfo.typeName)
+    }
+    if (!responseStatus.isMultiStatus) include(usedResponseSchemaNames, responseTypeName)
   }
   return used
+}
+
+function isJsonBody(body: BodyInfo) {
+  return (
+    body.contentType !== 'multipart/form-data' && body.contentType !== 'application/octet-stream'
+  )
 }

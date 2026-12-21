@@ -19,7 +19,7 @@ Running the generator produces two files in your output directory:
 
 Key guarantees:
 
-- **One hook per operation.** Every GET maps to a `useQuery` variant; every write maps to a `useMutation`. Types are derived directly from the generated client: `Awaited<ReturnType<typeof fn>>` for data, `Parameters<typeof fn>[N]` for variables.
+- **Query and mutation hooks.** Each finite GET generates a `useQuery` variant and each finite write generates a `useMutation` hook. Types come directly from the generated client.
 - **Smart detail hooks.** Path-parameter hooks widen the parameter type to allow `undefined | null` (the base type is derived from the client function) and set `enabled: false` automatically when the value is nullish. No `enabled: !!id` at every call site.
 - **Key factories included.** Every resource gets a structured `resourceKeys` object: `all()`, `list(params)`, `detail(id)`. Use these directly with `queryClient.invalidateQueries` for consistent cache management.
 - **Auto-invalidate on mutation.** Set `auto_invalidate: true` and mutation hooks call `queryClient.invalidateQueries` on success with no boilerplate at the call site.
@@ -310,6 +310,12 @@ export function useDeleteTask(
 A testing helper file generated alongside `hooks.ts`. It exports `createTestQueryClient()` and `createWrapper()` with no new dependencies: everything it imports (`@tanstack/react-query`, `react`) is already a peer dependency you have installed.
 
 See [Testing your hooks](#testing-your-hooks) for full copy-pasteable examples.
+
+## Streaming operations
+
+Use the generated fetch client's `<operation>Events()` or `<operation>Items()` reader for long-lived subscriptions. Streaming-only responses declared in OpenAPI 3.2 or via `x-itemSchema` on 3.0/3.1 do not produce query keys, queries or mutations. If the operation also offers a regular JSON representation, the hook uses that representation. Unannotated 3.0/3.1 operations retain their existing hooks.
+
+Keep the subscription lifecycle with its owner. Forward an `AbortSignal` and use the existing key factories to invalidate affected queries when an event arrives.
 
 ## Usage examples
 

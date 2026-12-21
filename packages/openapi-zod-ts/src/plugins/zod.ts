@@ -1,3 +1,4 @@
+import { withStreamSchemas } from '../utils/response-streams.js'
 import { withBooleanReferences } from '../utils/normalize-nullable.js'
 import {
   arrayShape,
@@ -918,7 +919,7 @@ function emitSynthesizedResponseSchemas(spec: OpenAPIV3_1.Document): string[] {
 }
 
 export function generateZodSchemas(spec: OpenAPIV3_1.Document): GeneratedFile {
-  spec = withBooleanReferences(spec)
+  spec = withBooleanReferences(withStreamSchemas(spec))
   const schemas = spec.components?.schemas as
     Record<string, SchemaObject | ReferenceObject> | undefined
 

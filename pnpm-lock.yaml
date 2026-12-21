@@ -358,6 +358,9 @@ importers:
 
   packages/openapi-zod-ts:
     dependencies:
+      '@apidevtools/json-schema-ref-parser':
+        specifier: ^16.0.8
+        version: 16.0.8(@types/json-schema@7.0.15)
       '@apidevtools/swagger-parser':
         specifier: ^13.1.0
         version: 13.1.0(openapi-types@12.1.3)

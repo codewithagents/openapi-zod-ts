@@ -289,6 +289,8 @@ export function childSchemas(node: Exclude<SchemaNode, boolean>): SchemaNode[] {
       for (const child of list) children.push(child)
     }
   }
+  const { contentSchema } = schema as { contentSchema?: SchemaNode }
+  if (contentSchema !== undefined) children.push(contentSchema)
   if (items !== undefined) children.push(items)
   if (typeof schema.additionalProperties === 'object') children.push(schema.additionalProperties)
   return children

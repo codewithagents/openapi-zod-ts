@@ -1,3 +1,4 @@
+import { withStreamSchemas } from '../utils/response-streams.js'
 import { withBooleanReferences } from '../utils/normalize-nullable.js'
 import {
   arrayShape,
@@ -718,7 +719,7 @@ export function generateTypes(
   options?: TypesOptions,
   writableVariantMap?: Map<string, string>
 ): GeneratedFile {
-  spec = withBooleanReferences(spec)
+  spec = withBooleanReferences(withStreamSchemas(spec))
   const schemas = spec.components?.schemas as
     Record<string, SchemaObject | ReferenceObject> | undefined
 

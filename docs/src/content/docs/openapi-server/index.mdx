@@ -724,6 +724,23 @@ Fastify 5 natively parses only `application/json` and `text/plain`. For other co
 
 Pass `registerParsers: false` to register the multipart plugin yourself when you need custom options such as upload size limits.
 
+## Streaming responses
+
+Declare a single streaming success representation with OpenAPI 3.2 `itemSchema` or the 3.0/3.1 `x-itemSchema` extension. The service can return an async iterable directly or resolve one from a promise. Each item is one JSON value for `application/jsonl`, `application/x-ndjson` or `application/ndjson`, or an envelope with string `data` for `text/event-stream`.
+
+```ts
+// Fastify with input_schema
+async function* watchStation({ signal }: { signal: AbortSignal }) {
+  for await (const reading of measurements(signal)) {
+    yield { id: String(reading.sequence), data: JSON.stringify(reading) }
+  }
+}
+```
+
+Fastify with `input_schema` passes `input.signal`. Positional services receive the signal after the operation arguments and before any context argument. Pass it to subscriptions so a disconnect wakes a producer waiting for data. The router pulls records on demand and calls the iterator's `return()` on cancellation. It frames multiline SSE data and rejects line breaks in event names and IDs.
+
+Fastify checks matched Zod schemas per item. For Express and Hono set `emit_response_validation: true` together with `input_schema` to enable the same checks. With a JSON `contentSchema` on an event's `data`, the encoder also validates the embedded JSON when the corresponding schema is available. Reject the service promise before opening a stream to send a normal HTTP error. A later failure terminates the stream without sending the invalid item.
+
 ## Response validation opt-in (`emit_response_validation`)
 
 Set `emit_response_validation: true` to validate each JSON service result before it is sent. The schema is the named schema from `input_schema` for `$ref` / array-of-`$ref` responses, otherwise a schema synthesized from the inline response (flat objects with scalar properties, scalar top-level responses, arrays of scalars; `$ref`, `allOf`, `oneOf`, `anyOf` and nested objects fall back to `z.unknown()`). Hono and Express `safeParse` the result, send the parsed data (undeclared keys stripped) and answer `500` without the result on failure (a problem body with `error_format: "problem+json"`). Fastify attaches the same schemas to `schema.response`. For complete, type-safe response validation, point `input_schema` at the `schemas.ts` from `openapi-zod-ts`.

@@ -6,7 +6,8 @@ import {
   pathSchemaExpr,
 } from './parameter-zod.js'
 import type { OpenAPIV3_1 } from 'openapi-types'
-import type { GeneratedFile } from 'openapi-zod-ts'
+import { collectResponseStreams, type GeneratedFile, type ResponseStream } from 'openapi-zod-ts'
+import { emitStreamHelpers, emitStreamReply, streamSchemaNames } from './streaming.js'
 import { buildWritableVariantMap } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
@@ -31,7 +32,7 @@ import {
   getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
-  collectUsedResponseSchemaNames,
+  collectRouteSchemaNames,
 } from './operation-ir.js'
 import { formatSchemaImportSpecifiers } from './schema-prefix.js'
 import {
@@ -470,6 +471,7 @@ interface RouteOperation {
   cookieParams: CookieParam[]
   bodyInfo: BodyInfo | undefined
   responseStatus: ResponseStatus
+  stream?: ResponseStream
   /**
    * The PascalCase type name of the primary JSON response schema, if it is a
    * direct component $ref (e.g. 'Pet' for schema: { $ref: '#/components/schemas/Pet' }).
@@ -488,6 +490,7 @@ interface RouteOperation {
 
 function collectOperations(spec: OpenAPIV3_1.Document): RouteOperation[] {
   const writableVariantMap = buildWritableVariantMap(spec)
+  const streams = collectResponseStreams(spec)
   // fallow-ignore-next-line code-duplication
   const operations: RouteOperation[] = []
 
@@ -503,8 +506,9 @@ function collectOperations(spec: OpenAPIV3_1.Document): RouteOperation[] {
       const headerParams = getWireParams(operation, 'header')
       const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation, writableVariantMap)
+      const stream = streams.get(path, method)
       const responseStatus = getResponseStatus(operation, method)
-      const responseTypeInfo = getResponseTypeName(operation)
+      const responseTypeInfo = stream ? undefined : getResponseTypeName(operation)
 
       operations.push({
         methodName,
@@ -518,6 +522,7 @@ function collectOperations(spec: OpenAPIV3_1.Document): RouteOperation[] {
         cookieParams,
         bodyInfo,
         responseStatus,
+        stream,
         responseTypeName: responseTypeInfo?.typeName,
         responseIsArray: responseTypeInfo?.isArray,
         primaryResponseSchema: findPrimaryJsonResponseSchema(operation),
@@ -549,7 +554,7 @@ function responseValidationExpr(
   schemaNames: Set<string> | undefined,
   emitResponseValidation: boolean | undefined
 ): string | undefined {
-  if (emitResponseValidation !== true || !isPlainJsonResponse(op.responseStatus)) return undefined
+  if (emitResponseValidation !== true || !isPlainJsonResponse(op)) return undefined
   if (op.responseTypeName !== undefined && schemaNames?.has(`${op.responseTypeName}Schema`)) {
     const name = `${op.responseTypeName}Schema`
     return op.responseIsArray === true ? `z.array(${name})` : name
@@ -560,8 +565,8 @@ function responseValidationExpr(
 }
 
 /** True for a single-status JSON response body (not void, multi-status, text or binary). */
-function isPlainJsonResponse(rs: ResponseStatus): boolean {
-  if (rs.isVoid || rs.isMultiStatus === true) return false
+function isPlainJsonResponse({ stream, responseStatus: rs }: RouteOperation): boolean {
+  if (stream || rs.isVoid || rs.isMultiStatus === true) return false
   return (
     rs.responseContentType !== 'text/plain' && rs.responseContentType !== 'application/octet-stream'
   )
@@ -588,8 +593,9 @@ function collectResponseValidationSchemaNames(
   operations: RouteOperation[],
   options: RouterOptions | undefined
 ): Set<string> {
-  const used = new Set<string>()
-  if (options?.emitResponseValidation !== true || options.schemaNames === undefined) return used
+  if (options?.emitResponseValidation !== true || options.schemaNames === undefined)
+    return new Set<string>()
+  const used = streamSchemaNames(operations, options.schemaNames)
   for (const op of operations) {
     const expr = responseValidationExpr(op, options.schemaNames, true)
     if (expr !== undefined && op.responseTypeName !== undefined) {
@@ -651,28 +657,6 @@ interface GeneratorSetup {
   needsZod: boolean
 }
 
-/** Collect the subset of schemaNames actually used by the given operations. */
-function collectUsedSchemaNames(
-  operations: RouteOperation[],
-  schemaNames: Set<string>
-): Set<string> {
-  const used = new Set<string>()
-  for (const op of operations) {
-    // multipart/form-data and application/octet-stream bodies are never validated against a
-    // JSON schema. A same-named schema may exist for the operation's response (C1 naming);
-    // excluding these content types prevents that schema from being imported as a body schema.
-    const isNonJsonBody =
-      op.bodyInfo?.contentType === 'multipart/form-data' ||
-      op.bodyInfo?.contentType === 'application/octet-stream'
-    if (isNonJsonBody) continue
-    const typeName = op.bodyInfo?.typeName
-    if (typeName === undefined) continue
-    const schemaName = `${typeName}Schema`
-    if (schemaNames.has(schemaName)) used.add(schemaName)
-  }
-  return used
-}
-
 /**
  * Collect body type names, used schema names, and whether Zod is needed.
  * Shared by all three generator functions to avoid duplication.
@@ -683,14 +667,11 @@ function collectGeneratorSetup(
   options?: RouterOptions
 ): GeneratorSetup {
   const sortedBodyTypes = collectSortedBodyTypes(operations)
-  const usedSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
-  const usedResponseSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedResponseSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
+  const { usedSchemaNames, usedResponseSchemaNames } = collectRouteSchemaNames(
+    operations,
+    options?.schemaNames,
+    'json'
+  )
   // Zod is needed for param validation, body schema validation, or array response schemas.
   // Array response schemas emit z.array(XSchema) which requires the z import.
   const hasArrayResponseSchema =
@@ -720,6 +701,20 @@ function collectGeneratorSetup(
     ...collectResponseValidationSchemaNames(operations, options),
   ])
   return { sortedBodyTypes, usedSchemaNames, usedResponseSchemaNames, importSchemaNames, needsZod }
+}
+
+function positionalServiceCall(
+  op: RouteOperation,
+  args: string[],
+  body: string,
+  context?: string
+): string {
+  if (op.bodyInfo) args.push(body)
+  if (op.queryParams.length)
+    args.push(queryParamsNeedValidation(op.queryParams) ? '_qv.data' : 'params')
+  if (op.stream) args.push('_signal')
+  if (context) args.push(context)
+  return `service.${op.methodName}(${args.join(', ')})`
 }
 
 // ── Hono route handler ────────────────────────────────────────────────────────
@@ -899,31 +894,25 @@ function buildRouteHandler(
     }
   }
 
-  // Build service call args
-  const serviceArgs: string[] = []
-  for (const p of op.pathParams) {
-    serviceArgs.push(`c.req.param(${JSON.stringify(p)})`)
-  }
-  if (op.bodyInfo !== undefined) {
-    serviceArgs.push(bodyVarName)
-  }
-  if (op.queryParams.length > 0) {
-    // After successful Zod validation _qv.data carries the correct required/typed
-    // values (e.g. string[] for delimited arrays, object shape for deepObject params,
-    // and non-optional values for required scalar params). Use _qv.data when validation
-    // was applied; fall back to params when no validation is needed.
-    serviceArgs.push(queryParamsNeedValidation(op.queryParams) ? '_qv.data' : 'params')
-  }
-  // Context arg: pass the Hono Context object (c) as the final argument when contextType is set.
-  if (contextType !== undefined) {
-    serviceArgs.push('c')
-  }
-
-  const serviceCall = `service.${op.methodName}(${serviceArgs.join(', ')})`
+  const serviceCall = positionalServiceCall(
+    op,
+    op.pathParams.map((p) => `c.req.param(${JSON.stringify(p)})`),
+    bodyVarName,
+    contextType === undefined ? undefined : 'c'
+  )
 
   // Response — wrap in try/catch to map HttpError to its status
   lines.push(`${indent}  try {`)
-  if (op.responseStatus.isVoid) {
+  if (op.stream) {
+    emitStreamReply(
+      lines,
+      indent + '    ',
+      'hono',
+      op.stream,
+      serviceCall,
+      emitResponseValidation ? schemaNames : undefined
+    )
+  } else if (op.responseStatus.isVoid) {
     lines.push(`${indent}    await ${serviceCall}`)
     lines.push(`${indent}    return new Response(null, { status: ${op.responseStatus.status} })`)
   } else if (op.responseStatus.isMultiStatus === true) {
@@ -1129,33 +1118,25 @@ function buildExpressRouteHandler(
     }
   }
 
-  // Build service call args
-  const serviceArgs: string[] = []
-  for (const p of op.pathParams) {
-    // Cast to string: Express 5 types req.params values as string | string[],
-    // but path params are always single strings in practice.
-    serviceArgs.push(`(req.params['${p}'] as string)`)
-  }
-  if (op.bodyInfo !== undefined) {
-    serviceArgs.push(bodyVarName)
-  }
-  if (op.queryParams.length > 0) {
-    // After successful Zod validation _qv.data carries the correct required/typed
-    // values (e.g. string[] for delimited arrays, object shape for deepObject params,
-    // and non-optional values for required scalar params). Use _qv.data when validation
-    // was applied; fall back to params when no validation is needed.
-    serviceArgs.push(queryParamsNeedValidation(op.queryParams) ? '_qv.data' : 'params')
-  }
-  // Context arg: pass the Express Request object (req) as the final argument when contextType is set.
-  if (contextType !== undefined) {
-    serviceArgs.push('req')
-  }
-
-  const serviceCall = `service.${op.methodName}(${serviceArgs.join(', ')})`
+  const serviceCall = positionalServiceCall(
+    op,
+    op.pathParams.map((p) => `(req.params['${p}'] as string)`),
+    bodyVarName,
+    contextType === undefined ? undefined : 'req'
+  )
 
   // Response — wrap in try/catch to map HttpError to its status
   lines.push(`${indent}  try {`)
-  if (op.responseStatus.isVoid) {
+  if (op.stream) {
+    emitStreamReply(
+      lines,
+      indent + '    ',
+      'express',
+      op.stream,
+      serviceCall,
+      emitResponseValidation ? schemaNames : undefined
+    )
+  } else if (op.responseStatus.isVoid) {
     lines.push(`${indent}    await ${serviceCall}`)
     lines.push(`${indent}    res.status(${op.responseStatus.status}).end()`)
   } else if (op.responseStatus.isMultiStatus === true) {
@@ -1262,6 +1243,7 @@ export function generateExpressRouter(
   lines.push(`import { HttpError } from '${expressErrorsPath}'`)
   lines.push(`export { HttpError } from '${expressErrorsPath}'`)
   lines.push('')
+  emitStreamHelpers(lines, operations, true)
 
   if (
     operations.some((op) => op.queryParams.some((q) => q.isDeepObject && q.rawName.includes('[')))
@@ -1376,6 +1358,7 @@ export function generateRouter(spec: OpenAPIV3_1.Document, options?: RouterOptio
   lines.push(`import { HttpError } from '${honoErrorsPath}'`)
   lines.push(`export { HttpError } from '${honoErrorsPath}'`)
   lines.push('')
+  emitStreamHelpers(lines, operations)
   emitBracketQueryHelper(lines, operations)
   emitIntegerInput(lines, operations)
   if (needsQueryBoolHelper(operations)) lines.push(...TO_QUERY_BOOL_HELPER)

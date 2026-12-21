@@ -1,0 +1,87 @@
+openapi: 3.2.0
+info:
+  title: Observatory
+  version: '1.0'
+paths:
+  /stations/{station}/events:
+    parameters:
+      - name: station
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: watchStation
+      tags: [stations]
+      responses:
+        '200':
+          description: Live observations
+          content:
+            text/event-stream:
+              itemSchema:
+                $ref: '#/components/schemas/ObservationEvent'
+  /readings:
+    get:
+      operationId: listReadings
+      tags: [readings]
+      responses:
+        '200':
+          $ref: '#/components/responses/History'
+  /alerts:
+    post:
+      operationId: followAlerts
+      tags: [alerts]
+      responses:
+        '201':
+          description: Alert thresholds
+          content:
+            application/x-ndjson:
+              itemSchema:
+                type: object
+                required: [limit]
+                properties:
+                  limit: { type: number }
+  /latest:
+    get:
+      operationId: getLatest
+      tags: [readings]
+      responses:
+        '200':
+          description: Most recent observation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reading'
+            text/event-stream: {}
+components:
+  responses:
+    History:
+      description: Recent observations
+      content:
+        application/jsonl:
+          $ref: '#/components/mediaTypes/Readings'
+  mediaTypes:
+    Readings:
+      itemSchema:
+        $ref: '#/components/schemas/Reading'
+  schemas:
+    Reading:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: integer
+          minimum: 0
+    ObservationEvent:
+      type: object
+      required: [event, data]
+      properties:
+        event:
+          type: string
+          enum: [reading]
+        id: { type: string }
+        retry: { type: integer, minimum: 0 }
+        data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/Reading'

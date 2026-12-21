@@ -1,70 +1,20 @@
 import type { OpenAPIV3_1 } from 'openapi-types'
 import type { GeneratedFile } from './types.js'
-
-type OperationObject = OpenAPIV3_1.OperationObject
-type ReferenceObject = OpenAPIV3_1.ReferenceObject
-
-const SUPPORTED_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
-
-function deriveOperationName(method: string, path: string): string {
-  const prefixMap: Record<string, string> = {
-    get: 'get',
-    post: 'create',
-    put: 'update',
-    patch: 'patch',
-    delete: 'delete',
-  }
-  const prefix = prefixMap[method] ?? method
-
-  const segments = path.replace(/^\/api\/v\d+\//, '').replace(/^\//, '')
-  const parts = segments.split('/').map((seg) => {
-    if (seg.startsWith('{') && seg.endsWith('}')) {
-      const name = seg.slice(1, -1)
-      return 'By' + name.charAt(0).toUpperCase() + name.slice(1)
-    }
-    return seg.charAt(0).toUpperCase() + seg.slice(1)
-  })
-
-  return prefix + parts.join('')
-}
+import { clientEndpoints, getParamPresence } from './client.js'
+import { sanitizeOperationId } from '../utils/naming.js'
 
 function extractPathParams(path: string): string[] {
   const matches = path.match(/\{([^}]+)\}/g)
   if (matches === null) return []
-  return matches.map((m) => m.slice(1, -1))
-}
-
-function operationHasBody(operation: OperationObject): boolean {
-  return operation.requestBody !== undefined
-}
-
-function operationHasQueryParams(operation: OperationObject): boolean {
-  const params = operation.parameters as
-    (OpenAPIV3_1.ParameterObject | ReferenceObject)[] | undefined
-  if (params === undefined) return false
-  return params.some((p) => {
-    if ('$ref' in p) return false
-    return (p as OpenAPIV3_1.ParameterObject).in === 'query'
-  })
-}
-
-function operationHasRequiredQueryParams(operation: OperationObject): boolean {
-  const params = operation.parameters as
-    (OpenAPIV3_1.ParameterObject | ReferenceObject)[] | undefined
-  if (params === undefined) return false
-  return params.some((p) => {
-    if ('$ref' in p) return false
-    const param = p as OpenAPIV3_1.ParameterObject
-    return param.in === 'query' && param.required === true
-  })
+  return matches.map((m) => sanitizeOperationId(m.slice(1, -1)))
 }
 
 interface OperationInfo {
   funcName: string
   pathParams: string[]
   hasBody: boolean
-  hasQueryParams: boolean
-  hasRequiredQueryParams: boolean
+  hasParams: boolean
+  hasRequiredParams: boolean
 }
 
 /**
@@ -86,34 +36,20 @@ interface OperationInfo {
  *   }
  */
 export function generateServer(spec: OpenAPIV3_1.Document): GeneratedFile {
-  const paths = spec.paths as Record<string, Record<string, OperationObject>> | undefined
   const operations: OperationInfo[] = []
-
-  if (paths !== undefined) {
-    for (const [path, pathItem] of Object.entries(paths)) {
-      for (const method of SUPPORTED_METHODS) {
-        const operation = pathItem[method] as OperationObject | undefined
-        if (operation === undefined) continue
-
-        let funcName: string
-        if (operation.operationId !== undefined) {
-          const id = operation.operationId
-          funcName = id.charAt(0).toLowerCase() + id.slice(1)
-        } else {
-          funcName = deriveOperationName(method, path)
-        }
-
-        operations.push({
-          funcName,
-          pathParams: extractPathParams(path),
-          hasBody: operationHasBody(operation),
-          hasQueryParams: operationHasQueryParams(operation),
-          hasRequiredQueryParams: operationHasRequiredQueryParams(operation),
-        })
-      }
+  for (const { path, pathItem, operation, funcName, stream } of clientEndpoints(spec)) {
+    const { hasParams, hasRequiredParams } = getParamPresence(pathItem, operation, spec)
+    const shape = {
+      pathParams: extractPathParams(path),
+      hasBody: operation.requestBody !== undefined,
+      hasParams,
+      hasRequiredParams,
+    }
+    operations.push({ funcName, ...shape })
+    for (const name of stream?.readers ?? []) {
+      if (name) operations.push({ funcName: name, ...shape })
     }
   }
-
   const funcNames = operations.map((op) => op.funcName)
 
   const lines: string[] = []
@@ -136,7 +72,7 @@ export function generateServer(spec: OpenAPIV3_1.Document): GeneratedFile {
   lines.push('  return {')
 
   for (const op of operations) {
-    const { funcName, pathParams, hasBody, hasQueryParams, hasRequiredQueryParams } = op
+    const { funcName, pathParams, hasBody, hasParams, hasRequiredParams } = op
 
     // Build explicit parameter list (left to right: path params, body?, query params?)
     // Last param in the client function is always config — never include it here.
@@ -158,9 +94,9 @@ export function generateServer(spec: OpenAPIV3_1.Document): GeneratedFile {
       argIndex++
     }
 
-    // Query params (if present)
-    if (hasQueryParams) {
-      const paramsToken = hasRequiredQueryParams
+    // Query and header params (if present)
+    if (hasParams) {
+      const paramsToken = hasRequiredParams
         ? `params: Parameters<typeof ${funcName}>[${argIndex}]`
         : `params?: Parameters<typeof ${funcName}>[${argIndex}]`
       sigParts.push(paramsToken)

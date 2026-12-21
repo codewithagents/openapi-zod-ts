@@ -24,7 +24,8 @@ import {
  * - No (reply as FastifyReply) casts
  */
 import type { OpenAPIV3_1 } from 'openapi-types'
-import type { GeneratedFile } from 'openapi-zod-ts'
+import { collectResponseStreams, type GeneratedFile, type ResponseStream } from 'openapi-zod-ts'
+import { emitStreamHelpers, emitStreamReply, streamSchemaNames } from './streaming.js'
 import { toTypeName } from 'openapi-zod-ts'
 import {
   SUPPORTED_METHODS,
@@ -51,8 +52,7 @@ import {
   getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
-  collectUsedSchemaNames,
-  collectUsedResponseSchemaNames,
+  collectRouteSchemaNames,
 } from './operation-ir.js'
 import { formatSchemaImportSpecifiers } from './schema-prefix.js'
 import {
@@ -81,6 +81,7 @@ interface RouteOperation {
   cookieParams: CookieParam[]
   bodyInfo: BodyInfo | undefined
   responseStatus: ResponseStatus
+  stream?: ResponseStream
   responseTypeName?: string
   responseIsArray?: boolean
   /** Raw OpenAPI operation object for schema.params resolution. */
@@ -237,6 +238,7 @@ function collectOperations(
   spec: OpenAPIV3_1.Document,
   schemaNames?: Set<string>
 ): RouteOperation[] {
+  const streams = collectResponseStreams(spec)
   // fallow-ignore-next-line code-duplication
   const operations: RouteOperation[] = []
 
@@ -251,9 +253,10 @@ function collectOperations(
       const headerParams = getWireParams(operation, 'header')
       const cookieParams = getWireParams(operation, 'cookie')
       const bodyInfo = getBodyInfo(operation)
+      const stream = streams.get(path, method)
       const responseStatus = getResponseStatus(operation, method)
       // Pass schemaNames so synthesized response schema names are recognised.
-      const responseTypeInfo = getResponseTypeName(operation, schemaNames)
+      const responseTypeInfo = stream ? undefined : getResponseTypeName(operation, schemaNames)
       const effectiveSecurity = deriveEffectiveSecurity(operation, spec)
 
       operations.push({
@@ -267,6 +270,7 @@ function collectOperations(
         cookieParams,
         bodyInfo,
         responseStatus,
+        stream,
         responseTypeName: responseTypeInfo?.typeName,
         responseIsArray: responseTypeInfo?.isArray,
         rawOperation: operation,
@@ -650,6 +654,7 @@ function buildFastifyTypeProviderHandler(
   // schemas produce useful output: $ref, allOf, oneOf, anyOf, and nested objects
   // fall back to z.unknown(). Use input_schema for those.
   if (
+    !op.stream &&
     emitResponseValidation === true &&
     responseSchemaExpr === undefined &&
     op.responseStatus.isMultiStatus !== true &&
@@ -729,6 +734,10 @@ function buildFastifyTypeProviderHandler(
   // by the service signature builder, eliminating the required-after-optional TS1016.
 
   const inputFacets: string[] = []
+  const positional =
+    op.stream && !zeroCast
+      ? op.pathParams.map((param) => `req.params[${JSON.stringify(param)}]`)
+      : undefined
 
   // params facet: pass req.params (typed by schema.params via ZodTypeProvider).
   if (op.pathParams.length > 0) {
@@ -767,12 +776,14 @@ function buildFastifyTypeProviderHandler(
       bodyExpr = 'req.body as unknown'
     }
     inputFacets.push(`body: ${bodyExpr}`)
+    positional?.push(bodyExpr)
   }
 
   // query facet: typed via schema.querystring. preValidation has already reshaped req.query
   // for deepObject/delimiter routes, and the validatorCompiler validated the shape (#344).
   if (op.queryParams.length > 0) {
     inputFacets.push('query: req.query')
+    positional?.push('req.query')
   }
 
   // headers facet: construct a fresh object from the declared header fields.
@@ -795,10 +806,17 @@ function buildFastifyTypeProviderHandler(
     inputFacets.push('cookies: _ckv.data')
   }
 
-  // Assemble the service call: (input, ctx) when facets present, (ctx) or () when not.
+  if (op.stream) {
+    inputFacets.push('signal: _signal')
+    positional?.push('_signal')
+  }
+  // With input_schema the service has an input object. Plain stream
+  // services use the generic positional signature, with context last.
   const inputArg = inputFacets.length > 0 ? `{ ${inputFacets.join(', ')} }` : undefined
   const ctxArg = contextType !== undefined ? 'ctx' : undefined
-  const callArgs = [inputArg, ctxArg].filter((a): a is string => a !== undefined)
+  const callArgs = [...(positional ?? [inputArg]), ctxArg].filter(
+    (a): a is string => a !== undefined
+  )
 
   const serviceCall = `service.${op.methodName}(${callArgs.join(', ')})`
 
@@ -845,7 +863,9 @@ function buildFastifyTypeProviderHandler(
     )
   }
 
-  if (op.responseStatus.isVoid) {
+  if (op.stream) {
+    emitStreamReply(lines, inner, 'fastify', op.stream, serviceCall, schemaNames)
+  } else if (op.responseStatus.isVoid) {
     lines.push(`${inner}await ${serviceCall}`)
     lines.push(`${inner}reply.status(${op.responseStatus.status}).send()`)
   } else if (op.responseStatus.isMultiStatus === true) {
@@ -937,15 +957,16 @@ export function generateFastifyRouter(
   const operations = collectOperations(spec, options?.schemaNames)
 
   // Collect schema names used for body and response wiring.
-  const usedSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
-  const usedResponseSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedResponseSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
-  const allUsedSchemaNames = new Set([...usedSchemaNames, ...usedResponseSchemaNames])
+  const { usedSchemaNames, usedResponseSchemaNames } = collectRouteSchemaNames(
+    operations,
+    options?.schemaNames,
+    'all'
+  )
+  const allUsedSchemaNames = new Set([
+    ...usedSchemaNames,
+    ...usedResponseSchemaNames,
+    ...streamSchemaNames(operations, options?.schemaNames),
+  ])
 
   // Collect body type names for model imports. Only needed in the legacy (non-zero-cast) path.
   // When zeroCast=true, models.ts is skipped and schema-types.js is used instead.
@@ -1015,6 +1036,7 @@ export function generateFastifyRouter(
   lines.push('')
   const problemJson = isProblemJson(options?.errorFormat)
   if (problemJson) lines.push(...fastifyProblemHelperLines())
+  emitStreamHelpers(lines, operations)
   emitBracketQueryHelper(lines, operations)
   emitIntegerInput(lines, operations)
   if (needsQueryArrayHelper(operations)) lines.push(...QUERY_ARRAY_HELPER_LINES)
