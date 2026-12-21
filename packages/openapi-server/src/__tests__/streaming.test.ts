@@ -106,7 +106,9 @@ async function serve(framework: (typeof frameworks)[number], service: object) {
     const { createRouter } = await loadGeneratedModule<{
       createRouter(s: object): FastifyPluginAsync
     }>(files)
-    const app = Fastify()
+    // After the producer has confirmed cancellation, dispose of any spare
+    // sockets opened by the HTTP client's connection pool on Linux.
+    const app = Fastify({ forceCloseConnections: true })
     await app.register(createRouter(service))
     const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' })
     return { baseUrl, fetch, close: () => app.close() }
@@ -122,7 +124,11 @@ async function serve(framework: (typeof frameworks)[number], service: object) {
   return {
     baseUrl: 'http://127.0.0.1:' + port,
     fetch,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
   }
 }
 

@@ -52,8 +52,7 @@ import {
   getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
-  collectUsedSchemaNames,
-  collectUsedResponseSchemaNames,
+  collectRouteSchemaNames,
 } from './operation-ir.js'
 import { formatSchemaImportSpecifiers } from './schema-prefix.js'
 import {
@@ -958,14 +957,11 @@ export function generateFastifyRouter(
   const operations = collectOperations(spec, options?.schemaNames)
 
   // Collect schema names used for body and response wiring.
-  const usedSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
-  const usedResponseSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedResponseSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
+  const { usedSchemaNames, usedResponseSchemaNames } = collectRouteSchemaNames(
+    operations,
+    options?.schemaNames,
+    'all'
+  )
   const allUsedSchemaNames = new Set([
     ...usedSchemaNames,
     ...usedResponseSchemaNames,

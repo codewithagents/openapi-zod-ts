@@ -32,7 +32,7 @@ import {
   getWireParams,
   getResponseStatus,
   collectSortedBodyTypes,
-  collectUsedResponseSchemaNames,
+  collectRouteSchemaNames,
 } from './operation-ir.js'
 import { formatSchemaImportSpecifiers } from './schema-prefix.js'
 import {
@@ -657,28 +657,6 @@ interface GeneratorSetup {
   needsZod: boolean
 }
 
-/** Collect the subset of schemaNames actually used by the given operations. */
-function collectUsedSchemaNames(
-  operations: RouteOperation[],
-  schemaNames: Set<string>
-): Set<string> {
-  const used = new Set<string>()
-  for (const op of operations) {
-    // multipart/form-data and application/octet-stream bodies are never validated against a
-    // JSON schema. A same-named schema may exist for the operation's response (C1 naming);
-    // excluding these content types prevents that schema from being imported as a body schema.
-    const isNonJsonBody =
-      op.bodyInfo?.contentType === 'multipart/form-data' ||
-      op.bodyInfo?.contentType === 'application/octet-stream'
-    if (isNonJsonBody) continue
-    const typeName = op.bodyInfo?.typeName
-    if (typeName === undefined) continue
-    const schemaName = `${typeName}Schema`
-    if (schemaNames.has(schemaName)) used.add(schemaName)
-  }
-  return used
-}
-
 /**
  * Collect body type names, used schema names, and whether Zod is needed.
  * Shared by all three generator functions to avoid duplication.
@@ -689,14 +667,11 @@ function collectGeneratorSetup(
   options?: RouterOptions
 ): GeneratorSetup {
   const sortedBodyTypes = collectSortedBodyTypes(operations)
-  const usedSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
-  const usedResponseSchemaNames =
-    options?.schemaNames !== undefined
-      ? collectUsedResponseSchemaNames(operations, options.schemaNames)
-      : new Set<string>()
+  const { usedSchemaNames, usedResponseSchemaNames } = collectRouteSchemaNames(
+    operations,
+    options?.schemaNames,
+    'json'
+  )
   // Zod is needed for param validation, body schema validation, or array response schemas.
   // Array response schemas emit z.array(XSchema) which requires the z import.
   const hasArrayResponseSchema =
