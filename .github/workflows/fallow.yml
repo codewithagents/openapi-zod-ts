@@ -23,7 +23,7 @@ jobs:
           check-latest: true
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: fallow-rs/fallow@1b963786a9816c2ff87ad6caf9b43ee6d97fb9f2 # v3.56.0
+      - uses: fallow-rs/fallow@de9ea5b7d709b9c25975e5bc0e1ba9327a7ade24 # v3.59.0
         env:
           # fallow-rs/fallow@v2 uses actions/github-script internally which pins Node.js 20.
           # GitHub is forcing all action runners to Node.js 24 on 2026-06-02.
