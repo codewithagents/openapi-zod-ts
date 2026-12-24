@@ -61,6 +61,7 @@ Create `openapi-react-query.config.json` in your project root:
 | `optimistic_updates` | No | `false` | When `true`, mutation hooks accept an `optimistic: { queryKey, updater }` option that updates the cache before the request and rolls back on error (see [Optimistic updates](#optimistic-updates)) |
 | `mutation_keys` | No | `false` | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so a `QueryClient` default or a mutation observer can target one operation (see [Stable mutation keys](#stable-mutation-keys)) |
 | `use_mutation_import` | No | `@tanstack/react-query` | Module the hooks import `useMutation` from, for a wrapper of your own (see [Your own `useMutation`](#your-own-usemutation)) |
+| `query_key_roots` | No | `false` | When `true`, also writes `query-key-roots.ts` with the first segment of every key factory (see [The list of query key roots](#the-list-of-query-key-roots)) |
 | `overrides` | No | none | Per-resource cache timing (see [Per-resource cache timing](#per-resource-cache-timing)) |
 
 ## Generate
@@ -482,6 +483,28 @@ export function useMutation<TData, TError, TVariables, TContext = unknown>(
 This sample answers every second send with the first one, also a send with other variables. If one hook instance serves several rows, compare the variables before you return the running request.
 
 `TContext` is passed only with `optimistic_updates: true`; without that option a wrapper with the first three type parameters is enough. A spec without mutations does not import the module.
+
+## The list of query key roots
+
+With `query_key_roots: true` the generator also writes `query-key-roots.ts`: the first segment of every key factory in `hooks.ts`, sorted, as a const array.
+
+```ts
+// src/api/query-key-roots.ts (generated)
+export const queryKeyRoots = ['pets', 'tasks'] as const
+```
+
+Use it to check that code which works per resource covers all of them, such as live updates that invalidate queries when the server reports a change. A resource that is new in the spec then fails to compile until you decide about it:
+
+```ts
+import type { queryKeyRoots } from './api/query-key-roots'
+
+const liveUpdates: Record<(typeof queryKeyRoots)[number], boolean> = {
+  pets: true,
+  tasks: true,
+}
+```
+
+The list is a file of its own, without imports, so that a server or a test can read it without loading React Query and the client. It holds what the key factories hold: a resource without a GET operation, or whose only read is a stream, has no query key and is not listed.
 
 ## Per-resource cache timing
 

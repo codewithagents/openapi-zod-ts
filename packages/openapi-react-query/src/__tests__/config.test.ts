@@ -149,6 +149,16 @@ describe('loadConfig', () => {
     expect((await loadConfig(tmpDir)).mutation_keys).toBeUndefined()
   })
 
+  it('parses query_key_roots and rejects a value that is not a boolean', async () => {
+    const base = { input_openapi: 'openapi.json', output: 'src/hooks' }
+    writeConfig({ ...base, query_key_roots: true })
+    expect((await loadConfig(tmpDir)).query_key_roots).toBe(true)
+    writeConfig(base)
+    expect((await loadConfig(tmpDir)).query_key_roots).toBeUndefined()
+    writeConfig({ ...base, query_key_roots: 'yes' })
+    await expect(loadConfig(tmpDir)).rejects.toThrow('"query_key_roots" must be a boolean')
+  })
+
   it('parses use_mutation_import', async () => {
     const use_mutation_import = '../useMutation.js'
     writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', use_mutation_import })

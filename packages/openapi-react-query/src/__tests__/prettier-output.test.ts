@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { check } from 'prettier'
@@ -84,5 +84,18 @@ describe('use_mutation_import config reaches the generated hooks (task-hooks)', 
     const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
     expect(content).toMatch(/import \{ useMutation \} from ['"]\.\.\/useMutation\.js['"]/)
     expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+})
+
+describe('query_key_roots config writes query-key-roots.ts (task-hooks)', () => {
+  it('writes the file next to hooks.ts, Prettier-clean', async () => {
+    const outDir = await runGenerator({ query_key_roots: true })
+    const content = await readFile(join(outDir, 'query-key-roots.ts'), 'utf-8')
+    expect(content).toMatch(/export const queryKeyRoots = \[["']tasks["']\] as const/)
+    expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+
+  it('writes no such file without the option', async () => {
+    expect((await readdir(await runGenerator())).sort()).toEqual(['hooks.ts', 'test-utils.ts'])
   })
 })

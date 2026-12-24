@@ -1,7 +1,7 @@
 // fallow-ignore-file unused-file
 // Type-only consumer simulation for the opt-in hooks in generated-hooks-extended/
 // (suspense, auto_invalidate, skip_invalidate, typed_errors, queries, optimistic_updates,
-// mutation_keys, use_mutation_import). Never called at runtime; tsc --noEmit exercises these
+// mutation_keys, use_mutation_import, query_key_roots). Never called at runtime; tsc --noEmit exercises these
 // patterns on every `pnpm lint` run in CI.
 
 import type {
@@ -50,6 +50,7 @@ import {
   useUploadTaskAttachment,
   type OptimisticContext,
 } from '../generated-hooks-extended/hooks.js'
+import { queryKeyRoots } from '../generated-hooks-extended/query-key-roots.js'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -171,6 +172,18 @@ function _useDeleteTaskOwnMutation() {
     >
   >()
   mutation.mutate('id', { onError: (error) => assertType<Equal<typeof error, DeleteTaskError>>() })
+}
+
+// ── query_key_roots ──────────────────────────────────────────────────────────
+
+// Pattern Q3: the list is a literal tuple, so a map over its members must name every resource.
+function _queryKeyRootsAreLiterals() {
+  type Root = (typeof queryKeyRoots)[number]
+  assertType<Equal<Root, 'tasks' | 'users'>>()
+  const complete: Record<Root, boolean> = { tasks: true, users: false }
+  // @ts-expect-error `users` is missing
+  const incomplete: Record<Root, boolean> = { tasks: true }
+  return [complete, incomplete]
 }
 
 // ── ReturnType of generated functions (TData and TCombinedResult erasure) ────
@@ -380,3 +393,4 @@ void _useCreateTaskTypedError
 void _useUploadTaskAttachmentPlainError
 void _useListTasksTypedError
 void _useDeleteTaskOwnMutation
+void _queryKeyRootsAreLiterals

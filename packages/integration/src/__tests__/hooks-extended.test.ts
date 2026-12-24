@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Runtime tests for the opt-in hooks in generated-hooks-extended/ (#195):
- * typed_errors, queries (useXxxQueries), optimistic_updates, mutation_keys, skip_invalidate and
- * use_mutation_import.
+ * typed_errors, queries (useXxxQueries), optimistic_updates, mutation_keys, skip_invalidate,
+ * use_mutation_import and query_key_roots.
  *
  * Full stack: hook → React Query → generated client → MSW intercept.
  */
@@ -24,6 +24,7 @@ import {
   taskKeys,
   userKeys,
 } from '../../generated-hooks-extended/hooks.js'
+import { queryKeyRoots } from '../../generated-hooks-extended/query-key-roots.js'
 import { configureClient } from '../../generated/client-config.js'
 import { ApiError } from '../../generated/client.js'
 import type { Task, TaskPage } from '../../generated/models.js'
@@ -431,6 +432,16 @@ describe('use_mutation_import: hooks over an own useMutation', () => {
 
     await act(send)
     expect(requests).toBe(2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// query_key_roots
+// ---------------------------------------------------------------------------
+
+describe('query_key_roots', () => {
+  it('lists the first segment of every key factory in hooks.ts', () => {
+    expect(queryKeyRoots).toEqual([taskKeys.all()[0], userKeys.all()[0]])
   })
 })
 

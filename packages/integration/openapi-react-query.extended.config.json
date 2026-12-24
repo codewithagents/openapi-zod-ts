@@ -10,5 +10,6 @@
   "queries": true,
   "optimistic_updates": true,
   "mutation_keys": true,
-  "use_mutation_import": "../src/use-mutation.js"
+  "use_mutation_import": "../src/use-mutation.js",
+  "query_key_roots": true
 }

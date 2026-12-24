@@ -93,7 +93,7 @@ function extractPathParams(path: string): string[] {
 }
 
 /** Extract primary resource name from path (first static segment after stripping API prefix) */
-function primaryResource(path: string): string {
+export function primaryResource(path: string): string {
   // Strip /api/v{N}/ prefix or leading /
   const stripped = path.replace(/^\/api\/v\d+\//, '').replace(/^\//, '')
   const firstSegment = stripped.split('/')[0] ?? 'resource'
@@ -1110,6 +1110,17 @@ function _withOptimisticUpdate<TData, TError, TVariables, TContext, TQueryData>(
 
 // ── Main generator ─────────────────────────────────────────────────────────────
 
+/**
+ * The client operations that get a hook: a streaming-only operation has no cache entry. Skipped
+ * after the client has named them, so every other operation keeps its client name.
+ */
+export function* hookOperations(spec: OpenAPIV3_1.Document) {
+  const streams = collectResponseStreams(spec)
+  for (const operation of clientOperations(spec)) {
+    if (!streams.get(operation.path, operation.method)) yield operation
+  }
+}
+
 function collectOperations(
   spec: OpenAPIV3_1.Document,
   infiniteQuery: boolean | 'auto' = 'auto',
@@ -1117,12 +1128,8 @@ function collectOperations(
 ): OperationMeta[] {
   const writableVariantMap = buildWritableVariantMap(spec)
   const operations: OperationMeta[] = []
-  const streams = collectResponseStreams(spec)
 
-  for (const { path, pathItem, method, operation, funcName } of clientOperations(spec)) {
-    // The operation has its final client name, even if it has no cache entry.
-    if (streams.get(path, method)) continue
-
+  for (const { path, pathItem, method, operation, funcName } of hookOperations(spec)) {
     const hookName = 'use' + capitalize(funcName)
     const pathParams = extractPathParams(path)
     const { hasBody, bodyTypeName } = getBodyInfo(operation, writableVariantMap)

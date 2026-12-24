@@ -61,6 +61,11 @@ export interface ReactQueryConfig {
    * (default: "@tanstack/react-query").
    */
   use_mutation_import?: string
+  /**
+   * When true, also writes `query-key-roots.ts` with the first segment of every query key
+   * factory, sorted, as a const array (default: false).
+   */
+  query_key_roots?: boolean
 }
 
 function validateTiming(resource: string, timing: unknown): void {
@@ -122,6 +127,7 @@ function validateReactQueryFields(raw: Record<string, unknown>): void {
   expectBoolean(raw, 'queries', '"queries" must be a boolean')
   expectBoolean(raw, 'optimistic_updates', '"optimistic_updates" must be a boolean')
   expectBoolean(raw, 'mutation_keys', '"mutation_keys" must be a boolean')
+  expectBoolean(raw, 'query_key_roots', '"query_key_roots" must be a boolean')
   expectNonEmptyString(raw, 'use_mutation_import')
   validateSkipInvalidate(raw['skip_invalidate'])
   validateInfiniteQuery(raw['infinite_query'])
@@ -148,6 +154,7 @@ function parseReactQueryConfig(
     optimistic_updates: raw['optimistic_updates'] as boolean | undefined,
     mutation_keys: raw['mutation_keys'] as boolean | undefined,
     use_mutation_import: raw['use_mutation_import'] as string | undefined,
+    query_key_roots: raw['query_key_roots'] as boolean | undefined,
   }
 }
 
