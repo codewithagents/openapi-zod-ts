@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Runtime tests for the opt-in hooks in generated-hooks-extended/ (#195):
- * typed_errors, queries (useXxxQueries), optimistic_updates and mutation_keys.
+ * typed_errors, queries (useXxxQueries), optimistic_updates, mutation_keys and skip_invalidate.
  *
  * Full stack: hook → React Query → generated client → MSW intercept.
  */
@@ -19,6 +19,7 @@ import {
   useListUserTasksQueries,
   useUpdateTask,
   useDeleteTask,
+  useUploadTaskAttachment,
   taskKeys,
   userKeys,
 } from '../../generated-hooks-extended/hooks.js'
@@ -347,6 +348,60 @@ describe('optimistic_updates: useUpdateTask', () => {
     expect(onSettled.mock.calls[0]![3]).toBeUndefined()
     // Untouched by the optimistic machinery (auto_invalidate still marks it stale).
     expect(queryClient.getQueryData<Task>(taskKeys.detail('a'))?.id).toBe('a')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// skip_invalidate
+// ---------------------------------------------------------------------------
+
+describe('skip_invalidate: useUploadTaskAttachment', () => {
+  const upload = { file: new Blob(['notes']), label: 'notes' }
+  // Vitest cannot read a jsdom Blob, so the multipart request is answered before it reaches MSW.
+  const answerUpload = () => vi.stubGlobal('fetch', async () => Response.json(task('a')))
+  afterEach(() => vi.unstubAllGlobals())
+  const isStale = (queryClient: QueryClient, id: string) =>
+    queryClient.getQueryState(taskKeys.detail(id))?.isInvalidated
+
+  it('leaves the cache alone and runs the caller onSuccess, unlike a mutation that is not listed', async () => {
+    server.use(
+      http.delete(`${BASE}/api/v1/tasks/:id`, () => new HttpResponse(null, { status: 204 }))
+    )
+    answerUpload()
+    const { wrapper, queryClient } = makeWrapper()
+    queryClient.setQueryData(taskKeys.detail('a'), task('a'))
+    const onSuccess = vi.fn()
+
+    const uploaded = renderHook(() => useUploadTaskAttachment({ onSuccess }), { wrapper })
+    await act(() => uploaded.result.current.mutateAsync(upload))
+    expect(onSuccess).toHaveBeenCalledOnce()
+    expect(isStale(queryClient, 'a')).toBe(false)
+
+    vi.unstubAllGlobals()
+    const removed = renderHook(() => useDeleteTask(), { wrapper })
+    await act(() => removed.result.current.mutateAsync('b'))
+    expect(isStale(queryClient, 'a')).toBe(true)
+  })
+
+  it('still invalidates the key a caller names in the optimistic option', async () => {
+    answerUpload()
+    const { wrapper, queryClient } = makeWrapper()
+    queryClient.setQueryData(taskKeys.detail('a'), task('a'))
+    queryClient.setQueryData(taskKeys.detail('b'), task('b'))
+
+    const { result } = renderHook(
+      () =>
+        useUploadTaskAttachment({
+          optimistic: {
+            queryKey: taskKeys.detail('a'),
+            updater: (old: Task | undefined) => old && { ...old, title: 'With attachment' },
+          },
+        }),
+      { wrapper }
+    )
+    await act(() => result.current.mutateAsync(upload))
+    expect(isStale(queryClient, 'a')).toBe(true)
+    expect(isStale(queryClient, 'b')).toBe(false)
   })
 })
 

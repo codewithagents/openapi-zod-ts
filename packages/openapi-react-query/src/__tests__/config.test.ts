@@ -149,6 +149,22 @@ describe('loadConfig', () => {
     expect((await loadConfig(tmpDir)).mutation_keys).toBeUndefined()
   })
 
+  it('parses skip_invalidate', async () => {
+    const skip_invalidate = ['searchTasks', 'createTask']
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', skip_invalidate })
+    expect((await loadConfig(tmpDir)).skip_invalidate).toEqual(skip_invalidate)
+  })
+
+  it.each([['searchTasks'], [['searchTasks', 1]], [['']], [{ searchTasks: true }]])(
+    'throws when skip_invalidate is not an array of operation ids: %j',
+    async (skip_invalidate) => {
+      writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', skip_invalidate })
+      await expect(loadConfig(tmpDir)).rejects.toThrow(
+        '"skip_invalidate" must be an array of operation ids'
+      )
+    }
+  )
+
   it('parses typed_errors: true', async () => {
     writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', typed_errors: true })
     expect((await loadConfig(tmpDir)).typed_errors).toBe(true)

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { check } from 'prettier'
@@ -59,5 +59,21 @@ describe('mutation_keys config reaches the generated hooks (task-hooks)', () => 
     const outDir = await runGenerator()
     const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
     expect(content).not.toContain('mutationKey')
+  })
+})
+
+describe('skip_invalidate config reaches the generated hooks (task-hooks)', () => {
+  it('drops the invalidation of the listed mutation only and stays Prettier-clean', async () => {
+    const outDir = await runGenerator({ auto_invalidate: true, skip_invalidate: ['createTask'] })
+    const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
+    expect(content.match(/onSuccess: \(/g)).toHaveLength(2)
+    expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+
+  it('an id that names no mutation stops the generation before a file is written', async () => {
+    await expect(
+      runGenerator({ auto_invalidate: true, skip_invalidate: ['createTsk'] })
+    ).rejects.toThrow('"skip_invalidate" names no mutation in the spec: "createTsk"')
+    await expect(access(join(tmpDir!, 'generated'))).rejects.toThrow('ENOENT')
   })
 })

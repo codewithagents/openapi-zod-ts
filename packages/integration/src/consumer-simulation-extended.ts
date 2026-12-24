@@ -1,6 +1,6 @@
 // fallow-ignore-file unused-file
 // Type-only consumer simulation for the opt-in hooks in generated-hooks-extended/
-// (suspense, auto_invalidate, typed_errors, queries, optimistic_updates, mutation_keys). Never
+// (suspense, auto_invalidate, skip_invalidate, typed_errors, queries, optimistic_updates, mutation_keys). Never
 // called at runtime; tsc --noEmit exercises these patterns on every `pnpm lint` run in CI.
 
 import type {

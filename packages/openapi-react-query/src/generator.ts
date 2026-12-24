@@ -47,6 +47,7 @@ async function generateOne(cwd: string, config: ReactQueryConfig, label?: string
       suspense: config.suspense,
       overrides,
       autoInvalidate: config.auto_invalidate,
+      skipInvalidate: config.skip_invalidate,
       infiniteQuery: config.infinite_query,
       typedErrors: config.typed_errors,
       queries: config.queries,

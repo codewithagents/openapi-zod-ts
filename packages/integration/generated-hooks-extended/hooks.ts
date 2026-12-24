@@ -740,10 +740,6 @@ export function useUploadTaskAttachment<TContext = unknown, TQueryData = unknown
     mutationKey: ['uploadTaskAttachment'],
     mutationFn: (vars) => uploadTaskAttachment(vars),
     ...mutationOptions,
-    onSuccess: (...args) => {
-      queryClient.invalidateQueries({ queryKey: taskKeys.all() })
-      mutationOptions.onSuccess?.(...args)
-    },
   })
 }
 

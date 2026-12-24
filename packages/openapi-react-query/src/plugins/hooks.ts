@@ -23,6 +23,13 @@ export interface HookGenOptions {
   overrides?: Record<string, { staleTime: number; gcTime: number }>
   autoInvalidate?: boolean
   /**
+   * Operation ids of mutations whose hooks get no auto-invalidation: a read sent as POST, or a
+   * write whose refetch would have a side effect on the server. An operation without an
+   * `operationId` is listed by its client function name. Throws for an id that names no mutation,
+   * also when `autoInvalidate` is off and the list changes nothing. Default: none.
+   */
+  skipInvalidate?: readonly string[]
+  /**
    * Controls infinite query hook generation.
    * - 'auto' (default): emit useXxxInfinite when pagination params are detected.
    * - true: emit useXxxInfinite for all list GET ops regardless of param names.
@@ -126,6 +133,8 @@ function toKeyFactoryName(resource: string): string {
 }
 
 interface OperationMeta {
+  /** The spec's `operationId`, or the client function name when the operation has none. */
+  operationId: string
   clientName: string
   funcName: string
   hookName: string
@@ -870,6 +879,17 @@ function findInvalidateInfo(
   }
 }
 
+/** Fails on a listed id without a mutation hook, so a renamed operation is noticed. */
+function assertNamesMutations(operationIds: readonly string[], mutationOps: OperationMeta[]): void {
+  const known = new Set(mutationOps.map((op) => op.operationId))
+  const unknown = operationIds.filter((id) => !known.has(id))
+  if (unknown.length === 0) return
+  throw new Error(
+    `"skip_invalidate" names no mutation in the spec: ${unknown.map((id) => JSON.stringify(id)).join(', ')}. ` +
+      `List the operationId of a POST, PUT, PATCH or DELETE operation.`
+  )
+}
+
 /**
  * The query key a PUT / PATCH invalidates for the id it wrote. A detail factory that needs more
  * than that id (a required `params`, a second path param) cannot be called from the mutation's
@@ -1115,6 +1135,7 @@ function collectOperations(
         : undefined
 
     operations.push({
+      operationId: operation.operationId ?? funcName,
       clientName: funcName,
       funcName,
       hookName,
@@ -1231,6 +1252,7 @@ export function generateHooks(
     gcTime,
     suspense = false,
     autoInvalidate = false,
+    skipInvalidate = [],
     infiniteQuery = 'auto',
     typedErrors = false,
     queries = false,
@@ -1245,6 +1267,7 @@ export function generateHooks(
   // Separate GET vs mutation operations
   const getOps = operations.filter((op) => op.method === 'get')
   const mutationOps = operations.filter((op) => op.method !== 'get')
+  assertNamesMutations(skipInvalidate, mutationOps)
 
   // Group GET ops by resource for key factories
   const resourceToGetOps = new Map<string, OperationMeta[]>()
@@ -1258,6 +1281,7 @@ export function generateHooks(
   // The mutations that invalidate their resource on success
   const invalidations = new Map<OperationMeta, MutationInvalidateInfo>()
   for (const op of autoInvalidate ? mutationOps : []) {
+    if (skipInvalidate.includes(op.operationId)) continue
     const info = findInvalidateInfo(op, resourceToGetOps)
     if (info !== undefined) invalidations.set(op, info)
   }

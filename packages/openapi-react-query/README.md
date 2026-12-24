@@ -54,6 +54,7 @@ Create `openapi-react-query.config.json` in your project root:
 | `gc_time` | No | `300000` | `gcTime` in ms applied to all `useQuery` hooks |
 | `suspense` | No | `false` | When `true`, generates a `useSuspense*` variant alongside every query hook |
 | `auto_invalidate` | No | `false` | When `true`, mutation hooks auto-invalidate related queries on success |
+| `skip_invalidate` | No | none | Operation ids of mutations that `auto_invalidate` leaves out, e.g. a read sent as `POST` (see [Mutations that must not invalidate](#mutations-that-must-not-invalidate)) |
 | `infinite_query` | No | `'auto'` | `boolean \| 'auto'`. Generates a `useXxxInfinite` hook for paginated list operations. `'auto'` detects paginated GETs; `true` forces generation, `false` disables it |
 | `typed_errors` | No | `false` | When `true`, hooks type their error as the client's per-operation error alias (e.g. `GetTaskError`), so `error.status` narrows `error.body` (see [Typed per-status errors](#typed-per-status-errors)) |
 | `queries` | No | `false` | When `true`, generates a `useXxxQueries(paramsList, options?, combine?)` hook per GET operation with parameters, for a dynamic number of parallel queries (see [Dynamic parallel queries](#dynamic-parallel-queries)) |
@@ -353,6 +354,23 @@ When the detail read needs more than the id (a required query or header paramete
 
 Your `onSuccess` callback (if provided in `options`) is called after invalidation.
 
+### Mutations that must not invalidate
+
+`skip_invalidate` names the mutations that must not invalidate, by the `operationId` the spec writes. Use it for a read that is sent as `POST`, or for a write whose refetch would have a side effect on the server:
+
+```json
+{
+  "auto_invalidate": true,
+  "skip_invalidate": ["searchTasks", "markTaskRead"]
+}
+```
+
+The listed hooks get no generated `onSuccess` and no `useQueryClient` call, so they are the hooks you would get without `auto_invalidate`. All other mutation hooks keep invalidating.
+
+- An id that names no mutation in the spec (a renamed operation, a typo, a GET) stops the generation with an error that names it. An operation without an `operationId` is listed by its generated client function name.
+- With `auto_invalidate` off there is nothing to skip and the list does not change the output, but its ids are still checked.
+- With `optimistic_updates: true` a listed hook still calls `useQueryClient`, because its `optimistic` option needs the client. When a call site passes `optimistic`, the key named there is still invalidated once the mutation settles.
+
 ## Optimistic updates
 
 When `optimistic_updates: true` in config, every mutation hook accepts an `optimistic` option implementing the TanStack Query v5 optimistic-update recipe:
@@ -374,7 +392,7 @@ What the generated hook does:
 - **onError**: restores the snapshot (or resets the entry if it was not cached before).
 - **onSettled**: invalidates the key so the server state wins.
 
-Your own `onMutate` / `onError` / `onSuccess` / `onSettled` still run. `onMutate` runs after the optimistic write, and whatever it returns is passed to your other callbacks as their context, exactly as without the option. With `auto_invalidate: true` the resource invalidation runs on success as well. Without an `optimistic` option the hooks behave exactly like plain mutations. The hooks export `OptimisticUpdate<TVariables, TQueryData>` and `OptimisticContext<TContext>` types.
+Your own `onMutate` / `onError` / `onSuccess` / `onSettled` still run. `onMutate` runs after the optimistic write, and whatever it returns is passed to your other callbacks as their context, exactly as without the option. With `auto_invalidate: true` the resource invalidation runs on success as well, except in the hooks of `skip_invalidate`. Without an `optimistic` option the hooks behave exactly like plain mutations. The hooks export `OptimisticUpdate<TVariables, TQueryData>` and `OptimisticContext<TContext>` types.
 
 ## Stable mutation keys
 

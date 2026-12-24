@@ -26,6 +26,7 @@ Default: `openapi-react-query.config.json` in CWD. Fields:
 - `suspense?`: when true, generates `useSuspense*` variants alongside each `useQuery` hook (default: false)
 - `overrides?`: per-resource cache timing overrides; key is resource name, value is `{ stale_time?, gc_time? }`
 - `auto_invalidate?`: when true, mutation hooks auto-invalidate related resource queries on success (default: false)
+- `skip_invalidate?`: operation ids (as the spec writes them, or the client function name of an operation without one) whose mutation hooks get no auto-invalidation; an id that names no mutation throws, also with `auto_invalidate` off (default: none)
 - `infinite_query?`: `boolean | 'auto'`, controls `useXxxInfinite` generation (default: `'auto'`)
 - `typed_errors?`: when true, hooks type TError as the client's per-operation alias (`GetPetError`, from `buildOperationErrorTypeNames`) instead of bare `ApiError` (default: false; opt-in because narrowing to documented statuses breaks `error.status === <undocumented>` comparisons)
 - `queries?`: when true, emits `useXxxQueries(paramsList, options?, combine?)` (a `useQueries` wrapper over the queryOptions factory) per GET op with parameters (default: false)
