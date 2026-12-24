@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.16.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.15.0...openapi-react-query-v3.16.0) (2026-12-24)
+
+
+### Features
+
+* **openapi-react-query:** skip_invalidate, use_mutation_import and query_key_roots ([#504](https://github.com/codewithagents/openapi-zod-ts/issues/504)) ([8d33bc4](https://github.com/codewithagents/openapi-zod-ts/commit/8d33bc4d7dd9f6caa52643dd401b41530ee0c6a8))
+
 ## [3.15.0](https://github.com/codewithagents/openapi-zod-ts/compare/openapi-react-query-v3.14.0...openapi-react-query-v3.15.0) (2026-12-21)
 
 

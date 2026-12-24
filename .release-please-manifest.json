@@ -1,7 +1,7 @@
 {
   "packages/api-errors": "1.2.2",
   "packages/openapi-zod-ts": "2.5.0",
-  "packages/openapi-react-query": "3.15.0",
+  "packages/openapi-react-query": "3.16.0",
   "packages/openapi-server": "3.1.0",
   "packages/openapi-msw": "0.3.2"
 }
