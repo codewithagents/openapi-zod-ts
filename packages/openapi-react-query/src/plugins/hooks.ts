@@ -853,6 +853,24 @@ function buildMutationVars(
 }
 
 /**
+ * What a mutation invalidates on success. Undefined for a resource without a GET operation: it has
+ * no key factory, so an invalidateQueries call would reference an undefined variable.
+ */
+function findInvalidateInfo(
+  op: OperationMeta,
+  resourceToGetOps: ReadonlyMap<string, OperationMeta[]>
+): MutationInvalidateInfo | undefined {
+  const resource = primaryResource(op.path)
+  const getOps = resourceToGetOps.get(resource)
+  if (getOps === undefined) return undefined
+  const detailOps = getOps.filter((getOp) => getOp.pathParams.length > 0)
+  return {
+    keyFactoryName: `${toKeyFactoryName(resource)}Keys`,
+    detailOp: detailOps.length === 1 ? detailOps[0] : undefined,
+  }
+}
+
+/**
  * The query key a PUT / PATCH invalidates for the id it wrote. A detail factory that needs more
  * than that id (a required `params`, a second path param) cannot be called from the mutation's
  * variables, so the key is the prefix that every detail of the id starts with.
@@ -916,7 +934,6 @@ function buildMutationKeyLines(funcName: string, mutationKeys: boolean): string[
 
 function buildMutationHook(
   op: OperationMeta,
-  autoInvalidate: boolean,
   invalidateInfo: MutationInvalidateInfo | undefined,
   optimistic = false,
   mutationKeys = false
@@ -951,8 +968,7 @@ function buildMutationHook(
   const typeArgs = `${dataType}, ${op.errorType}, ${variablesType}${context}`
   lines.push(`): UseMutationResult<${typeArgs}> {`)
 
-  const shouldInvalidate = autoInvalidate && invalidateInfo !== undefined
-  if (shouldInvalidate || optimistic) {
+  if (invalidateInfo !== undefined || optimistic) {
     lines.push(`  const queryClient = useQueryClient()`)
   }
   if (optimistic) {
@@ -966,7 +982,7 @@ function buildMutationHook(
   // the caller's onSuccess is composed via options?.onSuccess?.(...args) inside.
   lines.push(optimistic ? `    ...mutationOptions,` : `    ...options,`)
 
-  if (shouldInvalidate) {
+  if (invalidateInfo !== undefined) {
     lines.push(
       ...buildAutoInvalidateOnSuccess(
         op,
@@ -1230,6 +1246,22 @@ export function generateHooks(
   const getOps = operations.filter((op) => op.method === 'get')
   const mutationOps = operations.filter((op) => op.method !== 'get')
 
+  // Group GET ops by resource for key factories
+  const resourceToGetOps = new Map<string, OperationMeta[]>()
+  for (const op of getOps) {
+    const resource = primaryResource(op.path)
+    const existing = resourceToGetOps.get(resource) ?? []
+    existing.push(op)
+    resourceToGetOps.set(resource, existing)
+  }
+
+  // The mutations that invalidate their resource on success
+  const invalidations = new Map<OperationMeta, MutationInvalidateInfo>()
+  for (const op of autoInvalidate ? mutationOps : []) {
+    const info = findInvalidateInfo(op, resourceToGetOps)
+    if (info !== undefined) invalidations.set(op, info)
+  }
+
   // Determine which react-query exports to import
   const hasQueries = getOps.length > 0
   const hasMutations = mutationOps.length > 0
@@ -1240,20 +1272,11 @@ export function generateHooks(
     suspense: suspense && hasQueries,
     infinite: getOps.some((op) => op.pageParamName !== undefined),
     mutations: hasMutations,
-    queryClient: (autoInvalidate || optimisticUpdates) && hasMutations,
+    queryClient: invalidations.size > 0 || needsOptimistic,
     optimistic: needsOptimistic,
   })
 
   const usedHookNames = allocateHookNames(operations, rqImports)
-
-  // Group GET ops by resource for key factories
-  const resourceToGetOps = new Map<string, OperationMeta[]>()
-  for (const op of getOps) {
-    const resource = primaryResource(op.path)
-    const existing = resourceToGetOps.get(resource) ?? []
-    existing.push(op)
-    resourceToGetOps.set(resource, existing)
-  }
 
   // Build key factories and track which key factory + entry each GET op uses
   const opToKeyInfo = new Map<string, { factoryName: string; keyEntry: KeyEntry }>()
@@ -1372,33 +1395,10 @@ export function generateHooks(
     }
   }
 
-  // Build resource → detail op map for auto-invalidate. The key factory has the canonical
-  // `detail` key only when exactly one detail op exists; with zero or several the detail
-  // invalidation is skipped as ambiguous.
-  const resourceDetailOp = new Map<string, OperationMeta | undefined>()
-  for (const [resource, ops] of resourceToGetOps.entries()) {
-    const detailOps = ops.filter((op) => op.pathParams.length > 0)
-    resourceDetailOp.set(resource, detailOps.length === 1 ? detailOps[0] : undefined)
-  }
-
   // Build mutation hooks
-  const mutationHookBlocks: string[] = []
-  for (const op of mutationOps) {
-    let invalidateInfo: MutationInvalidateInfo | undefined
-    if (autoInvalidate) {
-      const resource = primaryResource(op.path)
-      // Only invalidate if a key factory exists for this resource (i.e. it has at least one GET op).
-      // A mutation-only resource has no key factory — emitting invalidateQueries against it would
-      // reference an undefined variable and crash at runtime.
-      if (resourceToGetOps.has(resource)) {
-        const keyFactoryName = `${toKeyFactoryName(resource)}Keys`
-        invalidateInfo = { keyFactoryName, detailOp: resourceDetailOp.get(resource) }
-      }
-    }
-    mutationHookBlocks.push(
-      buildMutationHook(op, autoInvalidate, invalidateInfo, optimisticUpdates, mutationKeys)
-    )
-  }
+  const mutationHookBlocks = mutationOps.map((op) =>
+    buildMutationHook(op, invalidations.get(op), optimisticUpdates, mutationKeys)
+  )
 
   const lines = hookFileHeader(operations, rqImports)
   if (keyFactoryBlocks.length > 0) {

@@ -1085,6 +1085,39 @@ describe('auto-invalidate mutations (#58)', () => {
   })
 })
 
+describe('auto-invalidate: useQueryClient is imported only when a hook uses it', () => {
+  const login: OpenAPIV3_1.PathItemObject = {
+    post: { operationId: 'login', responses: { '200': { description: 'ok' } } },
+  }
+  const withPaths = (paths: OpenAPIV3_1.PathsObject): OpenAPIV3_1.Document => ({
+    openapi: '3.1.0',
+    info: { title: 'Test', version: '1.0.0' },
+    paths,
+  })
+
+  it('omits it when no mutation belongs to a resource with a GET', () => {
+    const { content } = generateHooks(withPaths({ '/sessions': login }), {
+      staleTime: 0,
+      gcTime: 0,
+      autoInvalidate: true,
+    })
+    expect(content).toContain('export function useLogin(')
+    expect(content).not.toContain('useQueryClient')
+  })
+
+  it('keeps it when one mutation invalidates or the optimistic helper needs it', () => {
+    const listTasks = { operationId: 'listTasks', responses: { '200': { description: 'ok' } } }
+    const createTask = { ...listTasks, operationId: 'createTask' }
+    const mixed = withPaths({ '/sessions': login, '/tasks': { get: listTasks, post: createTask } })
+    const options = { staleTime: 0, gcTime: 0, autoInvalidate: true }
+    expect(generateHooks(mixed, options).content).toContain(', useQueryClient }')
+    expect(
+      generateHooks(withPaths({ '/sessions': login }), { ...options, optimisticUpdates: true })
+        .content
+    ).toContain('useQueryClient,')
+  })
+})
+
 // ── All 12 mutation hook variable shapes ────────────────────────────────────────
 
 describe('mutation hook variables type — all 12 shapes', () => {
