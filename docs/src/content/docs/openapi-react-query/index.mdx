@@ -116,6 +116,7 @@ npx openapi-react-query --config ./config/openapi-react-query.config.json
 | `skip_invalidate` | `string[]` | No | none | Operation ids of mutations that `auto_invalidate` leaves out, e.g. a read sent as `POST` (see [Mutations that must not invalidate](#mutations-that-must-not-invalidate)) |
 | `infinite_query`  | `boolean \| 'auto'` | No       | `'auto'` | Controls `useXxxInfinite` hook generation: `'auto'` emits one when a recognised pagination param is detected, `true` forces generation for all list GET ops, `false` disables it entirely |
 | `mutation_keys`   | `boolean`           | No       | `false`  | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so one operation can be targeted by key (see [Stable mutation keys](#stable-mutation-keys))                           |
+| `use_mutation_import` | `string` | No | `@tanstack/react-query` | Module the hooks import `useMutation` from, for a wrapper of your own (see [Your own `useMutation`](#your-own-usemutation)) |
 | `overrides`       | `object`            | No       | none     | Per-resource cache timing overrides (see [Per-resource cache timing](#per-resource-cache-timing))                                                                                         |
 
 <Aside type="note">
@@ -517,6 +518,71 @@ const saving = useIsMutating({ mutationKey: ['updateTask'] }) > 0
 ```
 
 The name is the client function the hook calls: the `operationId` in camelCase, with a leading `_` for a reserved word and a numeric suffix such as `createItem_2` when two operations share a name, so every operation has its own key. Pass `mutationKey` in `options` to override it for one call site. Without the option no `mutationKey` is emitted and the generated output is unchanged.
+
+### Your own `useMutation`
+
+`use_mutation_import` names a module of yours that the hooks import `useMutation` from instead of `@tanstack/react-query`. Use it for behavior every mutation should have, such as blocking a second send while the first is still running:
+
+```json
+{
+  "output": "./src/api",
+  "use_mutation_import": "../use-mutation.js"
+}
+```
+
+```ts
+// src/api/hooks.ts (generated)
+import { type UseMutationOptions, type UseMutationResult /* ... */ } from '@tanstack/react-query'
+import { useMutation } from '../use-mutation.js'
+```
+
+The specifier is written into `hooks.ts` as given: a relative path is relative to `output`, and a package name or a path alias works too. Everything else, the types included, still comes from the library.
+
+The module exports a `useMutation` with the library's options and result:
+
+```ts
+// src/use-mutation.ts
+import { useCallback, useRef } from 'react'
+import {
+  useMutation as useLibraryMutation,
+  type UseMutateAsyncFunction,
+  type UseMutateFunction,
+  type UseMutationOptions,
+  type UseMutationResult,
+} from '@tanstack/react-query'
+
+export function useMutation<TData, TError, TVariables, TContext = unknown>(
+  options: UseMutationOptions<TData, TError, TVariables, TContext>
+): UseMutationResult<TData, TError, TVariables, TContext> {
+  const running = useRef<Promise<TData> | null>(null)
+  const mutation = useLibraryMutation(options)
+  const { mutateAsync: send } = mutation
+
+  const mutateAsync = useCallback<UseMutateAsyncFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      if (running.current !== null) return running.current
+      const answer = send(...args).finally(() => {
+        running.current = null
+      })
+      running.current = answer
+      return answer
+    },
+    [send]
+  )
+  const mutate = useCallback<UseMutateFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      mutateAsync(...args).catch(() => undefined)
+    },
+    [mutateAsync]
+  )
+
+  return { ...mutation, mutate, mutateAsync }
+}
+```
+
+This sample answers every second send with the first one, also a send with other variables. If one hook instance serves several rows, compare the variables before you return the running request.
+
+`TContext` is passed only with `optimistic_updates: true`; without that option a wrapper with the first three type parameters is enough. A spec without mutations does not import the module.
 
 ### Per-resource cache timing
 

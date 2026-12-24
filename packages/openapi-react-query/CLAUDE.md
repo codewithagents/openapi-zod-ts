@@ -32,6 +32,7 @@ Default: `openapi-react-query.config.json` in CWD. Fields:
 - `queries?`: when true, emits `useXxxQueries(paramsList, options?, combine?)` (a `useQueries` wrapper over the queryOptions factory) per GET op with parameters (default: false)
 - `optimistic_updates?`: when true, mutation hooks take `<TContext, TQueryData>` generics and an `optimistic?: { queryKey, updater }` option, routed through a once-emitted `_withOptimisticUpdate` helper (default: false)
 - `mutation_keys?`: when true, every mutation hook sets `mutationKey: ["<funcName>"]` (the client function name) on the line before `mutationFn`; the `...options` spread follows so a caller may override it (default: false)
+- `use_mutation_import?`: module specifier `useMutation` is imported from instead of `@tanstack/react-query`, written into `hooks.ts` as given (relative to `output`); types and every other import stay with the library, and `useMutation` stays a reserved hook name
 
 `--config <path>` resolves relative paths from config file's directory (same pattern as openapi-zod-ts).
 

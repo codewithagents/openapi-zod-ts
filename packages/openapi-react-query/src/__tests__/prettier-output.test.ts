@@ -77,3 +77,12 @@ describe('skip_invalidate config reaches the generated hooks (task-hooks)', () =
     await expect(access(join(tmpDir!, 'generated'))).rejects.toThrow('ENOENT')
   })
 })
+
+describe('use_mutation_import config reaches the generated hooks (task-hooks)', () => {
+  it('imports useMutation from the given module and stays Prettier-clean', async () => {
+    const outDir = await runGenerator({ use_mutation_import: '../useMutation.js' })
+    const content = await readFile(join(outDir, 'hooks.ts'), 'utf-8')
+    expect(content).toMatch(/import \{ useMutation \} from ['"]\.\.\/useMutation\.js['"]/)
+    expect(await check(content, { parser: 'typescript' })).toBe(true)
+  })
+})

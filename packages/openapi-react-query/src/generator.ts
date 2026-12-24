@@ -53,6 +53,7 @@ async function generateOne(cwd: string, config: ReactQueryConfig, label?: string
       queries: config.queries,
       optimisticUpdates: config.optimistic_updates,
       mutationKeys: config.mutation_keys,
+      useMutationImport: config.use_mutation_import,
     }),
     generateTestUtils(spec),
   ]

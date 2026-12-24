@@ -60,6 +60,7 @@ Create `openapi-react-query.config.json` in your project root:
 | `queries` | No | `false` | When `true`, generates a `useXxxQueries(paramsList, options?, combine?)` hook per GET operation with parameters, for a dynamic number of parallel queries (see [Dynamic parallel queries](#dynamic-parallel-queries)) |
 | `optimistic_updates` | No | `false` | When `true`, mutation hooks accept an `optimistic: { queryKey, updater }` option that updates the cache before the request and rolls back on error (see [Optimistic updates](#optimistic-updates)) |
 | `mutation_keys` | No | `false` | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so a `QueryClient` default or a mutation observer can target one operation (see [Stable mutation keys](#stable-mutation-keys)) |
+| `use_mutation_import` | No | `@tanstack/react-query` | Module the hooks import `useMutation` from, for a wrapper of your own (see [Your own `useMutation`](#your-own-usemutation)) |
 | `overrides` | No | none | Per-resource cache timing (see [Per-resource cache timing](#per-resource-cache-timing)) |
 
 ## Generate
@@ -416,6 +417,71 @@ const saving = useIsMutating({ mutationKey: ['updateTask'] }) > 0
 ```
 
 The name is the client function the hook calls: the `operationId` in camelCase, with a leading `_` for a reserved word and a numeric suffix such as `createItem_2` when two operations share a name, so every operation has its own key. Pass `mutationKey` in `options` to override it for one call site. It works with `auto_invalidate` and `optimistic_updates`. Without the option no `mutationKey` is emitted and the generated output is unchanged.
+
+## Your own `useMutation`
+
+`use_mutation_import` names a module of yours that the hooks import `useMutation` from instead of `@tanstack/react-query`. Use it for behavior every mutation should have, such as blocking a second send while the first is still running:
+
+```json
+{
+  "output": "./src/api",
+  "use_mutation_import": "../use-mutation.js"
+}
+```
+
+```ts
+// src/api/hooks.ts (generated)
+import { type UseMutationOptions, type UseMutationResult /* ... */ } from '@tanstack/react-query'
+import { useMutation } from '../use-mutation.js'
+```
+
+The specifier is written into `hooks.ts` as given: a relative path is relative to `output`, and a package name or a path alias works too. Everything else, the types included, still comes from the library.
+
+The module exports a `useMutation` with the library's options and result:
+
+```ts
+// src/use-mutation.ts
+import { useCallback, useRef } from 'react'
+import {
+  useMutation as useLibraryMutation,
+  type UseMutateAsyncFunction,
+  type UseMutateFunction,
+  type UseMutationOptions,
+  type UseMutationResult,
+} from '@tanstack/react-query'
+
+export function useMutation<TData, TError, TVariables, TContext = unknown>(
+  options: UseMutationOptions<TData, TError, TVariables, TContext>
+): UseMutationResult<TData, TError, TVariables, TContext> {
+  const running = useRef<Promise<TData> | null>(null)
+  const mutation = useLibraryMutation(options)
+  const { mutateAsync: send } = mutation
+
+  const mutateAsync = useCallback<UseMutateAsyncFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      if (running.current !== null) return running.current
+      const answer = send(...args).finally(() => {
+        running.current = null
+      })
+      running.current = answer
+      return answer
+    },
+    [send]
+  )
+  const mutate = useCallback<UseMutateFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      mutateAsync(...args).catch(() => undefined)
+    },
+    [mutateAsync]
+  )
+
+  return { ...mutation, mutate, mutateAsync }
+}
+```
+
+This sample answers every second send with the first one, also a send with other variables. If one hook instance serves several rows, compare the variables before you return the running request.
+
+`TContext` is passed only with `optimistic_updates: true`; without that option a wrapper with the first three type parameters is enough. A spec without mutations does not import the module.
 
 ## Per-resource cache timing
 

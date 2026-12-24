@@ -149,6 +149,22 @@ describe('loadConfig', () => {
     expect((await loadConfig(tmpDir)).mutation_keys).toBeUndefined()
   })
 
+  it('parses use_mutation_import', async () => {
+    const use_mutation_import = '../useMutation.js'
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', use_mutation_import })
+    expect((await loadConfig(tmpDir)).use_mutation_import).toBe(use_mutation_import)
+  })
+
+  it.each([[''], [true], [['../useMutation.js']]])(
+    'throws when use_mutation_import is not a module path: %j',
+    async (use_mutation_import) => {
+      writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', use_mutation_import })
+      await expect(loadConfig(tmpDir)).rejects.toThrow(
+        '"use_mutation_import" must be a non-empty string'
+      )
+    }
+  )
+
   it('parses skip_invalidate', async () => {
     const skip_invalidate = ['searchTasks', 'createTask']
     writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', skip_invalidate })

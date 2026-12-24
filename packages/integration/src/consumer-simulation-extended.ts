@@ -1,13 +1,15 @@
 // fallow-ignore-file unused-file
 // Type-only consumer simulation for the opt-in hooks in generated-hooks-extended/
-// (suspense, auto_invalidate, skip_invalidate, typed_errors, queries, optimistic_updates, mutation_keys). Never
-// called at runtime; tsc --noEmit exercises these patterns on every `pnpm lint` run in CI.
+// (suspense, auto_invalidate, skip_invalidate, typed_errors, queries, optimistic_updates,
+// mutation_keys, use_mutation_import). Never called at runtime; tsc --noEmit exercises these
+// patterns on every `pnpm lint` run in CI.
 
 import type {
   InfiniteData,
   QueryKey,
   UseInfiniteQueryOptions,
   UseInfiniteQueryResult,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
   UseSuspenseQueryOptions,
@@ -26,6 +28,7 @@ import {
   listTasks,
   listUserTasks,
   type ApiError,
+  type DeleteTaskError,
   type GetTaskError,
   type ListTasksError,
   type ListUserTasksError,
@@ -40,10 +43,12 @@ import {
   useListTasksQueries,
   useListUserTasksQueries,
   useCreateTask,
+  useDeleteTask,
   useSuspenseGetTask,
   useSuspenseListTasks,
   useUpdateTask,
   useUploadTaskAttachment,
+  type OptimisticContext,
 } from '../generated-hooks-extended/hooks.js'
 
 type Equal<A, B> =
@@ -152,6 +157,20 @@ function _useUpdateTaskPlain() {
 // Pattern K1: the generated key is a plain TanStack MutationKey, and a caller may override it.
 function _useUpdateTaskMutationKey() {
   return useUpdateTask({ mutationKey: ['custom', 'updateTask'] })
+}
+
+// ── use_mutation_import ──────────────────────────────────────────────────────
+
+// Pattern M1: a hook over an own useMutation still has the library's result type.
+function _useDeleteTaskOwnMutation() {
+  const mutation = useDeleteTask()
+  assertType<
+    Equal<
+      typeof mutation,
+      UseMutationResult<void, DeleteTaskError, string, OptimisticContext<unknown>>
+    >
+  >()
+  mutation.mutate('id', { onError: (error) => assertType<Equal<typeof error, DeleteTaskError>>() })
 }
 
 // ── ReturnType of generated functions (TData and TCombinedResult erasure) ────
@@ -360,3 +379,4 @@ void _useGetTaskTypedError
 void _useCreateTaskTypedError
 void _useUploadTaskAttachmentPlainError
 void _useListTasksTypedError
+void _useDeleteTaskOwnMutation

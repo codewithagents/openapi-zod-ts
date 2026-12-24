@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Runtime tests for the opt-in hooks in generated-hooks-extended/ (#195):
- * typed_errors, queries (useXxxQueries), optimistic_updates, mutation_keys and skip_invalidate.
+ * typed_errors, queries (useXxxQueries), optimistic_updates, mutation_keys, skip_invalidate and
+ * use_mutation_import.
  *
  * Full stack: hook → React Query → generated client → MSW intercept.
  */
@@ -402,6 +403,34 @@ describe('skip_invalidate: useUploadTaskAttachment', () => {
     await act(() => result.current.mutateAsync(upload))
     expect(isStale(queryClient, 'a')).toBe(true)
     expect(isStale(queryClient, 'b')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// use_mutation_import (src/use-mutation.ts answers a second send with the running one)
+// ---------------------------------------------------------------------------
+
+describe('use_mutation_import: hooks over an own useMutation', () => {
+  it('sends once while the first request is running, and again after it', async () => {
+    let requests = 0
+    const { release } = gatedPatch(() => {
+      requests++
+      return HttpResponse.json(task('a'))
+    })
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useUpdateTask(), { wrapper })
+    const send = () => result.current.mutateAsync({ id: 'a', body: { title: 'New' } })
+
+    await act(async () => {
+      const both = Promise.all([send(), send()])
+      release()
+      const [first, second] = await both
+      expect(second).toBe(first)
+    })
+    expect(requests).toBe(1)
+
+    await act(send)
+    expect(requests).toBe(2)
   })
 })
 

@@ -15,7 +15,7 @@ import {
   parseSpec,
   detectAuthSchemes,
 } from 'openapi-zod-ts'
-import { generateHooks } from '../plugins/hooks.js'
+import { generateHooks, type HookGenOptions } from '../plugins/hooks.js'
 
 const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
@@ -402,6 +402,65 @@ describe('auto-invalidate against a detail read that needs more than the id', ()
       const { files, invalidated } = generate(taskDetail(extra))
       expect(compile(files)).toEqual([])
       expect(invalidated).toEqual(['taskKeys.all()', 'taskKeys.detail(variables)'])
+    },
+    30_000
+  )
+})
+
+describe('useMutationImport: hooks against an own useMutation', () => {
+  const plainWrapper = `import { useMutation as useLibraryMutation } from '@tanstack/react-query'
+    import type { UseMutationOptions, UseMutationResult } from '@tanstack/react-query'
+    export function useMutation<TData, TError, TVariables>(
+      options: UseMutationOptions<TData, TError, TVariables>
+    ): UseMutationResult<TData, TError, TVariables> {
+      return useLibraryMutation(options)
+    }`
+  const contextWrapper = `import { useMutation as useLibraryMutation } from '@tanstack/react-query'
+    import type { UseMutationOptions, UseMutationResult } from '@tanstack/react-query'
+    export function useMutation<TData, TError, TVariables, TContext = unknown>(
+      options: UseMutationOptions<TData, TError, TVariables, TContext>
+    ): UseMutationResult<TData, TError, TVariables, TContext> {
+      return useLibraryMutation(options)
+    }`
+  const everyOption = {
+    suspense: true,
+    queries: true,
+    autoInvalidate: true,
+    optimisticUpdates: true,
+    mutationKeys: true,
+    typedErrors: true,
+  }
+
+  function filesWith(wrapper: string, extra: Partial<HookGenOptions>): Record<string, string> {
+    const hooks = generateHooks(spec, {
+      staleTime: 0,
+      gcTime: 0,
+      useMutationImport: '../useMutation.js',
+      ...extra,
+    })
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(spec).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+      '../useMutation.ts': wrapper,
+    }
+    for (const f of generateClientFiles(spec, {})) files[f.filename] = f.content
+    return files
+  }
+
+  it.each([
+    ['plain hooks and a wrapper without a context type', plainWrapper, {}],
+    ['every option and a wrapper with a context type', contextWrapper, everyOption],
+  ])(
+    '%s compile under tsc --strict',
+    (_name, wrapper, extra) => {
+      const files = filesWith(wrapper, extra)
+      expect(files['hooks.ts']).toContain('import { useMutation } from "../useMutation.js"')
+      expect(compile(files)).toEqual([])
+
+      // Sanity: the hooks really take the hook from that module.
+      delete files['../useMutation.ts']
+      expect(compile(files).join()).toContain("Cannot find module '../useMutation.js'")
     },
     30_000
   )

@@ -14,12 +14,12 @@ import {
   type UseInfiniteQueryResult,
   type InfiniteData,
   type QueryKey,
-  useMutation,
   type UseMutationOptions,
   type UseMutationResult,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { useMutation } from '../src/use-mutation.js'
 import {
   createTask,
   deleteTask,

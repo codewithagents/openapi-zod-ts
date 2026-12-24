@@ -55,6 +55,12 @@ export interface ReactQueryConfig {
    * so a QueryClient default or a mutation observer can target one operation (default: false).
    */
   mutation_keys?: boolean
+  /**
+   * Module specifier the hooks import `useMutation` from instead of "@tanstack/react-query",
+   * written into hooks.ts as given, so a relative path is relative to `output`
+   * (default: "@tanstack/react-query").
+   */
+  use_mutation_import?: string
 }
 
 function validateTiming(resource: string, timing: unknown): void {
@@ -87,6 +93,13 @@ function expectBoolean(raw: Record<string, unknown>, key: string, message: strin
   if (raw[key] !== undefined && typeof raw[key] !== 'boolean') throw new Error(message)
 }
 
+function expectNonEmptyString(raw: Record<string, unknown>, key: string): void {
+  const value = raw[key]
+  if (value !== undefined && (typeof value !== 'string' || value === '')) {
+    throw new Error(`"${key}" must be a non-empty string when present`)
+  }
+}
+
 function validateSkipInvalidate(value: unknown): void {
   if (value === undefined) return
   if (!Array.isArray(value) || !value.every((id) => typeof id === 'string' && id !== '')) {
@@ -109,6 +122,7 @@ function validateReactQueryFields(raw: Record<string, unknown>): void {
   expectBoolean(raw, 'queries', '"queries" must be a boolean')
   expectBoolean(raw, 'optimistic_updates', '"optimistic_updates" must be a boolean')
   expectBoolean(raw, 'mutation_keys', '"mutation_keys" must be a boolean')
+  expectNonEmptyString(raw, 'use_mutation_import')
   validateSkipInvalidate(raw['skip_invalidate'])
   validateInfiniteQuery(raw['infinite_query'])
   if (raw['overrides'] !== undefined) validateOverrides(raw['overrides'])
@@ -133,6 +147,7 @@ function parseReactQueryConfig(
     queries: raw['queries'] as boolean | undefined,
     optimistic_updates: raw['optimistic_updates'] as boolean | undefined,
     mutation_keys: raw['mutation_keys'] as boolean | undefined,
+    use_mutation_import: raw['use_mutation_import'] as string | undefined,
   }
 }
 
