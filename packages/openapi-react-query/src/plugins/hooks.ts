@@ -747,7 +747,8 @@ function buildInfiniteQueryHook(
 
 interface MutationInvalidateInfo {
   keyFactoryName: string
-  detailKeyName: string | undefined
+  /** The resource's only detail GET, or undefined when it has none or several (no `detail` key). */
+  detailOp: OperationMeta | undefined
 }
 
 /**
@@ -852,6 +853,22 @@ function buildMutationVars(
 }
 
 /**
+ * The query key a PUT / PATCH invalidates for the id it wrote. A detail factory that needs more
+ * than that id (a required `params`, a second path param) cannot be called from the mutation's
+ * variables, so the key is the prefix that every detail of the id starts with.
+ */
+function buildDetailInvalidationKey(
+  keyFactoryName: string,
+  detailOp: OperationMeta,
+  idRef: string
+): string {
+  const takesOnlyTheId = detailOp.pathParams.length === 1 && !detailOp.hasRequiredQueryParams
+  return takesOnlyTheId
+    ? `${keyFactoryName}.detail(${idRef})`
+    : `[...${keyFactoryName}.all(), ${idRef}]`
+}
+
+/**
  * Emits the auto-invalidation `onSuccess` for a mutation hook. `optionsRef` is
  * the expression holding the caller's options (`options?`, or the optimistic
  * wrapper's `mutationOptions`) whose `onSuccess` is composed inside.
@@ -862,11 +879,9 @@ function buildAutoInvalidateOnSuccess(
   optionsRef: string
 ): string[] {
   const { pathParams, hasBody, hasQueryParams } = op
-  const { keyFactoryName, detailKeyName } = invalidateInfo
-  const canInvalidateDetail =
-    detailKeyName !== undefined &&
-    pathParams.length >= 1 &&
-    (op.method === 'put' || op.method === 'patch')
+  const { keyFactoryName } = invalidateInfo
+  const updatesOneEntry = pathParams.length >= 1 && (op.method === 'put' || op.method === 'patch')
+  const detailOp = updatesOneEntry ? invalidateInfo.detailOp : undefined
 
   // How to reference the first path param from variables in onSuccess: a lone
   // path param IS the variables value, otherwise it is a property.
@@ -877,14 +892,13 @@ function buildAutoInvalidateOnSuccess(
 
   const lines: string[] = []
   lines.push(`    onSuccess: (...args) => {`)
-  if (canInvalidateDetail) {
+  if (detailOp !== undefined) {
     lines.push(`      const [, variables] = args`)
   }
   lines.push(`      queryClient.invalidateQueries({ queryKey: ${keyFactoryName}.all() })`)
-  if (canInvalidateDetail) {
-    lines.push(
-      `      queryClient.invalidateQueries({ queryKey: ${keyFactoryName}.${detailKeyName}(${detailIdRef}) })`
-    )
+  if (detailOp !== undefined) {
+    const detailKey = buildDetailInvalidationKey(keyFactoryName, detailOp, detailIdRef)
+    lines.push(`      queryClient.invalidateQueries({ queryKey: ${detailKey} })`)
   }
   lines.push(`      ${optionsRef}.onSuccess?.(...args)`)
   lines.push(`    },`)
@@ -1358,13 +1372,13 @@ export function generateHooks(
     }
   }
 
-  // Build resource → detailKeyName map for auto-invalidate
-  // detailKeyName is 'detail' when exactly one detail op exists (canonical name),
-  // or undefined when zero or multiple detail ops exist (ambiguous — skip detail invalidation)
-  const resourceDetailKeyName = new Map<string, string | undefined>()
+  // Build resource → detail op map for auto-invalidate. The key factory has the canonical
+  // `detail` key only when exactly one detail op exists; with zero or several the detail
+  // invalidation is skipped as ambiguous.
+  const resourceDetailOp = new Map<string, OperationMeta | undefined>()
   for (const [resource, ops] of resourceToGetOps.entries()) {
     const detailOps = ops.filter((op) => op.pathParams.length > 0)
-    resourceDetailKeyName.set(resource, detailOps.length === 1 ? 'detail' : undefined)
+    resourceDetailOp.set(resource, detailOps.length === 1 ? detailOps[0] : undefined)
   }
 
   // Build mutation hooks
@@ -1378,8 +1392,7 @@ export function generateHooks(
       // reference an undefined variable and crash at runtime.
       if (resourceToGetOps.has(resource)) {
         const keyFactoryName = `${toKeyFactoryName(resource)}Keys`
-        const detailKeyName = resourceDetailKeyName.get(resource)
-        invalidateInfo = { keyFactoryName, detailKeyName }
+        invalidateInfo = { keyFactoryName, detailOp: resourceDetailOp.get(resource) }
       }
     }
     mutationHookBlocks.push(

@@ -459,6 +459,8 @@ Invalidation scope:
   generated for `PUT` and `PATCH`, where the updated resource should be re-fetched by ID.
 </Aside>
 
+When the detail read needs more than the id (a required query or header parameter, or a second path parameter), `PUT` / `PATCH` invalidate the key prefix `[...resourceKeys.all(), id]` instead of `resourceKeys.detail(id)`. The mutation does not know the other arguments, and the prefix matches every cached detail of that id.
+
 Your own `onSuccess` callback (if provided in `options`) is called **after** auto-invalidation runs. The generated `onSuccess` composes your callback rather than replacing it. The emitted object spreads `...options` first, then declares the `onSuccess` key immediately after, so the generated `onSuccess` intentionally overwrites any caller-provided `onSuccess` while still invoking it internally via `options?.onSuccess?.(...args)`:
 
 ```ts

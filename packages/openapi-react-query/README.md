@@ -349,6 +349,8 @@ Invalidation scope:
 - `PUT` / `PATCH` → invalidates `resourceKeys.all()` + `resourceKeys.detail(id)`
 - `DELETE` → invalidates `resourceKeys.all()`
 
+When the detail read needs more than the id (a required query or header parameter, or a second path parameter), `PUT` / `PATCH` invalidate the key prefix `[...resourceKeys.all(), id]` instead: it matches every cached detail of that id, whatever its other arguments were.
+
 Your `onSuccess` callback (if provided in `options`) is called after invalidation.
 
 ## Optimistic updates

@@ -316,3 +316,93 @@ describe('opt-in hooks against matrix clients', () => {
     30_000
   )
 })
+
+describe('auto-invalidate against a detail read that needs more than the id', () => {
+  type Parameter = OpenAPIV3_1.ParameterObject
+  const pathParam = (name: string): Parameter => ({
+    name,
+    in: 'path',
+    required: true,
+    schema: { type: 'string' },
+  })
+  const param = (name: string, location: string, required: boolean): Parameter => ({
+    name,
+    in: location,
+    required,
+    schema: { type: 'string' },
+  })
+  const operation = (operationId: string, parameters: Parameter[]) => ({
+    operationId,
+    parameters,
+    responses: { '200': { description: 'OK' } },
+  })
+  const taskDetail = (extra: Parameter[]): OpenAPIV3_1.PathsObject => ({
+    '/tasks/{id}': {
+      get: operation('getTask', [pathParam('id'), ...extra]),
+      put: operation('updateTask', [pathParam('id')]),
+    },
+  })
+
+  function generate(paths: OpenAPIV3_1.PathsObject) {
+    const document: OpenAPIV3_1.Document = {
+      openapi: '3.1.0',
+      info: { title: 'Fictional Tasks API', version: '1' },
+      paths,
+    }
+    const hooks = generateHooks(document, { staleTime: 0, gcTime: 0, autoInvalidate: true })
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(document).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+    }
+    for (const f of generateClientFiles(document, {})) files[f.filename] = f.content
+    const invalidated = [
+      ...hooks.content.matchAll(/invalidateQueries\(\{ queryKey: (.*) \}\)/g),
+    ].map(([, key]) => key)
+    return { files, invalidated }
+  }
+
+  it.each([
+    [
+      'a required query parameter',
+      taskDetail([param('view', 'query', true)]),
+      '[...taskKeys.all(), variables]',
+    ],
+    [
+      'a required header parameter',
+      taskDetail([param('x-reason', 'header', true)]),
+      '[...taskKeys.all(), variables]',
+    ],
+    [
+      'a second path parameter',
+      {
+        '/projects/{projectId}/tasks/{taskId}': {
+          get: operation('getProjectTask', [pathParam('projectId'), pathParam('taskId')]),
+          put: operation('updateProjectTask', [pathParam('projectId'), pathParam('taskId')]),
+        },
+      },
+      '[...projectKeys.all(), variables.projectId]',
+    ],
+  ])(
+    '%s: invalidates the key prefix of that id and compiles',
+    (_name, paths, prefix) => {
+      const { files, invalidated } = generate(paths)
+      expect(compile(files)).toEqual([])
+      expect(invalidated).toEqual([expect.stringMatching(/^\w+Keys\.all\(\)$/), prefix])
+    },
+    30_000
+  )
+
+  it.each([
+    ['the id alone', []],
+    ['an optional query parameter', [param('view', 'query', false)]],
+  ])(
+    '%s: keeps the detail() call',
+    (_name, extra) => {
+      const { files, invalidated } = generate(taskDetail(extra))
+      expect(compile(files)).toEqual([])
+      expect(invalidated).toEqual(['taskKeys.all()', 'taskKeys.detail(variables)'])
+    },
+    30_000
+  )
+})
