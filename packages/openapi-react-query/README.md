@@ -54,11 +54,14 @@ Create `openapi-react-query.config.json` in your project root:
 | `gc_time` | No | `300000` | `gcTime` in ms applied to all `useQuery` hooks |
 | `suspense` | No | `false` | When `true`, generates a `useSuspense*` variant alongside every query hook |
 | `auto_invalidate` | No | `false` | When `true`, mutation hooks auto-invalidate related queries on success |
+| `skip_invalidate` | No | none | Operation ids of mutations that `auto_invalidate` leaves out, e.g. a read sent as `POST` (see [Mutations that must not invalidate](#mutations-that-must-not-invalidate)) |
 | `infinite_query` | No | `'auto'` | `boolean \| 'auto'`. Generates a `useXxxInfinite` hook for paginated list operations. `'auto'` detects paginated GETs; `true` forces generation, `false` disables it |
 | `typed_errors` | No | `false` | When `true`, hooks type their error as the client's per-operation error alias (e.g. `GetTaskError`), so `error.status` narrows `error.body` (see [Typed per-status errors](#typed-per-status-errors)) |
 | `queries` | No | `false` | When `true`, generates a `useXxxQueries(paramsList, options?, combine?)` hook per GET operation with parameters, for a dynamic number of parallel queries (see [Dynamic parallel queries](#dynamic-parallel-queries)) |
 | `optimistic_updates` | No | `false` | When `true`, mutation hooks accept an `optimistic: { queryKey, updater }` option that updates the cache before the request and rolls back on error (see [Optimistic updates](#optimistic-updates)) |
 | `mutation_keys` | No | `false` | When `true`, every mutation hook sets `mutationKey: ["<funcName>"]` so a `QueryClient` default or a mutation observer can target one operation (see [Stable mutation keys](#stable-mutation-keys)) |
+| `use_mutation_import` | No | `@tanstack/react-query` | Module the hooks import `useMutation` from, for a wrapper of your own (see [Your own `useMutation`](#your-own-usemutation)) |
+| `query_key_roots` | No | `false` | When `true`, also writes `query-key-roots.ts` with the first segment of every key factory (see [The list of query key roots](#the-list-of-query-key-roots)) |
 | `overrides` | No | none | Per-resource cache timing (see [Per-resource cache timing](#per-resource-cache-timing)) |
 
 ## Generate
@@ -349,7 +352,26 @@ Invalidation scope:
 - `PUT` / `PATCH` → invalidates `resourceKeys.all()` + `resourceKeys.detail(id)`
 - `DELETE` → invalidates `resourceKeys.all()`
 
+When the detail read needs more than the id (a required query or header parameter, or a second path parameter), `PUT` / `PATCH` invalidate the key prefix `[...resourceKeys.all(), id]` instead: it matches every cached detail of that id, whatever its other arguments were.
+
 Your `onSuccess` callback (if provided in `options`) is called after invalidation.
+
+### Mutations that must not invalidate
+
+`skip_invalidate` names the mutations that must not invalidate, by the `operationId` the spec writes. Use it for a read that is sent as `POST`, or for a write whose refetch would have a side effect on the server:
+
+```json
+{
+  "auto_invalidate": true,
+  "skip_invalidate": ["searchTasks", "markTaskRead"]
+}
+```
+
+The listed hooks get no generated `onSuccess` and no `useQueryClient` call, so they are the hooks you would get without `auto_invalidate`. All other mutation hooks keep invalidating.
+
+- An id that names no mutation in the spec (a renamed operation, a typo, a GET) stops the generation with an error that names it. An operation without an `operationId` is listed by its generated client function name.
+- With `auto_invalidate` off there is nothing to skip and the list does not change the output, but its ids are still checked.
+- With `optimistic_updates: true` a listed hook still calls `useQueryClient`, because its `optimistic` option needs the client. When a call site passes `optimistic`, the key named there is still invalidated once the mutation settles.
 
 ## Optimistic updates
 
@@ -372,7 +394,7 @@ What the generated hook does:
 - **onError**: restores the snapshot (or resets the entry if it was not cached before).
 - **onSettled**: invalidates the key so the server state wins.
 
-Your own `onMutate` / `onError` / `onSuccess` / `onSettled` still run. `onMutate` runs after the optimistic write, and whatever it returns is passed to your other callbacks as their context, exactly as without the option. With `auto_invalidate: true` the resource invalidation runs on success as well. Without an `optimistic` option the hooks behave exactly like plain mutations. The hooks export `OptimisticUpdate<TVariables, TQueryData>` and `OptimisticContext<TContext>` types.
+Your own `onMutate` / `onError` / `onSuccess` / `onSettled` still run. `onMutate` runs after the optimistic write, and whatever it returns is passed to your other callbacks as their context, exactly as without the option. With `auto_invalidate: true` the resource invalidation runs on success as well, except in the hooks of `skip_invalidate`. Without an `optimistic` option the hooks behave exactly like plain mutations. The hooks export `OptimisticUpdate<TVariables, TQueryData>` and `OptimisticContext<TContext>` types.
 
 ## Stable mutation keys
 
@@ -396,6 +418,93 @@ const saving = useIsMutating({ mutationKey: ['updateTask'] }) > 0
 ```
 
 The name is the client function the hook calls: the `operationId` in camelCase, with a leading `_` for a reserved word and a numeric suffix such as `createItem_2` when two operations share a name, so every operation has its own key. Pass `mutationKey` in `options` to override it for one call site. It works with `auto_invalidate` and `optimistic_updates`. Without the option no `mutationKey` is emitted and the generated output is unchanged.
+
+## Your own `useMutation`
+
+`use_mutation_import` names a module of yours that the hooks import `useMutation` from instead of `@tanstack/react-query`. Use it for behavior every mutation should have, such as blocking a second send while the first is still running:
+
+```json
+{
+  "output": "./src/api",
+  "use_mutation_import": "../use-mutation.js"
+}
+```
+
+```ts
+// src/api/hooks.ts (generated)
+import { type UseMutationOptions, type UseMutationResult /* ... */ } from '@tanstack/react-query'
+import { useMutation } from '../use-mutation.js'
+```
+
+The specifier is written into `hooks.ts` as given: a relative path is relative to `output`, and a package name or a path alias works too. Everything else, the types included, still comes from the library.
+
+The module exports a `useMutation` with the library's options and result:
+
+```ts
+// src/use-mutation.ts
+import { useCallback, useRef } from 'react'
+import {
+  useMutation as useLibraryMutation,
+  type UseMutateAsyncFunction,
+  type UseMutateFunction,
+  type UseMutationOptions,
+  type UseMutationResult,
+} from '@tanstack/react-query'
+
+export function useMutation<TData, TError, TVariables, TContext = unknown>(
+  options: UseMutationOptions<TData, TError, TVariables, TContext>
+): UseMutationResult<TData, TError, TVariables, TContext> {
+  const running = useRef<Promise<TData> | null>(null)
+  const mutation = useLibraryMutation(options)
+  const { mutateAsync: send } = mutation
+
+  const mutateAsync = useCallback<UseMutateAsyncFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      if (running.current !== null) return running.current
+      const answer = send(...args).finally(() => {
+        running.current = null
+      })
+      running.current = answer
+      return answer
+    },
+    [send]
+  )
+  const mutate = useCallback<UseMutateFunction<TData, TError, TVariables, TContext>>(
+    (...args) => {
+      mutateAsync(...args).catch(() => undefined)
+    },
+    [mutateAsync]
+  )
+
+  return { ...mutation, mutate, mutateAsync }
+}
+```
+
+This sample answers every second send with the first one, also a send with other variables. If one hook instance serves several rows, compare the variables before you return the running request.
+
+`TContext` is passed only with `optimistic_updates: true`; without that option a wrapper with the first three type parameters is enough. A spec without mutations does not import the module.
+
+## The list of query key roots
+
+With `query_key_roots: true` the generator also writes `query-key-roots.ts`: the first segment of every key factory in `hooks.ts`, sorted, as a const array.
+
+```ts
+// src/api/query-key-roots.ts (generated)
+export const queryKeyRoots = ['pets', 'tasks'] as const
+```
+
+Use it to check that code which works per resource covers all of them, such as live updates that invalidate queries when the server reports a change. A resource that is new in the spec then fails to compile until you decide about it:
+
+```ts
+import type { queryKeyRoots } from './api/query-key-roots'
+
+const liveUpdates: Record<(typeof queryKeyRoots)[number], boolean> = {
+  pets: true,
+  tasks: true,
+}
+```
+
+The list is a file of its own, without imports, so that a server or a test can read it without loading React Query and the client. It holds what the key factories hold: a resource without a GET operation, or whose only read is a stream, has no query key and is not listed.
 
 ## Per-resource cache timing
 

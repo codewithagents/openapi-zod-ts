@@ -4,6 +4,7 @@ import { parseSpec } from 'openapi-zod-ts'
 import { runProjects } from 'openapi-zod-ts/config-core'
 import { loadConfigs, type ReactQueryConfig } from './config.js'
 import { generateHooks } from './plugins/hooks.js'
+import { generateQueryKeyRoots } from './plugins/query-key-roots.js'
 import { generateTestUtils } from './plugins/test-utils.js'
 
 async function formatTs(content: string, filePath: string): Promise<string> {
@@ -47,13 +48,16 @@ async function generateOne(cwd: string, config: ReactQueryConfig, label?: string
       suspense: config.suspense,
       overrides,
       autoInvalidate: config.auto_invalidate,
+      skipInvalidate: config.skip_invalidate,
       infiniteQuery: config.infinite_query,
       typedErrors: config.typed_errors,
       queries: config.queries,
       optimisticUpdates: config.optimistic_updates,
       mutationKeys: config.mutation_keys,
+      useMutationImport: config.use_mutation_import,
     }),
     generateTestUtils(spec),
+    ...(config.query_key_roots === true ? [generateQueryKeyRoots(spec)] : []),
   ]
 
   await mkdir(outputDir, { recursive: true })

@@ -5,8 +5,11 @@
   "gc_time": 300000,
   "suspense": true,
   "auto_invalidate": true,
+  "skip_invalidate": ["uploadTaskAttachment"],
   "typed_errors": true,
   "queries": true,
   "optimistic_updates": true,
-  "mutation_keys": true
+  "mutation_keys": true,
+  "use_mutation_import": "../src/use-mutation.js",
+  "query_key_roots": true
 }

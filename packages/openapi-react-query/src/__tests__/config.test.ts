@@ -149,6 +149,48 @@ describe('loadConfig', () => {
     expect((await loadConfig(tmpDir)).mutation_keys).toBeUndefined()
   })
 
+  it('parses query_key_roots and rejects a value that is not a boolean', async () => {
+    const base = { input_openapi: 'openapi.json', output: 'src/hooks' }
+    writeConfig({ ...base, query_key_roots: true })
+    expect((await loadConfig(tmpDir)).query_key_roots).toBe(true)
+    writeConfig(base)
+    expect((await loadConfig(tmpDir)).query_key_roots).toBeUndefined()
+    writeConfig({ ...base, query_key_roots: 'yes' })
+    await expect(loadConfig(tmpDir)).rejects.toThrow('"query_key_roots" must be a boolean')
+  })
+
+  it('parses use_mutation_import', async () => {
+    const use_mutation_import = '../useMutation.js'
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', use_mutation_import })
+    expect((await loadConfig(tmpDir)).use_mutation_import).toBe(use_mutation_import)
+  })
+
+  it.each([[''], [true], [['../useMutation.js']]])(
+    'throws when use_mutation_import is not a module path: %j',
+    async (use_mutation_import) => {
+      writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', use_mutation_import })
+      await expect(loadConfig(tmpDir)).rejects.toThrow(
+        '"use_mutation_import" must be a non-empty string'
+      )
+    }
+  )
+
+  it('parses skip_invalidate', async () => {
+    const skip_invalidate = ['searchTasks', 'createTask']
+    writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', skip_invalidate })
+    expect((await loadConfig(tmpDir)).skip_invalidate).toEqual(skip_invalidate)
+  })
+
+  it.each([['searchTasks'], [['searchTasks', 1]], [['']], [{ searchTasks: true }]])(
+    'throws when skip_invalidate is not an array of operation ids: %j',
+    async (skip_invalidate) => {
+      writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', skip_invalidate })
+      await expect(loadConfig(tmpDir)).rejects.toThrow(
+        '"skip_invalidate" must be an array of operation ids'
+      )
+    }
+  )
+
   it('parses typed_errors: true', async () => {
     writeConfig({ input_openapi: 'openapi.json', output: 'src/hooks', typed_errors: true })
     expect((await loadConfig(tmpDir)).typed_errors).toBe(true)

@@ -15,7 +15,7 @@ import {
   parseSpec,
   detectAuthSchemes,
 } from 'openapi-zod-ts'
-import { generateHooks } from '../plugins/hooks.js'
+import { generateHooks, type HookGenOptions } from '../plugins/hooks.js'
 
 const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
@@ -312,6 +312,155 @@ describe('opt-in hooks against matrix clients', () => {
       for (const f of generateClientFiles(document, {})) files[f.filename] = f.content
       expect(compile(files)).toEqual([])
       expect(hooks.content.includes(expected)).toBe(true)
+    },
+    30_000
+  )
+})
+
+describe('auto-invalidate against a detail read that needs more than the id', () => {
+  type Parameter = OpenAPIV3_1.ParameterObject
+  const pathParam = (name: string): Parameter => ({
+    name,
+    in: 'path',
+    required: true,
+    schema: { type: 'string' },
+  })
+  const param = (name: string, location: string, required: boolean): Parameter => ({
+    name,
+    in: location,
+    required,
+    schema: { type: 'string' },
+  })
+  const operation = (operationId: string, parameters: Parameter[]) => ({
+    operationId,
+    parameters,
+    responses: { '200': { description: 'OK' } },
+  })
+  const taskDetail = (extra: Parameter[]): OpenAPIV3_1.PathsObject => ({
+    '/tasks/{id}': {
+      get: operation('getTask', [pathParam('id'), ...extra]),
+      put: operation('updateTask', [pathParam('id')]),
+    },
+  })
+
+  function generate(paths: OpenAPIV3_1.PathsObject) {
+    const document: OpenAPIV3_1.Document = {
+      openapi: '3.1.0',
+      info: { title: 'Fictional Tasks API', version: '1' },
+      paths,
+    }
+    const hooks = generateHooks(document, { staleTime: 0, gcTime: 0, autoInvalidate: true })
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(document).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+    }
+    for (const f of generateClientFiles(document, {})) files[f.filename] = f.content
+    const invalidated = [
+      ...hooks.content.matchAll(/invalidateQueries\(\{ queryKey: (.*) \}\)/g),
+    ].map(([, key]) => key)
+    return { files, invalidated }
+  }
+
+  it.each([
+    [
+      'a required query parameter',
+      taskDetail([param('view', 'query', true)]),
+      '[...taskKeys.all(), variables]',
+    ],
+    [
+      'a required header parameter',
+      taskDetail([param('x-reason', 'header', true)]),
+      '[...taskKeys.all(), variables]',
+    ],
+    [
+      'a second path parameter',
+      {
+        '/projects/{projectId}/tasks/{taskId}': {
+          get: operation('getProjectTask', [pathParam('projectId'), pathParam('taskId')]),
+          put: operation('updateProjectTask', [pathParam('projectId'), pathParam('taskId')]),
+        },
+      },
+      '[...projectKeys.all(), variables.projectId]',
+    ],
+  ])(
+    '%s: invalidates the key prefix of that id and compiles',
+    (_name, paths, prefix) => {
+      const { files, invalidated } = generate(paths)
+      expect(compile(files)).toEqual([])
+      expect(invalidated).toEqual([expect.stringMatching(/^\w+Keys\.all\(\)$/), prefix])
+    },
+    30_000
+  )
+
+  it.each([
+    ['the id alone', []],
+    ['an optional query parameter', [param('view', 'query', false)]],
+  ])(
+    '%s: keeps the detail() call',
+    (_name, extra) => {
+      const { files, invalidated } = generate(taskDetail(extra))
+      expect(compile(files)).toEqual([])
+      expect(invalidated).toEqual(['taskKeys.all()', 'taskKeys.detail(variables)'])
+    },
+    30_000
+  )
+})
+
+describe('useMutationImport: hooks against an own useMutation', () => {
+  const plainWrapper = `import { useMutation as useLibraryMutation } from '@tanstack/react-query'
+    import type { UseMutationOptions, UseMutationResult } from '@tanstack/react-query'
+    export function useMutation<TData, TError, TVariables>(
+      options: UseMutationOptions<TData, TError, TVariables>
+    ): UseMutationResult<TData, TError, TVariables> {
+      return useLibraryMutation(options)
+    }`
+  const contextWrapper = `import { useMutation as useLibraryMutation } from '@tanstack/react-query'
+    import type { UseMutationOptions, UseMutationResult } from '@tanstack/react-query'
+    export function useMutation<TData, TError, TVariables, TContext = unknown>(
+      options: UseMutationOptions<TData, TError, TVariables, TContext>
+    ): UseMutationResult<TData, TError, TVariables, TContext> {
+      return useLibraryMutation(options)
+    }`
+  const everyOption = {
+    suspense: true,
+    queries: true,
+    autoInvalidate: true,
+    optimisticUpdates: true,
+    mutationKeys: true,
+    typedErrors: true,
+  }
+
+  function filesWith(wrapper: string, extra: Partial<HookGenOptions>): Record<string, string> {
+    const hooks = generateHooks(spec, {
+      staleTime: 0,
+      gcTime: 0,
+      useMutationImport: '../useMutation.js',
+      ...extra,
+    })
+    const files: Record<string, string> = {
+      'models.ts': generateTypes(spec).content,
+      'client-config.ts': generateClientConfig({}).content,
+      [hooks.filename]: hooks.content,
+      '../useMutation.ts': wrapper,
+    }
+    for (const f of generateClientFiles(spec, {})) files[f.filename] = f.content
+    return files
+  }
+
+  it.each([
+    ['plain hooks and a wrapper without a context type', plainWrapper, {}],
+    ['every option and a wrapper with a context type', contextWrapper, everyOption],
+  ])(
+    '%s compile under tsc --strict',
+    (_name, wrapper, extra) => {
+      const files = filesWith(wrapper, extra)
+      expect(files['hooks.ts']).toContain('import { useMutation } from "../useMutation.js"')
+      expect(compile(files)).toEqual([])
+
+      // Sanity: the hooks really take the hook from that module.
+      delete files['../useMutation.ts']
+      expect(compile(files).join()).toContain("Cannot find module '../useMutation.js'")
     },
     30_000
   )

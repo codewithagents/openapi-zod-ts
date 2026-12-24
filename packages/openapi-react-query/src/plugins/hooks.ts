@@ -23,6 +23,13 @@ export interface HookGenOptions {
   overrides?: Record<string, { staleTime: number; gcTime: number }>
   autoInvalidate?: boolean
   /**
+   * Operation ids of mutations whose hooks get no auto-invalidation: a read sent as POST, or a
+   * write whose refetch would have a side effect on the server. An operation without an
+   * `operationId` is listed by its client function name. Throws for an id that names no mutation,
+   * also when `autoInvalidate` is off and the list changes nothing. Default: none.
+   */
+  skipInvalidate?: readonly string[]
+  /**
    * Controls infinite query hook generation.
    * - 'auto' (default): emit useXxxInfinite when pagination params are detected.
    * - true: emit useXxxInfinite for all list GET ops regardless of param names.
@@ -55,6 +62,13 @@ export interface HookGenOptions {
    * Default: false.
    */
   mutationKeys?: boolean
+  /**
+   * Module specifier the hooks import `useMutation` from instead of `@tanstack/react-query`,
+   * written as given. The module's `useMutation` takes the library's type parameters
+   * (`TData, TError, TVariables`, and `TContext` with `optimisticUpdates`), options and result;
+   * everything else, the types included, still comes from the library. Default: the library.
+   */
+  useMutationImport?: string
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -79,7 +93,7 @@ function extractPathParams(path: string): string[] {
 }
 
 /** Extract primary resource name from path (first static segment after stripping API prefix) */
-function primaryResource(path: string): string {
+export function primaryResource(path: string): string {
   // Strip /api/v{N}/ prefix or leading /
   const stripped = path.replace(/^\/api\/v\d+\//, '').replace(/^\//, '')
   const firstSegment = stripped.split('/')[0] ?? 'resource'
@@ -126,6 +140,8 @@ function toKeyFactoryName(resource: string): string {
 }
 
 interface OperationMeta {
+  /** The spec's `operationId`, or the client function name when the operation has none. */
+  operationId: string
   clientName: string
   funcName: string
   hookName: string
@@ -747,7 +763,8 @@ function buildInfiniteQueryHook(
 
 interface MutationInvalidateInfo {
   keyFactoryName: string
-  detailKeyName: string | undefined
+  /** The resource's only detail GET, or undefined when it has none or several (no `detail` key). */
+  detailOp: OperationMeta | undefined
 }
 
 /**
@@ -852,6 +869,51 @@ function buildMutationVars(
 }
 
 /**
+ * What a mutation invalidates on success. Undefined for a resource without a GET operation: it has
+ * no key factory, so an invalidateQueries call would reference an undefined variable.
+ */
+function findInvalidateInfo(
+  op: OperationMeta,
+  resourceToGetOps: ReadonlyMap<string, OperationMeta[]>
+): MutationInvalidateInfo | undefined {
+  const resource = primaryResource(op.path)
+  const getOps = resourceToGetOps.get(resource)
+  if (getOps === undefined) return undefined
+  const detailOps = getOps.filter((getOp) => getOp.pathParams.length > 0)
+  return {
+    keyFactoryName: `${toKeyFactoryName(resource)}Keys`,
+    detailOp: detailOps.length === 1 ? detailOps[0] : undefined,
+  }
+}
+
+/** Fails on a listed id without a mutation hook, so a renamed operation is noticed. */
+function assertNamesMutations(operationIds: readonly string[], mutationOps: OperationMeta[]): void {
+  const known = new Set(mutationOps.map((op) => op.operationId))
+  const unknown = operationIds.filter((id) => !known.has(id))
+  if (unknown.length === 0) return
+  throw new Error(
+    `"skip_invalidate" names no mutation in the spec: ${unknown.map((id) => JSON.stringify(id)).join(', ')}. ` +
+      `List the operationId of a POST, PUT, PATCH or DELETE operation.`
+  )
+}
+
+/**
+ * The query key a PUT / PATCH invalidates for the id it wrote. A detail factory that needs more
+ * than that id (a required `params`, a second path param) cannot be called from the mutation's
+ * variables, so the key is the prefix that every detail of the id starts with.
+ */
+function buildDetailInvalidationKey(
+  keyFactoryName: string,
+  detailOp: OperationMeta,
+  idRef: string
+): string {
+  const takesOnlyTheId = detailOp.pathParams.length === 1 && !detailOp.hasRequiredQueryParams
+  return takesOnlyTheId
+    ? `${keyFactoryName}.detail(${idRef})`
+    : `[...${keyFactoryName}.all(), ${idRef}]`
+}
+
+/**
  * Emits the auto-invalidation `onSuccess` for a mutation hook. `optionsRef` is
  * the expression holding the caller's options (`options?`, or the optimistic
  * wrapper's `mutationOptions`) whose `onSuccess` is composed inside.
@@ -862,11 +924,9 @@ function buildAutoInvalidateOnSuccess(
   optionsRef: string
 ): string[] {
   const { pathParams, hasBody, hasQueryParams } = op
-  const { keyFactoryName, detailKeyName } = invalidateInfo
-  const canInvalidateDetail =
-    detailKeyName !== undefined &&
-    pathParams.length >= 1 &&
-    (op.method === 'put' || op.method === 'patch')
+  const { keyFactoryName } = invalidateInfo
+  const updatesOneEntry = pathParams.length >= 1 && (op.method === 'put' || op.method === 'patch')
+  const detailOp = updatesOneEntry ? invalidateInfo.detailOp : undefined
 
   // How to reference the first path param from variables in onSuccess: a lone
   // path param IS the variables value, otherwise it is a property.
@@ -877,14 +937,13 @@ function buildAutoInvalidateOnSuccess(
 
   const lines: string[] = []
   lines.push(`    onSuccess: (...args) => {`)
-  if (canInvalidateDetail) {
+  if (detailOp !== undefined) {
     lines.push(`      const [, variables] = args`)
   }
   lines.push(`      queryClient.invalidateQueries({ queryKey: ${keyFactoryName}.all() })`)
-  if (canInvalidateDetail) {
-    lines.push(
-      `      queryClient.invalidateQueries({ queryKey: ${keyFactoryName}.${detailKeyName}(${detailIdRef}) })`
-    )
+  if (detailOp !== undefined) {
+    const detailKey = buildDetailInvalidationKey(keyFactoryName, detailOp, detailIdRef)
+    lines.push(`      queryClient.invalidateQueries({ queryKey: ${detailKey} })`)
   }
   lines.push(`      ${optionsRef}.onSuccess?.(...args)`)
   lines.push(`    },`)
@@ -902,7 +961,6 @@ function buildMutationKeyLines(funcName: string, mutationKeys: boolean): string[
 
 function buildMutationHook(
   op: OperationMeta,
-  autoInvalidate: boolean,
   invalidateInfo: MutationInvalidateInfo | undefined,
   optimistic = false,
   mutationKeys = false
@@ -937,8 +995,7 @@ function buildMutationHook(
   const typeArgs = `${dataType}, ${op.errorType}, ${variablesType}${context}`
   lines.push(`): UseMutationResult<${typeArgs}> {`)
 
-  const shouldInvalidate = autoInvalidate && invalidateInfo !== undefined
-  if (shouldInvalidate || optimistic) {
+  if (invalidateInfo !== undefined || optimistic) {
     lines.push(`  const queryClient = useQueryClient()`)
   }
   if (optimistic) {
@@ -952,7 +1009,7 @@ function buildMutationHook(
   // the caller's onSuccess is composed via options?.onSuccess?.(...args) inside.
   lines.push(optimistic ? `    ...mutationOptions,` : `    ...options,`)
 
-  if (shouldInvalidate) {
+  if (invalidateInfo !== undefined) {
     lines.push(
       ...buildAutoInvalidateOnSuccess(
         op,
@@ -1053,6 +1110,17 @@ function _withOptimisticUpdate<TData, TError, TVariables, TContext, TQueryData>(
 
 // ── Main generator ─────────────────────────────────────────────────────────────
 
+/**
+ * The client operations that get a hook: a streaming-only operation has no cache entry. Skipped
+ * after the client has named them, so every other operation keeps its client name.
+ */
+export function* hookOperations(spec: OpenAPIV3_1.Document) {
+  const streams = collectResponseStreams(spec)
+  for (const operation of clientOperations(spec)) {
+    if (!streams.get(operation.path, operation.method)) yield operation
+  }
+}
+
 function collectOperations(
   spec: OpenAPIV3_1.Document,
   infiniteQuery: boolean | 'auto' = 'auto',
@@ -1060,12 +1128,8 @@ function collectOperations(
 ): OperationMeta[] {
   const writableVariantMap = buildWritableVariantMap(spec)
   const operations: OperationMeta[] = []
-  const streams = collectResponseStreams(spec)
 
-  for (const { path, pathItem, method, operation, funcName } of clientOperations(spec)) {
-    // The operation has its final client name, even if it has no cache entry.
-    if (streams.get(path, method)) continue
-
+  for (const { path, pathItem, method, operation, funcName } of hookOperations(spec)) {
     const hookName = 'use' + capitalize(funcName)
     const pathParams = extractPathParams(path)
     const { hasBody, bodyTypeName } = getBodyInfo(operation, writableVariantMap)
@@ -1085,6 +1149,7 @@ function collectOperations(
         : undefined
 
     operations.push({
+      operationId: operation.operationId ?? funcName,
       clientName: funcName,
       funcName,
       hookName,
@@ -1158,12 +1223,23 @@ function buildClientImports(operations: OperationMeta[]): string[] {
   return [...funcNames, 'type ApiError', ...errorAliases]
 }
 
-function hookFileHeader(operations: OperationMeta[], rqImports: string[]): string[] {
+function hookFileHeader(
+  operations: OperationMeta[],
+  rqImports: string[],
+  useMutationImport: string | undefined
+): string[] {
   const lines: string[] = []
+  const ownUseMutation = useMutationImport !== undefined && rqImports.includes('useMutation')
+  const libraryImports = ownUseMutation
+    ? rqImports.filter((name) => name !== 'useMutation')
+    : rqImports
   lines.push('// This file is auto-generated by @codewithagents/openapi-react-query — do not edit')
   lines.push('')
-  if (rqImports.length > 0) {
-    lines.push(`import { ${rqImports.join(', ')} } from '@tanstack/react-query'`)
+  if (libraryImports.length > 0) {
+    lines.push(`import { ${libraryImports.join(', ')} } from '@tanstack/react-query'`)
+  }
+  if (ownUseMutation) {
+    lines.push(`import { useMutation } from ${JSON.stringify(useMutationImport)}`)
   }
   if (operations.length > 0) {
     lines.push(`import { ${buildClientImports(operations).join(', ')} } from './client.js'`)
@@ -1201,11 +1277,13 @@ export function generateHooks(
     gcTime,
     suspense = false,
     autoInvalidate = false,
+    skipInvalidate = [],
     infiniteQuery = 'auto',
     typedErrors = false,
     queries = false,
     optimisticUpdates = false,
     mutationKeys = false,
+    useMutationImport,
   } = options
 
   // Collect all operations (metadata extraction separated from string emission)
@@ -1215,6 +1293,24 @@ export function generateHooks(
   // Separate GET vs mutation operations
   const getOps = operations.filter((op) => op.method === 'get')
   const mutationOps = operations.filter((op) => op.method !== 'get')
+  assertNamesMutations(skipInvalidate, mutationOps)
+
+  // Group GET ops by resource for key factories
+  const resourceToGetOps = new Map<string, OperationMeta[]>()
+  for (const op of getOps) {
+    const resource = primaryResource(op.path)
+    const existing = resourceToGetOps.get(resource) ?? []
+    existing.push(op)
+    resourceToGetOps.set(resource, existing)
+  }
+
+  // The mutations that invalidate their resource on success
+  const invalidations = new Map<OperationMeta, MutationInvalidateInfo>()
+  for (const op of autoInvalidate ? mutationOps : []) {
+    if (skipInvalidate.includes(op.operationId)) continue
+    const info = findInvalidateInfo(op, resourceToGetOps)
+    if (info !== undefined) invalidations.set(op, info)
+  }
 
   // Determine which react-query exports to import
   const hasQueries = getOps.length > 0
@@ -1226,20 +1322,11 @@ export function generateHooks(
     suspense: suspense && hasQueries,
     infinite: getOps.some((op) => op.pageParamName !== undefined),
     mutations: hasMutations,
-    queryClient: (autoInvalidate || optimisticUpdates) && hasMutations,
+    queryClient: invalidations.size > 0 || needsOptimistic,
     optimistic: needsOptimistic,
   })
 
   const usedHookNames = allocateHookNames(operations, rqImports)
-
-  // Group GET ops by resource for key factories
-  const resourceToGetOps = new Map<string, OperationMeta[]>()
-  for (const op of getOps) {
-    const resource = primaryResource(op.path)
-    const existing = resourceToGetOps.get(resource) ?? []
-    existing.push(op)
-    resourceToGetOps.set(resource, existing)
-  }
 
   // Build key factories and track which key factory + entry each GET op uses
   const opToKeyInfo = new Map<string, { factoryName: string; keyEntry: KeyEntry }>()
@@ -1358,36 +1445,12 @@ export function generateHooks(
     }
   }
 
-  // Build resource → detailKeyName map for auto-invalidate
-  // detailKeyName is 'detail' when exactly one detail op exists (canonical name),
-  // or undefined when zero or multiple detail ops exist (ambiguous — skip detail invalidation)
-  const resourceDetailKeyName = new Map<string, string | undefined>()
-  for (const [resource, ops] of resourceToGetOps.entries()) {
-    const detailOps = ops.filter((op) => op.pathParams.length > 0)
-    resourceDetailKeyName.set(resource, detailOps.length === 1 ? 'detail' : undefined)
-  }
-
   // Build mutation hooks
-  const mutationHookBlocks: string[] = []
-  for (const op of mutationOps) {
-    let invalidateInfo: MutationInvalidateInfo | undefined
-    if (autoInvalidate) {
-      const resource = primaryResource(op.path)
-      // Only invalidate if a key factory exists for this resource (i.e. it has at least one GET op).
-      // A mutation-only resource has no key factory — emitting invalidateQueries against it would
-      // reference an undefined variable and crash at runtime.
-      if (resourceToGetOps.has(resource)) {
-        const keyFactoryName = `${toKeyFactoryName(resource)}Keys`
-        const detailKeyName = resourceDetailKeyName.get(resource)
-        invalidateInfo = { keyFactoryName, detailKeyName }
-      }
-    }
-    mutationHookBlocks.push(
-      buildMutationHook(op, autoInvalidate, invalidateInfo, optimisticUpdates, mutationKeys)
-    )
-  }
+  const mutationHookBlocks = mutationOps.map((op) =>
+    buildMutationHook(op, invalidations.get(op), optimisticUpdates, mutationKeys)
+  )
 
-  const lines = hookFileHeader(operations, rqImports)
+  const lines = hookFileHeader(operations, rqImports, useMutationImport)
   if (keyFactoryBlocks.length > 0) {
     lines.push('// ── Query key factories ──────────────────────────────────────')
     lines.push('')
