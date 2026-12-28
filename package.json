@@ -23,7 +23,7 @@
     "@typescript-eslint/eslint-plugin": "catalog:",
     "@typescript-eslint/parser": "catalog:",
     "eslint": "catalog:",
-    "fallow": "^3.59.0",
+    "fallow": "^4.0.1",
     "prettier": "catalog:",
     "typescript": "catalog:"
   },
